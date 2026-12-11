@@ -7,3 +7,4 @@ Python 3.10+ package and CLI (`tiffinai`), managed with uv. Source in `src/tiffi
 - Hooks (`hooks.py`) must never break a user's session: swallow errors and exit 0; only real violations exit 2.
 - Every behaviour change needs a test; `tests/conftest.py` has a small git repo fixture.
 - Module map: `history.py` task map, `route.py` context assembly, `checks.py` rules as code, `index.py` SQLite, `cli.py` commands.
+- Release: set the new version in `pyproject.toml` and `src/tiffinai/__init__.py`, run `uv lock`, commit, then push a `vX.Y.Z` tag. `.github/workflows/release.yml` tests, builds and publishes to PyPI by trusted publishing; don't upload by hand.
