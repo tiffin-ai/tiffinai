@@ -73,11 +73,29 @@ Write reversible migrations. Never edit a migration that is already merged to ma
 
 `.context/core.md` is always sent. Keep it under ~300 tokens.
 
+### Starting from an existing CLAUDE.md
+
+```bash
+tiffinai import --dry-run   # show what it would write
+tiffinai import             # write the chunks under .context/imported/
+```
+
+`import` reads `CLAUDE.md`, `AGENTS.md`, `.cursorrules`, `.cursor/rules/` and `.claude/rules/` (or the files you name) and splits them without calling a model:
+
+- One chunk per section. A section over ~300 tokens is split at its sub-headings, then between paragraphs and bullets.
+- In a file with no sections, one chunk per bullet.
+- The opening text and short setup or test notes go into `core.md`, but only while it is still the starter file.
+- Type, priority and `paths` are guessed from the text. A file it names, such as `hooks.py`, becomes a path when the file exists. A nested `packages/api/CLAUDE.md` applies to `packages/api/**`. Cursor `globs` and `alwaysApply` carry over.
+- Duplicate text across files is imported once. Files that `tiffinai export` wrote are skipped.
+
+The output is a draft: review each file, then run `tiffinai build`. Running `import` again leaves files you have already reviewed alone (`--force` overwrites them). When the chunks look right, cut the imported text out of `CLAUDE.md`, or the agent reads it twice.
+
 ## Commands
 
 | Command | What it does |
 | --- | --- |
 | `tiffinai init` | Create `.context/`, add Claude Code hooks (`.claude/settings.json`) and the MCP server (`.mcp.json`) |
+| `tiffinai import [files]` | Split an existing `CLAUDE.md`, `AGENTS.md`, `.cursorrules`, `.cursor/rules` or `.claude/rules` into chunks for review |
 | `tiffinai build` | Validate rules, flag secrets and prompt-injection text, index them |
 | `tiffinai learn` | Learn from the git history |
 | `tiffinai map "<task>"` | Show the starting map for a task |

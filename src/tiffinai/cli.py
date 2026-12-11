@@ -16,6 +16,7 @@ from .export import TARGETS, export
 from .history import learn as learn_history
 from .history import render_map, task_map
 from .hooks import install_claude_hooks, install_mcp_config, post_edit_hook, prompt_hook
+from .importer import apply_import, expand_sources, plan_import
 from .index import Index
 from .project import Project
 from .report import analyse, latest_transcript
@@ -70,6 +71,60 @@ def init(
     for note in notes or ["already set up; nothing to change"]:
         typer.echo(f"  {note}")
     typer.echo("\nNext: edit .context/core.md, then run `tiffinai build` and `tiffinai learn`.")
+
+
+@app.command("import")
+def import_cmd(
+    sources: Optional[List[Path]] = typer.Argument(
+        None, help="Files or folders to import. Default: CLAUDE.md, AGENTS.md, .cursorrules, .cursor/rules and .claude/rules in the repo."
+    ),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Show what would be written, and write nothing."),
+    force: bool = typer.Option(False, "--force", help="Overwrite chunks an earlier import wrote."),
+) -> None:
+    """Split an existing CLAUDE.md, AGENTS.md or rules folder into chunks for you to review."""
+    project = _project()
+    try:
+        rels = expand_sources(project, sources) if sources else None
+    except FileNotFoundError as exc:
+        typer.secho(str(exc), fg="red")
+        raise typer.Exit(1)
+    plan = plan_import(project, rels, force=force)
+    if not plan.sources:
+        typer.secho("Nothing to import: no CLAUDE.md, AGENTS.md, .cursorrules or rules folder found. Name the files to import.", fg="red")
+        raise typer.Exit(1)
+
+    typer.echo(f"Sources: {', '.join(plan.sources)}")
+    if plan.core:
+        typer.echo(f"  core.md  ~{estimate_tokens(plan.core)} tokens, from: {'; '.join(plan.core_from)}")
+    for d in plan.drafts:
+        c = d.chunk
+        mark = {"new": "+", "overwrite": "~", "exists": "="}[d.status]
+        line = f"  {mark} {c.source}  {c.type}, {c.priority}, ~{c.tokens} tokens"
+        if c.scope == "global":
+            line += ", always sent"
+        elif c.paths:
+            line += f", paths: {', '.join(c.paths)}"
+        typer.echo(line)
+    if plan.duplicates:
+        typer.secho(f"Skipped {len(plan.duplicates)} duplicate(s):", fg="yellow")
+        for dup in plan.duplicates:
+            typer.secho(f"  {dup}", fg="yellow")
+    kept = [d for d in plan.drafts if d.status == "exists"]
+    if kept:
+        typer.secho(f"Left {len(kept)} file(s) from an earlier import as they are (=); --force overwrites them.", fg="yellow")
+
+    if dry_run:
+        typer.echo("\nDry run: nothing written.")
+        return
+    written = apply_import(project, plan)
+    if not written:
+        typer.echo("\nNothing new to write.")
+        return
+    typer.secho(f"\nWrote {len(written)} file(s).", fg="green")
+    typer.echo(
+        "Next: review them (they are drafts: check each type, priority and paths), then run `tiffinai build`.\n"
+        f"Then cut the imported text from {', '.join(plan.sources)}, or the agent reads it twice."
+    )
 
 
 @app.command()
