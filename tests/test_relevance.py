@@ -1,0 +1,100 @@
+"""Vague prompts get no guesses: no map from loose word matches, no rules pulled in by one common word."""
+
+from tiffinai.chunk import load_chunks
+from tiffinai.history import code_words, learn, task_map
+from tiffinai.importer import is_pointer, plan_import
+from tiffinai.index import Index
+from tiffinai.route import build_context
+from tiffinai.text import shares_enough
+
+from .conftest import commit, write
+
+T = 1_700_000_000
+VAGUE = "you have access to my jira tickets you can start working on the remaining parts of it"
+
+
+def test_code_search_uses_code_like_words_only():
+    files = {"app/knowledge/inventory.py", "app/main.py"}
+    assert code_words(VAGUE, files) == []  # "access", "remaining", "parts" are everyday words
+    assert code_words("fix the inventory sync", files) == ["inventory"]  # names a file here
+    assert code_words("seller_car breaks in extractTurnParts", files) == ["seller_car", "extractTurnParts"]
+    assert code_words("rename `helper` everywhere", files) == ["helper"]  # in backticks: meant as code
+
+
+def test_shares_enough():
+    assert shares_enough("session timeout in login", "Fix login timeout", "Fix login timeout")
+    assert shares_enough("update the invoice", "body", "Add invoice totals")  # one word, in the title
+    assert shares_enough("change seed", "body", "Tidy up server/src/db/seed.ts")  # one word, a file name
+    assert not shares_enough(VAGUE, "Clean up the remaining parts of billing", "Tidy billing")
+
+
+def test_vague_prompt_gets_no_map(repo):
+    # A commit that mentions one of the prompt's words in passing: before, that alone made a map.
+    commit(repo.root, "Tidy billing module\n\nCleans up the remaining parts of billing.", {"app/billing/invoice.py": "class Invoice:\n    y = 2\n"}, T + 5 * 86400)
+    with Index(repo.db_path) as index:
+        learn(repo, index)
+        assert task_map(repo, index, VAGUE) == []
+        top = [e.path for e in task_map(repo, index, "session timeout in login")][:2]
+        assert set(top) == {"app/auth/session.py", "app/auth/login.py"}  # a real task still gets its map
+
+
+DECISIONS = """---
+id: decisions
+description: Decisions in force
+scope: path
+---
+| D7 | Behaviour packs live in Langfuse prompts (8 parts + a release that pins them) |
+"""
+
+PACKS = """---
+id: packs
+description: Behaviour packs
+scope: path
+---
+Edit packs in Langfuse; the release pins its parts.
+"""
+
+
+def test_one_common_word_does_not_pull_in_a_rule(repo):
+    write(repo.root, ".context/rules/decisions.md", DECISIONS)
+    write(repo.root, ".context/rules/packs.md", PACKS)
+    write(repo.root, ".context/core.md", "# Core\n")
+    chunks, _ = load_chunks(repo.context_dir, repo.root)
+    with Index(repo.db_path) as index:
+        index.replace_chunks(chunks)
+        learn(repo, index)
+        vague = build_context(repo, index, VAGUE)
+        about_packs = build_context(repo, index, "release the behaviour packs")
+    assert vague.picked == [] and vague.map == []
+    # "packs" is in one's description; the other's D7 row shares "behaviour", "packs" and "release".
+    assert {p.chunk.id for p in about_packs.picked} == {"packs", "decisions"}
+
+
+def test_import_skips_lines_that_only_point_to_another_file(repo):
+    write(repo.root, "CLAUDE.md", "All agent guidance for this repo lives in **[AGENTS.md](AGENTS.md)**. Read it first.\n")
+    write(repo.root, "AGENTS.md", (
+        "# Agents\n\nCanonical guide for AI coding agents (Claude Code, Codex, Cursor) in this repo. "
+        "Read it before changing files.\n\n## Testing\n\nRun `make test` before you push.\n"
+    ))
+    plan = plan_import(repo)
+    assert len(plan.pointers) == 2
+    assert "Read it" not in plan.core and "make test" in plan.core
+    assert not any("Read it" in d.chunk.body for d in plan.drafts)
+
+
+def test_is_pointer_leaves_real_guidance_alone():
+    assert is_pointer("See AGENTS.md for everything.")
+    assert not is_pointer("Run `make test` before you push; CI runs the same command.")
+    assert not is_pointer("Keep AGENTS.md and CLAUDE.md in sync when you change commands. " * 6)  # long: real content
+
+
+def test_build_warns_about_old_init_samples(repo, monkeypatch):
+    from typer.testing import CliRunner
+
+    from tiffinai.cli import app
+    from tiffinai.scaffold import EXAMPLE_RULE
+
+    monkeypatch.chdir(repo.root)
+    write(repo.root, ".context/rules/example-small-functions.md", EXAMPLE_RULE)  # how older init named it
+    r = CliRunner().invoke(app, ["build"])
+    assert r.exit_code == 0 and "sample from `tiffinai init`" in r.output

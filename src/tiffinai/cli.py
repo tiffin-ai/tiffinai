@@ -139,6 +139,10 @@ def import_cmd(
         typer.secho(f"Skipped {len(plan.duplicates)} duplicate(s):", fg="yellow")
         for dup in plan.duplicates:
             typer.secho(f"  {dup}", fg="yellow")
+    if plan.pointers:
+        typer.secho(f"Skipped {len(plan.pointers)} line(s) that only point to an instruction file:", fg="yellow")
+        for pointer in plan.pointers:
+            typer.secho(f"  {pointer}", fg="yellow")
     kept = [d for d in plan.drafts if d.status == "exists"]
     if kept:
         typer.secho(f"Left {len(kept)} file(s) from an earlier import as they are (=); --force overwrites them.", fg="yellow")

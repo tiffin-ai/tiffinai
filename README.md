@@ -52,6 +52,8 @@ After `init`, Claude Code gets this context automatically on every prompt (a `Us
 - **The map follows the agent's edits.** Once the agent has edited files in a session, later prompts favour files that changed alongside them in the past, leave out the files it already has, and apply rules attached to their paths.
 - **Rules are the exception:** run `tiffinai build` after you change `.context/`.
 
+**Describe the change in your prompt.** The map is built from your words, so "the jobs page still shows removed vacancies" gets a good one. "Continue with my Jira tickets" has nothing to go on: Tiffin AI then adds no map, rather than guessing from words like "remaining" or "parts". For ticket-driven work, paste the ticket's title and summary, or tell the agent to call the `get_context` tool with each ticket's summary once it has read it.
+
 ### How good is the map on your repo?
 
 ```bash
@@ -62,12 +64,12 @@ This scores the map on your own history. Each recent commit is a test: its subje
 
 ```text
                                 files found   at least one
-  Tiffin AI map, top 8                67.3%          87.5%
-  code search alone, top 8            51.6%          62.5%
+  Tiffin AI map, top 8                70.1%          90.0%
+  code search alone, top 8            41.1%          47.5%
 
 After the agent has edited one of the files (17 changes of 2+ files), share of the rest it lists:
-  using what the agent is working on       34.0%
-  from the task text alone                 29.5%
+  using what the agent is working on       41.1%
+  from the task text alone                 36.3%
 ```
 
 Options: `-n` (how many changes, default 40), `-k` (map size), `--full-message` (use the whole commit message, an easier test), `--json` (every case, for analysis).
@@ -96,6 +98,10 @@ Write reversible migrations. Never edit a migration that is already merged to ma
 
 `.context/core.md` is always sent. Keep it under ~300 tokens.
 
+Other rules are sent when their `paths` match the files in play, or when the task's words match them: two words shared with the rule, or one in its description, id or tags. A rule with neither `paths` nor `scope` counts as `global` and is sent on every task.
+
+Files whose names start with `_` are never loaded, which is handy for drafts. `tiffinai init` writes two samples this way (`_example-small-functions.md`, `_example-no-breakpoints.md`): copy one to a name without the `_` to use it.
+
 ### Starting from an existing CLAUDE.md
 
 ```bash
@@ -109,7 +115,7 @@ tiffinai import             # write the chunks under .context/imported/
 - In a file with no sections, one chunk per bullet.
 - The opening text and short setup or test notes go into `core.md`, but only while it is still the starter file.
 - Type, priority and `paths` are guessed from the text. A file it names, such as `hooks.py`, becomes a path when the file exists. A nested `packages/api/CLAUDE.md` applies to `packages/api/**`. Cursor `globs` and `alwaysApply` carry over.
-- Duplicate text across files is imported once. Files that `tiffinai export` wrote are skipped.
+- Duplicate text across files is imported once. Files that `tiffinai export` wrote are skipped, and so are lines that only point to another instruction file ("All guidance lives in AGENTS.md. Read it first."), which would send the agent back to the whole file.
 
 The output is a draft: review each file, then run `tiffinai build`. Running `import` again leaves files you have already reviewed alone (`--force` overwrites them). When the chunks look right, cut the imported text out of `CLAUDE.md`, or the agent reads it twice.
 

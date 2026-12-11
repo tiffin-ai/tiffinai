@@ -29,7 +29,10 @@ def test_init_build_learn_route_check(repo, monkeypatch):
 
     r = run(repo, monkeypatch, "build")
     assert r.exit_code == 0, r.output
-    assert "Indexed 2 chunks (1 enforced as code)" in r.output
+    assert "Indexed 0 chunks (0 enforced as code)" in r.output  # the samples start with _: never sent
+    enable_sample(repo)
+    r = run(repo, monkeypatch, "build")
+    assert "Indexed 1 chunks (1 enforced as code)" in r.output
     r = run(repo, monkeypatch, "learn")
     assert "Learned from 5 commits" in r.output
 
@@ -79,8 +82,15 @@ def test_prompt_hook_never_fails(tmp_path):
     assert out.getvalue() == ""
 
 
+def enable_sample(repo) -> None:
+    """Turn init's sample enforced rule into a real one, the way a user would: copy it without the _."""
+    rules = repo.root / ".context/rules"
+    (rules / "no-breakpoints.md").write_text((rules / "_example-no-breakpoints.md").read_text())
+
+
 def test_post_edit_hook_reports_violations(repo, monkeypatch):
     run(repo, monkeypatch, "init")
+    enable_sample(repo)
     run(repo, monkeypatch, "build")
     write(repo.root, "app/auth/login.py", "def f():\n    breakpoint()\n")
     err = io.StringIO()

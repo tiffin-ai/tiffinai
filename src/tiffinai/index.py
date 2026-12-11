@@ -32,6 +32,7 @@ class CommitHit:
     subject: str
     files: list[str]
     score: float  # higher is more similar
+    text: str = ""  # message and paths, as searched
 
 
 class Index:
@@ -161,7 +162,8 @@ class Index:
         if not query:
             return []
         sql = (
-            "SELECT c.hash, c.ts, c.subject, c.files, bm25(commits_fts, 0.0, 3.0, 1.0, 1.5) AS s "
+            "SELECT c.hash, c.ts, c.subject, c.files, bm25(commits_fts, 0.0, 3.0, 1.0, 1.5) AS s, "
+            "commits_fts.body, commits_fts.paths "
             "FROM commits_fts JOIN commits c ON c.hash = commits_fts.hash "
             "WHERE commits_fts MATCH ?"
         )
@@ -172,7 +174,10 @@ class Index:
         sql += " ORDER BY s LIMIT ?"
         params.append(k)
         rows = self.db.execute(sql, params).fetchall()
-        return [CommitHit(r[0], int(r[1]), r[2], json.loads(r[3]), -float(r[4])) for r in rows]
+        return [
+            CommitHit(r[0], int(r[1]), r[2], json.loads(r[3]), -float(r[4]), f"{r[2]}\n{r[5]}\n{r[6]}")
+            for r in rows
+        ]
 
     def file_frequencies(self) -> dict[str, int]:
         return {r[0]: int(r[1]) for r in self.db.execute("SELECT path, n FROM file_freq")}

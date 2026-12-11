@@ -12,6 +12,7 @@ from .project import Project
 from .text import any_glob, estimate_tokens
 
 CORE_TOKEN_CAP = 400
+SAMPLE_IDS = {"example-small-functions", "example-no-breakpoints"}  # written by older `tiffinai init`
 
 SECRET_PATTERNS = [
     ("AWS access key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
@@ -94,6 +95,12 @@ def validate(chunks: list[Chunk], tracked_files: list[str], core_tokens: int = 0
                 issues.append(Issue("warning", c.source, f"path '{pattern}' matches no files"))
         if c.tokens > 400:
             issues.append(Issue("warning", c.source, f"chunk is ~{c.tokens} tokens; split it (aim for 50-300)"))
+        if c.id in SAMPLE_IDS:
+            issues.append(Issue(
+                "warning", c.source,
+                "this is a sample from `tiffinai init` and is sent to the agent; delete it, "
+                "or rename the file to start with _ to keep it as an example",
+            ))
         issues.extend(scan_text(c.source, c.body + "\n" + c.why + "\n" + c.description))
 
     if core_tokens > CORE_TOKEN_CAP:

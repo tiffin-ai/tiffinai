@@ -11,7 +11,9 @@ STOPWORDS = frozenset(
     let me my no not of on or our please should so than that the their them then there these
     they this to up us use using was we what when where which while who why will with would you
     your add make fix change update new get set all any some also just need want
-    wrong broken bug bugs issue issues problem works working instead sure there here""".split()
+    wrong broken bug bugs issue issues problem works working instead sure there here
+    jira ticket tickets task tasks todo remaining start continue""".split()
+    # The last line is words about the process of working, never about what the code does.
 )
 
 _WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -45,6 +47,16 @@ def identifiers(text: str) -> list[str]:
         if looks_like_code and word not in found:
             found.append(word)
     return found
+
+
+def shares_enough(task: str, text: str, title: str) -> bool:
+    """Whether a past change (or a rule) is really about the task: it shares two different words
+    with it, or one word that is in its title (a commit's subject line and file names, a rule's
+    description and id). One word buried in a long body, like a ticket mention, is not a match;
+    this is what keeps a vague prompt from getting a map full of guesses."""
+    wanted = set(terms(task))
+    in_title = wanted & set(terms(title))
+    return bool(in_title) or len(wanted & (set(terms(text)) | in_title)) >= 2
 
 
 def fts_query(text: str) -> str:

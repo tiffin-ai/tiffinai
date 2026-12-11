@@ -113,13 +113,17 @@ def parse_chunk(path: Path, root: Path) -> Chunk:
 
 
 def load_chunks(context_dir: Path, root: Path) -> tuple[list[Chunk], list[str]]:
-    """Load every chunk under ``context_dir`` (except core.md). Returns chunks and parse errors."""
+    """Load every chunk under ``context_dir``. Returns chunks and parse errors.
+
+    Skipped: core.md (sent separately) and files whose names start with ``_``, which are examples
+    or drafts and never reach the agent until renamed.
+    """
     chunks: list[Chunk] = []
     errors: list[str] = []
     if not context_dir.exists():
         return chunks, errors
     for path in sorted(context_dir.rglob("*.md")):
-        if path.name == CORE_FILE and path.parent == context_dir:
+        if (path.name == CORE_FILE and path.parent == context_dir) or path.name.startswith("_"):
             continue
         try:
             chunks.append(parse_chunk(path, root))

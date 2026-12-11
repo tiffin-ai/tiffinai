@@ -8,7 +8,7 @@ from .chunk import PRIORITY_RANK, Chunk
 from .history import MapEntry, render_map, task_map
 from .index import Index
 from .project import Project
-from .text import any_glob, estimate_tokens
+from .text import any_glob, estimate_tokens, shares_enough
 
 DEFAULT_BUDGET = 1500
 
@@ -56,6 +56,13 @@ class Context:
         return estimate_tokens(self.render())
 
 
+def _about_task(chunk: Chunk, task: str) -> bool:
+    """A rule found by text search is included only if it is really about the task (see
+    ``shares_enough``): one shared common word like "part" doesn't pull in a long rule."""
+    title = f"{chunk.description} {chunk.id} {' '.join(chunk.tags)}"
+    return shares_enough(task, f"{title}\n{chunk.body}\n{chunk.why}", title)
+
+
 def select_rules(
     chunks: list[Chunk], index: Index, task: str, files: list[str], budget: int
 ) -> tuple[list[Pick], list[Pick]]:
@@ -74,7 +81,7 @@ def select_rules(
                 candidates[c.id] = Pick(c, 8.0, f"matches `{matched[0]}`")
     for chunk_id, score in index.search_chunks(task):
         c = by_id.get(chunk_id)
-        if c and chunk_id not in candidates:
+        if c and chunk_id not in candidates and _about_task(c, task):
             candidates[chunk_id] = Pick(c, min(score, 7.9), "matches the task text")
 
     ordered = sorted(

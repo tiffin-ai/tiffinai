@@ -61,7 +61,7 @@ def test_init_builds_and_learns(repo, monkeypatch):
     monkeypatch.chdir(repo.root)
     r = runner.invoke(app, ["init"])
     assert r.exit_code == 0, r.output
-    assert "indexed 2 rules" in r.output and "learned from 5 commits" in r.output
+    assert "indexed 0 rules" in r.output and "learned from 5 commits" in r.output  # samples don't load
     r = runner.invoke(app, ["map", "session timeout in login"])  # no build or learn needed
     assert r.exit_code == 0 and "app/auth/session.py" in r.output and "No git history" not in r.output
 

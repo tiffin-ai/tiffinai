@@ -14,7 +14,7 @@ from typing import Callable
 
 from .index import Index
 from .project import Project, run_git
-from .text import identifiers, terms
+from .text import identifiers, shares_enough, terms
 
 RECORD_SEP, FIELD_SEP = "\x1e", "\x1f"
 BULK_COMMIT_FILES = 40  # commits touching more files are refactors/formatting: down-weighted
@@ -176,6 +176,26 @@ def find_symbols(path: Path, words: list[str], limit: int = 4) -> list[str]:
     return found
 
 
+_CAMEL = re.compile(r"[a-z0-9][A-Z]")
+
+
+def code_words(task: str, existing: set[str]) -> list[str]:
+    """Words in the task worth searching the code for.
+
+    Names that look like code (snake_case, camelCase, with digits, or in backticks) always count.
+    A plain word counts only if a file or folder here is named after it ("inventory" when there is an
+    inventory.py), so everyday words like "access" or "remaining" don't pull in every file using them.
+    """
+    path_words = {w for f in existing for w in re.split(r"[/._\-]+", f.lower()) if len(w) >= 4}
+    quoted = set(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", " ".join(re.findall(r"`([^`]+)`", task))))
+    words = []
+    for word in identifiers(task):
+        looks_like_code = "_" in word or _CAMEL.search(word) or any(c.isdigit() for c in word) or word in quoted
+        if looks_like_code or word.lower() in path_words:
+            words.append(word)
+    return words
+
+
 @lru_cache(maxsize=4096)
 def _grep_at(root: str, rev: str, word: str) -> tuple[str, ...]:
     """Files mentioning ``word`` at a fixed commit. Commits never change, so this is cached."""
@@ -190,7 +210,7 @@ def code_search(
     hits: dict[str, list[str]] = defaultdict(list)
     if not project.is_git:
         return hits
-    for word in identifiers(task)[:max_words]:
+    for word in code_words(task, existing)[:max_words]:
         if rev:
             found = _grep_at(str(project.root), rev, word)
         else:
@@ -230,6 +250,8 @@ def task_map(
     similar: dict[str, list[str]] = defaultdict(list)
 
     hits = index.search_commits(task, k=30, before_ts=before_ts)
+    if not any(shares_enough(task, h.text, h.subject + " " + " ".join(h.files)) for h in hits):
+        hits = []  # nothing really matches the task: no history beats guessing from loose word matches
 
     def specificity(path: str) -> float:
         """Down-weight files that change in a large share of all commits (changelogs, lockfiles)."""

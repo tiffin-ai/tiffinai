@@ -74,8 +74,9 @@ def add_codeowner(project: Project, owner: str) -> bool:
 def init_project(project: Project, codeowner: str | None = None) -> list[str]:
     created: list[Path] = []
     _write_if_missing(project.core_file, CORE_TEMPLATE, created)
-    _write_if_missing(project.context_dir / "rules" / "example-small-functions.md", EXAMPLE_RULE, created)
-    _write_if_missing(project.context_dir / "rules" / "example-no-breakpoints.md", EXAMPLE_ENFORCED, created)
+    # Examples of the format. The leading _ keeps them from loading: copy one to a name without it.
+    _write_if_missing(project.context_dir / "rules" / "_example-small-functions.md", EXAMPLE_RULE, created)
+    _write_if_missing(project.context_dir / "rules" / "_example-no-breakpoints.md", EXAMPLE_ENFORCED, created)
     notes = [f"created {p.relative_to(project.root).as_posix()}" for p in created]
     if ensure_gitignore(project):
         notes.append(f"added {CACHE_DIR}/ to .gitignore")

@@ -519,6 +519,26 @@ class ImportPlan:
     core: str = ""  # the new core.md ("" = leave core.md alone)
     core_from: list[str] = field(default_factory=list)
     duplicates: list[str] = field(default_factory=list)
+    pointers: list[str] = field(default_factory=list)  # skipped: they only point at instruction files
+
+
+POINTER_TO_FILE = re.compile(
+    r"(?i)\b(read|see|follow|check|refer to|lives? in|is in|are in)\b[^.\n]{0,60}"
+    r"(AGENTS|CLAUDE|GEMINI)\.md|\.cursorrules|copilot-instructions\.md"
+)
+ABOUT_ITSELF = re.compile(
+    r"(?i)\bread (it|this|them|that)( file| guide| document)? (first|before)\b"
+    r"|\b(this|the) (file|document|guide) (is|contains|explains|describes|covers)\b"
+    r"|\bguide for (ai )?(coding )?agents\b"
+)
+POINTER_MAX_TOKENS = 60
+
+
+def is_pointer(text: str) -> bool:
+    """A short passage that only sends the reader to an instruction file ("All guidance lives in
+    AGENTS.md. Read it first.") or describes the file itself. Once its content is imported, such a
+    line would just tell the agent to load the whole file again, so it isn't imported."""
+    return estimate_tokens(text) <= POINTER_MAX_TOKENS and bool(POINTER_TO_FILE.search(text) or ABOUT_ITSELF.search(text))
 
 
 def path_text(body: str) -> str:
@@ -584,6 +604,9 @@ def plan_import(project: Project, sources: list[str] | None = None, force: bool 
             key = _norm(unit.body)
             origin = f"{rel}, {unit.origin}" if unit.origin != rel else rel
             if not key:
+                continue
+            if not src.is_rule_file and is_pointer(unit.body):
+                plan.pointers.append(origin)
                 continue
             dup = seen.get(key) or others.get(key) or ("core.md" if core_key and key in core_key else "")
             if dup:
