@@ -1,7 +1,7 @@
 [project]
 # PyPI name ("tiffinai" was not available); the command and the import package are still `tiffinai`.
 name = "tiffinboxai"
-version = "0.3.0"
+version = "0.3.1"
 description = "Context layer for AI coding agents: a starting map from git history, only the rules that apply, and checks as it goes."
 readme = "README.md"
 license = "Apache-2.0"
