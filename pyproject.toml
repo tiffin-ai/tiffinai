@@ -1,6 +1,6 @@
 [project]
 name = "tiffinai"
-version = "0.1.0"
+version = "0.2.0"
 description = "Context layer for AI coding agents: a starting map from git history, only the rules that apply, and checks as it goes."
 readme = "README.md"
 license = "Apache-2.0"
