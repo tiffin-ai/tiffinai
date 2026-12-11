@@ -178,6 +178,20 @@ def find_symbols(path: Path, words: list[str], limit: int = 4) -> list[str]:
 
 _CAMEL = re.compile(r"[a-z0-9][A-Z]")
 
+# Instruction files never go on the map: the agent already has them. Down-weighting other
+# "housekeeping" files from the first commit (lock files, manifests, READMEs) was measured with
+# `tiffinai eval map` and hurt: in young repos most changes really do touch them. The frequency
+# penalty in task_map handles them once a repo has 20+ commits.
+INSTRUCTION_FILES = {"claude.md", "claude.local.md", "agents.md", "gemini.md", ".cursorrules", "copilot-instructions.md"}
+
+
+def file_weight(path: str) -> float:
+    """0 for files never worth listing on a map (instruction files, Tiffin AI's own), else 1."""
+    name = path.rsplit("/", 1)[-1].lower()
+    if name in INSTRUCTION_FILES or path.startswith((".context/", ".tiffinai/")):
+        return 0.0
+    return 1.0
+
 
 def code_words(task: str, existing: set[str]) -> list[str]:
     """Words in the task worth searching the code for.
@@ -246,6 +260,7 @@ def task_map(
         existing, now, rev = set(project.tracked_files()), now or time.time(), None
         total, freq, neighbours = index.commit_count(), index.file_frequencies(), index.neighbours
         commits_with = index.commits_with
+    existing = {f for f in existing if file_weight(f) > 0}
     entries: dict[str, MapEntry] = {}
     similar: dict[str, list[str]] = defaultdict(list)
 
@@ -254,11 +269,11 @@ def task_map(
         hits = []  # nothing really matches the task: no history beats guessing from loose word matches
 
     def specificity(path: str) -> float:
-        """Down-weight files that change in a large share of all commits (changelogs, lockfiles)."""
+        """Down-weight housekeeping files, and files that change in a large share of all commits."""
         n = freq.get(path, 0)
         if total < 20 or n == 0:
-            return 1.0
-        return max(0.15, min(1.0, math.log(total / n) / math.log(20)))
+            return file_weight(path)
+        return file_weight(path) * max(0.15, min(1.0, math.log(total / n) / math.log(20)))
 
     top = max((h.score for h in hits), default=0.0) or 1.0
     for hit in hits:
@@ -292,7 +307,7 @@ def task_map(
             if other in existing:
                 neighbour = entries.setdefault(other, MapEntry(other))
                 if not any(r.startswith("usually changes with") for r in neighbour.reasons):
-                    neighbour.score += 0.15 * min(n, 5) / 5
+                    neighbour.score += 0.15 * min(n, 5) / 5 * file_weight(other)
                     neighbour.reasons.append(f"usually changes with `{entry.path}` ({n} times)")
 
     have = set(edited or [])
@@ -307,7 +322,7 @@ def task_map(
         strongest = max((w for w, _, _ in alongside.values()), default=0.0) or 1.0
         for f, (w, n, via) in alongside.items():
             entry = entries.setdefault(f, MapEntry(f))
-            entry.score += SESSION_WEIGHT * best_task_match * w / strongest
+            entry.score += SESSION_WEIGHT * best_task_match * w / strongest * file_weight(f)
             entry.reasons.insert(0, f"changed alongside `{via}`, which you edited ({n} time{'s' if n > 1 else ''})")
 
     ranked = sorted((e for e in entries.values() if e.path not in have), key=lambda e: (-e.score, e.path))[:k]

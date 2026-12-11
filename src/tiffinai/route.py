@@ -11,6 +11,7 @@ from .project import Project
 from .text import any_glob, estimate_tokens, shares_enough
 
 DEFAULT_BUDGET = 1500
+MAP_FILES_FOR_RULES = 3  # how many of the map's top files may bring their path rules along
 
 
 @dataclass
@@ -64,9 +65,11 @@ def _about_task(chunk: Chunk, task: str) -> bool:
 
 
 def select_rules(
-    chunks: list[Chunk], index: Index, task: str, files: list[str], budget: int
+    chunks: list[Chunk], index: Index, task: str, files: list[str], budget: int, likely: list[str] = ()
 ) -> tuple[list[Pick], list[Pick]]:
-    """Pick the chunks that apply: global ones, path matches, then BM25 matches, packed into ``budget``."""
+    """Pick the chunks that apply, packed into ``budget``: global ones, then rules whose paths match
+    ``files`` (named by the task or edited by the agent), then rules whose paths match ``likely``
+    files (the top of the map: a guess, so they rank lower), then text matches."""
     # Rules with an `enforce` field are checked as code, never sent as text.
     by_id = {c.id: c for c in chunks if not c.enforced}
     candidates: dict[str, Pick] = {}
@@ -75,10 +78,14 @@ def select_rules(
         if c.scope == "global":
             candidates[c.id] = Pick(c, 10.0, "applies everywhere")
     for c in by_id.values():
-        if c.paths and files:
-            matched = [f for f in files if any_glob(f, c.paths)]
-            if matched:
-                candidates[c.id] = Pick(c, 8.0, f"matches `{matched[0]}`")
+        if not c.paths or c.id in candidates:
+            continue
+        matched = [f for f in files if any_glob(f, c.paths)]
+        guessed = [f for f in likely if any_glob(f, c.paths)]
+        if matched:
+            candidates[c.id] = Pick(c, 8.0, f"matches `{matched[0]}`")
+        elif guessed:
+            candidates[c.id] = Pick(c, 6.0, f"matches `{guessed[0]}`, near the top of the map")
     for chunk_id, score in index.search_chunks(task):
         c = by_id.get(chunk_id)
         if c and chunk_id not in candidates and _about_task(c, task):
@@ -113,9 +120,11 @@ def build_context(
     edited = [project.rel(f) for f in (edited or [])]
     files = list(dict.fromkeys([project.rel(f) for f in (files or [])] + edited))
     entries = task_map(project, index, task, k=map_size, edited=edited) if with_map else []
-    map_files = files + [e.path for e in entries if e.path not in files]
+    # Only the map's best guesses bring their path rules along: a file ranked 6th is too weak a
+    # guess to justify sending the rules attached to it.
+    likely = [e.path for e in entries[:MAP_FILES_FOR_RULES] if e.path not in files]
     core = project.core_text()
     map_tokens = estimate_tokens(render_map(entries))
     rule_budget = max(0, budget - estimate_tokens(core) - map_tokens)
-    picked, overflow = select_rules(index.all_chunks(), index, task, map_files, rule_budget)
+    picked, overflow = select_rules(index.all_chunks(), index, task, files, rule_budget, likely)
     return Context(task, core, entries, picked, overflow, budget)

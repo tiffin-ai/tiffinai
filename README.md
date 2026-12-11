@@ -98,7 +98,13 @@ Write reversible migrations. Never edit a migration that is already merged to ma
 
 `.context/core.md` is always sent. Keep it under ~300 tokens.
 
-Other rules are sent when their `paths` match the files in play, or when the task's words match them: two words shared with the rule, or one in its description, id or tags. A rule with neither `paths` nor `scope` counts as `global` and is sent on every task.
+Other rules are sent in three cases:
+
+- their `paths` match a file the task names or the agent has edited;
+- their `paths` match one of the map's top three files, which is a guess, so these rank lower;
+- the task's words match them: two words shared with the rule, or one in its description, id or tags.
+
+A rule with neither `paths` nor `scope` counts as `global` and is sent on every task. Instruction files (CLAUDE.md, AGENTS.md and similar) never appear on the map, since the agent already has them.
 
 Files whose names start with `_` are never loaded, which is handy for drafts. `tiffinai init` writes two samples this way (`_example-small-functions.md`, `_example-no-breakpoints.md`): copy one to a name without the `_` to use it.
 

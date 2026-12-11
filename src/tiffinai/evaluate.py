@@ -11,7 +11,7 @@ import json
 from collections import Counter
 from dataclasses import asdict, dataclass
 
-from .history import COCHANGE_MAX_FILES, AsOf, read_history, task_map
+from .history import COCHANGE_MAX_FILES, AsOf, file_weight, read_history, task_map
 from .index import Index
 from .project import Project, run_git
 
@@ -143,7 +143,8 @@ def score_map(
         if not 1 <= len(c["files"]) <= max_files:
             continue
         before = _files_at(project, c["hash"] + "^")  # empty for the first commit
-        answer = sorted(f for f in set(c["files"]) if f in before)
+        # Files the map never lists (instruction files the agent already has) are not part of the answer.
+        answer = sorted(f for f in set(c["files"]) if f in before and file_weight(f) > 0)
         if answer:
             cases[c["hash"]] = (before, answer)
 

@@ -98,3 +98,54 @@ def test_build_warns_about_old_init_samples(repo, monkeypatch):
     write(repo.root, ".context/rules/example-small-functions.md", EXAMPLE_RULE)  # how older init named it
     r = CliRunner().invoke(app, ["build"])
     assert r.exit_code == 0 and "sample from `tiffinai init`" in r.output
+
+
+def test_instruction_files_never_go_on_the_map(repo):
+    commit(repo.root, "Document the session timeout", {"CLAUDE.md": "Sessions time out.\n", "app/auth/session.py": "def create_session(u):\n    return u\n\ndef session_expired():\n    return 1\n"}, T + 5 * 86400)
+    with Index(repo.db_path) as index:
+        learn(repo, index)
+        paths = [e.path for e in task_map(repo, index, "session timeout in login")]
+    assert "app/auth/session.py" in paths and "CLAUDE.md" not in paths  # the agent already has CLAUDE.md
+
+
+LOGIN_RULE = """---
+id: names-rule
+description: Name handling
+paths: ["app/auth/login.py"]
+---
+Always normalise user names.
+"""
+
+SESSION_RULE = """---
+id: expiry-rule
+description: Expiry handling
+paths: ["app/auth/session.py"]
+---
+Never trust an expired token.
+"""
+
+
+def test_only_the_maps_best_guesses_bring_their_rules(repo, monkeypatch):
+    import tiffinai.route as route
+    from tiffinai.route import select_rules
+
+    write(repo.root, ".context/rules/login.md", LOGIN_RULE)
+    write(repo.root, ".context/rules/session.md", SESSION_RULE)
+    chunks, _ = load_chunks(repo.context_dir, repo.root)
+    with Index(repo.db_path) as index:
+        index.replace_chunks(chunks)
+        learn(repo, index)
+        # A file the task names (or the agent edited) counts fully; a guessed file ranks lower.
+        named, _ = select_rules(chunks, index, "tidy up", ["app/auth/login.py"], 1500)
+        guessed, _ = select_rules(chunks, index, "tidy up", [], 1500, likely=["app/auth/login.py"])
+        assert [(p.chunk.id, p.score) for p in named] == [("names-rule", 8.0)]
+        assert [(p.chunk.id, p.score) for p in guessed] == [("names-rule", 6.0)]
+        assert "near the top of the map" in guessed[0].why
+
+        # Both files are on the map; with room for one guess, only the top file's rule comes along.
+        # (The rules share no words with the task, so only their paths can bring them in.)
+        monkeypatch.setattr(route, "MAP_FILES_FOR_RULES", 1)
+        context = build_context(repo, index, "session timeout in login")
+    top = context.map[0].path
+    assert {e.path for e in context.map[:2]} == {"app/auth/login.py", "app/auth/session.py"}
+    assert [p.chunk.paths[0] for p in context.picked] == [top]
