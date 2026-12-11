@@ -99,9 +99,13 @@ def build_context(
     budget: int = DEFAULT_BUDGET,
     with_map: bool = True,
     map_size: int = 8,
+    edited: list[str] | None = None,
 ) -> Context:
-    files = [project.rel(f) for f in (files or [])]
-    entries = task_map(project, index, task, k=map_size) if with_map else []
+    """``edited``: files the agent already edited this session. They steer the map, and rules
+    attached to their paths apply, just like files the task names."""
+    edited = [project.rel(f) for f in (edited or [])]
+    files = list(dict.fromkeys([project.rel(f) for f in (files or [])] + edited))
+    entries = task_map(project, index, task, k=map_size, edited=edited) if with_map else []
     map_files = files + [e.path for e in entries if e.path not in files]
     core = project.core_text()
     map_tokens = estimate_tokens(render_map(entries))

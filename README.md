@@ -33,10 +33,8 @@ uv run tiffinai --help
 In the repo you want to use it with:
 
 ```bash
-tiffinai init      # creates .context/, adds Claude Code hooks and the MCP server
-# edit .context/core.md and add rules under .context/
-tiffinai build     # validate rules, scan for secrets, index them
-tiffinai learn     # learn from the git history
+tiffinai init      # creates .context/, hooks and the MCP server, indexes the rules, learns the git history
+tiffinai import    # optional: bring in an existing CLAUDE.md or AGENTS.md (see below)
 tiffinai map "users get logged out after the session times out"
 ```
 
@@ -48,7 +46,31 @@ Files most likely to matter for this task (from git history and code search):
 - `app/auth/login.py` (login_user): changed in 2 similar past changes (e.g. "Fix login redirect after session expiry")
 ```
 
-After `init`, Claude Code gets this context automatically on every prompt (a `UserPromptSubmit` hook), and enforced rules run after every edit (a `PostToolUse` hook).
+After `init`, Claude Code gets this context automatically on every prompt (a `UserPromptSubmit` hook), and enforced rules run after every edit (a `PostToolUse` hook). There is nothing to keep up by hand:
+
+- **New commits are picked up on their own.** The prompt hook, the MCP tools and `map`/`route`/`explain` read any commits added since the last run. A rebase or a switch to an unrelated branch triggers a full relearn. `tiffinai learn` still forces one.
+- **The map follows the agent's edits.** Once the agent has edited files in a session, later prompts favour files that changed alongside them in the past, leave out the files it already has, and apply rules attached to their paths.
+- **Rules are the exception:** run `tiffinai build` after you change `.context/`.
+
+### How good is the map on your repo?
+
+```bash
+tiffinai eval map
+```
+
+This scores the map on your own history. Each recent commit is a test: its subject line is the task, and the files it edited are the answer. The map sees only what existed before that commit: earlier history, and the code at its parent. On one 127-commit TypeScript repo:
+
+```text
+                                files found   at least one
+  Tiffin AI map, top 8                67.3%          87.5%
+  code search alone, top 8            51.6%          62.5%
+
+After the agent has edited one of the files (17 changes of 2+ files), share of the rest it lists:
+  using what the agent is working on       34.0%
+  from the task text alone                 29.5%
+```
+
+Options: `-n` (how many changes, default 40), `-k` (map size), `--full-message` (use the whole commit message, an easier test), `--json` (every case, for analysis).
 
 ## Rule files
 
@@ -95,15 +117,16 @@ The output is a draft: review each file, then run `tiffinai build`. Running `imp
 
 | Command | What it does |
 | --- | --- |
-| `tiffinai init` | Create `.context/`, add Claude Code hooks (`.claude/settings.json`) and the MCP server (`.mcp.json`) |
+| `tiffinai init` | Create `.context/`, add Claude Code hooks (`.claude/settings.json`) and the MCP server (`.mcp.json`), index the rules and learn the git history |
 | `tiffinai import [files]` | Split an existing `CLAUDE.md`, `AGENTS.md`, `.cursorrules`, `.cursor/rules` or `.claude/rules` into chunks for review |
 | `tiffinai build` | Validate rules, flag secrets and prompt-injection text, index them |
-| `tiffinai learn` | Learn from the git history |
+| `tiffinai learn` | Learn the git history again from scratch (new commits are picked up automatically) |
 | `tiffinai map "<task>"` | Show the starting map for a task |
 | `tiffinai route "<task>"` | Show the full context a task would get |
 | `tiffinai explain "<task>"` | Show why each file and rule was picked or left out |
 | `tiffinai check [files]` | Run enforced rules on changed files |
 | `tiffinai export -t claude -t cursor -t agents` | Write rules in each tool's native format |
+| `tiffinai eval map` | Score the starting map on this repo's own history |
 | `tiffinai report` | Token breakdown of the latest Claude Code session |
 | `tiffinai serve` | Run the MCP server (stdio) |
 

@@ -11,9 +11,11 @@ import typer
 from . import __version__
 from .checks import run_checks
 from .chunk import load_chunks
-from .compile import Issue, scan_text, validate
+from .compile import BuildResult, build_rules
+from .evaluate import score_map
 from .export import TARGETS, export
 from .history import learn as learn_history
+from .history import refresh as refresh_history
 from .history import render_map, task_map
 from .hooks import install_claude_hooks, install_mcp_config, post_edit_hook, prompt_hook
 from .importer import apply_import, expand_sources, plan_import
@@ -31,17 +33,24 @@ app = typer.Typer(
 )
 hook_app = typer.Typer(help="Entry points for Claude Code hooks (called by Claude Code, not by you).")
 app.add_typer(hook_app, name="hook", hidden=True)
+eval_app = typer.Typer(help="Measure how well Tiffin AI works on this repo.", no_args_is_help=True)
+app.add_typer(eval_app, name="eval")
 
 
 def _project() -> Project:
     return Project.find()
 
 
-def _index(project: Project, need_chunks: bool = False, need_history: bool = False) -> Index:
+def _index(project: Project, need_chunks: bool = False, need_history: bool = False, fresh: bool = False) -> Index:
+    """Open the index. ``fresh`` first catches the learned git history up with any new commits."""
     if not project.db_path.exists():
-        typer.secho("No index yet. Run `tiffinai build` (rules) and `tiffinai learn` (git history).", fg="red", err=True)
+        typer.secho("No index yet. Run `tiffinai init` (or `tiffinai build` and `tiffinai learn`).", fg="red", err=True)
         raise typer.Exit(1)
     index = Index(project.db_path)
+    if fresh:
+        n = refresh_history(project, index)
+        if n:
+            typer.secho(f"(read {n} commit{'s' if n != 1 else ''} from git history)", fg="cyan", err=True)
     if need_history and index.commit_count() == 0:
         typer.secho("No git history learned yet; run `tiffinai learn`. Using code search only.", fg="yellow", err=True)
     if need_chunks and not index.all_chunks():
@@ -70,7 +79,28 @@ def init(
         notes.append("registered the tiffinai MCP server in .mcp.json")
     for note in notes or ["already set up; nothing to change"]:
         typer.echo(f"  {note}")
-    typer.echo("\nNext: edit .context/core.md, then run `tiffinai build` and `tiffinai learn`.")
+
+    result = build_rules(project)
+    if _report_build(result):
+        typer.echo(f"  indexed {len(result.chunks)} rules")
+    if project.is_git:
+        with Index(project.db_path) as index:
+            typer.echo(f"  learned from {learn_history(project, index)} commits of git history")
+    typer.echo(
+        "\nNext: run `tiffinai import` to bring in an existing CLAUDE.md or AGENTS.md, or edit .context/core.md.\n"
+        "Run `tiffinai build` after you change rules. The git history keeps itself up to date."
+    )
+
+
+def _report_build(result: BuildResult) -> bool:
+    """Print a build's warnings and errors; True if it succeeded."""
+    for warning in result.warnings:
+        typer.secho(f"  {warning}", fg="yellow")
+    for error in result.errors:
+        typer.secho(f"  {error}", fg="red")
+    if result.errors:
+        typer.secho(f"Build failed: {len(result.errors)} error(s); the rules were not indexed.", fg="red")
+    return not result.errors
 
 
 @app.command("import")
@@ -130,23 +160,13 @@ def import_cmd(
 @app.command()
 def build() -> None:
     """Validate the rule files, scan them for secrets and injection, and index them."""
-    project = _project()
-    chunks, parse_errors = load_chunks(project.context_dir, project.root)
-    core = project.core_text()
-    issues = validate(chunks, project.tracked_files(), estimate_tokens(core))
-    issues += [Issue("error", "core.md", i.message) for i in scan_text("core.md", core)]
-    errors = parse_errors + [str(i) for i in issues if i.level == "error"]
-    for warning in (str(i) for i in issues if i.level == "warning"):
-        typer.secho(f"  {warning}", fg="yellow")
-    if errors:
-        for error in errors:
-            typer.secho(f"  {error}", fg="red")
-        typer.secho(f"Build failed: {len(errors)} error(s).", fg="red")
+    result = build_rules(_project())
+    if not _report_build(result):
         raise typer.Exit(1)
-    with Index(project.db_path) as index:
-        index.replace_chunks(chunks)
-    enforced = sum(1 for c in chunks if c.enforced)
-    typer.secho(f"Indexed {len(chunks)} chunks ({enforced} enforced as code); core.md ~{estimate_tokens(core)} tokens.", fg="green")
+    typer.secho(
+        f"Indexed {len(result.chunks)} chunks ({result.enforced} enforced as code); core.md ~{result.core_tokens} tokens.",
+        fg="green",
+    )
 
 
 @app.command()
@@ -169,7 +189,7 @@ def map_cmd(
 ) -> None:
     """Show the starting map for a task: the files most likely to matter, and why."""
     project = _project()
-    with _index(project, need_history=True) as index:
+    with _index(project, need_history=True, fresh=True) as index:
         entries = task_map(project, index, task, k=k)
     typer.echo(render_map(entries) or "No similar past changes or code matches found.")
 
@@ -183,7 +203,7 @@ def route(
 ) -> None:
     """Print the full context a task would get: core, starting map and rules."""
     project = _project()
-    with _index(project) as index:
+    with _index(project, fresh=True) as index:
         context = build_context(project, index, task, file, budget, with_map=not no_map)
     typer.echo(context.render())
     typer.secho(f"\n(~{context.tokens} tokens of {budget} budget)", fg="cyan", err=True)
@@ -197,7 +217,7 @@ def explain(
 ) -> None:
     """Show why each file and rule was picked or left out."""
     project = _project()
-    with _index(project) as index:
+    with _index(project, fresh=True) as index:
         context = build_context(project, index, task, file, budget)
     typer.secho("Starting map:", bold=True)
     for e in context.map:
@@ -257,6 +277,32 @@ def report(
         typer.secho("No Claude Code transcript found for this project. Pass one with --transcript.", fg="red")
         raise typer.Exit(1)
     typer.echo(analyse(path).render())
+
+
+@eval_app.command("map")
+def eval_map(
+    n: int = typer.Option(40, "-n", help="How many recent changes to score."),
+    k: int = typer.Option(8, "-k", help="How many files the map lists."),
+    max_files: int = typer.Option(15, help="Skip changes that touched more files than this (refactors, formatting)."),
+    full_message: bool = typer.Option(
+        False, "--full-message", help="Use the whole commit message as the task, not just the subject (an easier test)."
+    ),
+    as_json: bool = typer.Option(False, "--json", help="Print every case as JSON."),
+) -> None:
+    """Score the starting map on this repo's own history: did it list the files each past change edited?"""
+    project = _project()
+    if not project.is_git:
+        typer.secho("This folder is not a git repository, so there is no history to score against.", fg="red")
+        raise typer.Exit(1)
+    with _index(project, fresh=True) as index:
+        if index.commit_count() == 0:
+            typer.secho("No git history learned yet; run `tiffinai learn` first.", fg="red")
+            raise typer.Exit(1)
+        score = score_map(project, index, n=n, k=k, max_files=max_files, full_message=full_message)
+    if not score.cases:
+        typer.secho("No past changes to score: the history has no commits that edited existing files.", fg="yellow")
+        raise typer.Exit(1)
+    typer.echo(score.to_json() if as_json else score.render())
 
 
 @app.command()

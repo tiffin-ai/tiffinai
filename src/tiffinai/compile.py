@@ -1,13 +1,15 @@
-"""Validation done by `tiffinai build`: structure, secrets, injection and dead paths."""
+"""`tiffinai build`: validate the rule files (structure, secrets, injection, dead paths) and index them."""
 
 from __future__ import annotations
 
 import re
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
-from .chunk import ENFORCE_KINDS, PRIORITIES, SCOPES, TYPES, Chunk
-from .text import any_glob
+from .chunk import ENFORCE_KINDS, PRIORITIES, SCOPES, TYPES, Chunk, load_chunks
+from .index import Index
+from .project import Project
+from .text import any_glob, estimate_tokens
 
 CORE_TOKEN_CAP = 400
 
@@ -101,3 +103,33 @@ def validate(chunks: list[Chunk], tracked_files: list[str], core_tokens: int = 0
 
 def any_glob_any(files: list[str], pattern: str) -> bool:
     return any(any_glob(f, [pattern]) for f in files)
+
+
+@dataclass
+class BuildResult:
+    chunks: list[Chunk] = field(default_factory=list)
+    core_tokens: int = 0
+    errors: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+
+    @property
+    def enforced(self) -> int:
+        return sum(1 for c in self.chunks if c.enforced)
+
+
+def build_rules(project: Project) -> BuildResult:
+    """Validate .context/ and, if nothing is wrong, replace the indexed rules with it."""
+    chunks, parse_errors = load_chunks(project.context_dir, project.root)
+    core = project.core_text()
+    issues = validate(chunks, project.tracked_files(), estimate_tokens(core))
+    issues += [Issue("error", "core.md", i.message) for i in scan_text("core.md", core)]
+    result = BuildResult(
+        chunks=chunks,
+        core_tokens=estimate_tokens(core),
+        errors=parse_errors + [str(i) for i in issues if i.level == "error"],
+        warnings=[str(i) for i in issues if i.level == "warning"],
+    )
+    if not result.errors:
+        with Index(project.db_path) as index:
+            index.replace_chunks(chunks)
+    return result

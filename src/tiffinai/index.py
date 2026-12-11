@@ -115,6 +115,44 @@ class Index:
                 "INSERT INTO cochange VALUES (?, ?, ?)", [(a, b, n) for (a, b), n in cochange.items()]
             )
 
+    def add_history(self, commits: list[dict]) -> None:
+        """Add new commits (already-known ones are skipped). Call replace_stats afterwards."""
+        with self.db:
+            for c in commits:
+                if self.db.execute("SELECT 1 FROM commits WHERE hash = ?", (c["hash"],)).fetchone():
+                    continue
+                self.db.execute(
+                    "INSERT INTO commits VALUES (?, ?, ?, ?)",
+                    (c["hash"], c["ts"], c["subject"], json.dumps(c["files"])),
+                )
+                self.db.execute(
+                    "INSERT INTO commits_fts VALUES (?, ?, ?, ?)",
+                    (c["hash"], c["subject"], c["body"], " ".join(c["files"]).replace("/", " ")),
+                )
+
+    def commits_with(self, path: str, before_ts: int | None = None) -> list[tuple[int, list[str]]]:
+        """(time, files) of every learned commit that changed ``path``."""
+        sql = "SELECT ts, files FROM commits WHERE instr(files, ?) > 0"
+        params: list[str | int] = [json.dumps(path)]
+        if before_ts is not None:
+            sql += " AND ts < ?"
+            params.append(before_ts)
+        rows = ((int(ts), json.loads(files)) for ts, files in self.db.execute(sql, params))
+        return [(ts, files) for ts, files in rows if path in files]
+
+    def commit_files(self) -> list[list[str]]:
+        return [json.loads(r[0]) for r in self.db.execute("SELECT files FROM commits")]
+
+    def replace_stats(self, freq: dict[str, int], cochange: dict[tuple[str, str], int]) -> None:
+        """Replace how often each file changed and which files change together."""
+        with self.db:
+            self.db.execute("DELETE FROM file_freq")
+            self.db.execute("DELETE FROM cochange")
+            self.db.executemany("INSERT INTO file_freq VALUES (?, ?)", list(freq.items()))
+            self.db.executemany(
+                "INSERT INTO cochange VALUES (?, ?, ?)", [(a, b, n) for (a, b), n in cochange.items()]
+            )
+
     def commit_count(self) -> int:
         return self.db.execute("SELECT COUNT(*) FROM commits").fetchone()[0]
 

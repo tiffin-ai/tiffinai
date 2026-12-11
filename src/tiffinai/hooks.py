@@ -12,9 +12,11 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from .checks import run_checks
+from .history import refresh
 from .index import Index
 from .project import Project
 from .route import build_context
+from .session import edited_files, record_edit
 
 MIN_PROMPT_CHARS = 12
 EDIT_TOOLS = "Edit|Write|MultiEdit"
@@ -30,6 +32,14 @@ def _read_event(stream: TextIO) -> dict[str, Any]:
         return {}
 
 
+def _refresh_quietly(project: Project, index: Index) -> None:
+    """Catch the git history up with new commits; on any problem, keep the old map."""
+    try:
+        refresh(project, index)
+    except Exception:  # noqa: BLE001 - a stale map beats a broken prompt
+        pass
+
+
 def prompt_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> int:
     """UserPromptSubmit: add the task's starting map and rules as extra context."""
     try:
@@ -41,7 +51,9 @@ def prompt_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> int:
         if not project.db_path.exists():
             return 0
         with Index(project.db_path) as index:
-            context = build_context(project, index, prompt)
+            _refresh_quietly(project, index)
+            edited = edited_files(project, event.get("session_id"))
+            context = build_context(project, index, prompt, edited=edited)
         text = context.render()
         if not text.strip():
             return 0
@@ -58,7 +70,8 @@ def prompt_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> int:
 
 
 def post_edit_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr) -> int:
-    """PostToolUse on edits: run the enforced rules on the edited file; exit 2 to show violations."""
+    """PostToolUse on edits: note the file for later maps, then run the enforced rules on it;
+    exit 2 to show violations."""
     try:
         event = _read_event(stdin)
         tool_input = event.get("tool_input") or {}
@@ -68,6 +81,10 @@ def post_edit_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr) -> in
         project = Project.find(event.get("cwd") or None)
         if not project.db_path.exists():
             return 0
+        try:
+            record_edit(project, event.get("session_id"), str(file_path))
+        except Exception:  # noqa: BLE001 - the checks still matter if the note fails
+            pass
         with Index(project.db_path) as index:
             chunks = index.all_chunks()
         violations = run_checks(project, chunks, [str(file_path)])

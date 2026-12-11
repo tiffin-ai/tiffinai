@@ -5,7 +5,7 @@ from __future__ import annotations
 from mcp.server.fastmcp import FastMCP
 
 from .checks import run_checks
-from .history import render_map, task_map
+from .history import refresh, render_map, task_map
 from .index import Index
 from .project import Project
 from .route import DEFAULT_BUDGET, build_context
@@ -19,21 +19,24 @@ INSTRUCTIONS = (
 def create_server(project: Project) -> FastMCP:
     server = FastMCP("tiffinai", instructions=INSTRUCTIONS)
 
-    def index() -> Index:
+    def index(fresh: bool = False) -> Index:
         if not project.db_path.exists():
-            raise RuntimeError("No Tiffin AI index yet. Run `tiffinai build` and `tiffinai learn` first.")
-        return Index(project.db_path)
+            raise RuntimeError("No Tiffin AI index yet. Run `tiffinai init` first.")
+        ix = Index(project.db_path)
+        if fresh:
+            refresh(project, ix)  # catch up with commits made since the last map
+        return ix
 
     @server.tool()
     def get_context(task: str, files: list[str] | None = None, budget: int = DEFAULT_BUDGET) -> str:
         """Start of a task: the files most likely to matter and the project rules that apply."""
-        with index() as ix:
+        with index(fresh=True) as ix:
             return build_context(project, ix, task, files, budget).render() or "No context found for this task."
 
     @server.tool()
     def map_files(task: str, k: int = 8) -> str:
         """Only the starting map: files and symbols similar past changes touched."""
-        with index() as ix:
+        with index(fresh=True) as ix:
             return render_map(task_map(project, ix, task, k=k)) or "No similar past changes found."
 
     @server.tool()

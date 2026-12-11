@@ -7,8 +7,10 @@ import re
 import time
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
+from functools import lru_cache
 from itertools import combinations
 from pathlib import Path
+from typing import Callable
 
 from .index import Index
 from .project import Project, run_git
@@ -18,6 +20,9 @@ RECORD_SEP, FIELD_SEP = "\x1e", "\x1f"
 BULK_COMMIT_FILES = 40  # commits touching more files are refactors/formatting: down-weighted
 COCHANGE_MAX_FILES = 15  # only count co-change in focused commits
 HALF_LIFE_DAYS = 180
+# How much files that changed alongside the agent's edits count, relative to the best task match.
+# 0.5 scored best in `tiffinai eval map`; more crowds out the task text and scores worse.
+SESSION_WEIGHT = 0.5
 
 
 @dataclass
@@ -36,13 +41,41 @@ class MapEntry:
         return line
 
 
+@dataclass
+class AsOf:
+    """The repo just before a past change, so scoring a map on that change can't peek at the answer."""
+
+    rev: str  # the change's parent commit: the code as it was before the change
+    ts: int  # only history older than this counts
+    files: set[str]  # files tracked at ``rev``
+    freq: dict[str, int]  # how many earlier commits touched each file
+    total: int  # how many earlier commits there are
+    neighbours: Callable[[str], list[tuple[str, int]]]  # files that changed together, before ``ts``
+    commits_with: Callable[[str], list[tuple[int, list[str]]]]  # earlier (ts, files) touching a file
+
+
+def changed_alongside(path: str, commits: list[tuple[int, list[str]]], now: float) -> dict[str, tuple[float, int]]:
+    """Files that changed in the same commits as ``path``: weight (recent, small commits count more), count."""
+    found: dict[str, tuple[float, int]] = {}
+    for ts, files in commits:
+        others = set(files) - {path}
+        if not others or len(files) > BULK_COMMIT_FILES:
+            continue
+        recency = 0.5 ** (max(0.0, now - ts) / 86400 / HALF_LIFE_DAYS)
+        weight = (0.3 + 0.7 * recency) / (1 + math.log(len(files)))
+        for f in others:
+            w, n = found.get(f, (0.0, 0))
+            found[f] = (w + weight, n + 1)
+    return found
+
+
 # --- learn -------------------------------------------------------------------
 
-def read_history(project: Project, max_commits: int = 5000) -> list[dict]:
+def read_history(project: Project, max_commits: int = 5000, rev_range: str | None = None) -> list[dict]:
+    """Commits newest first (merges left out), each with its message and the files it changed."""
     fmt = f"{RECORD_SEP}%H{FIELD_SEP}%ct{FIELD_SEP}%s{FIELD_SEP}%b{FIELD_SEP}"
-    out = run_git(
-        project.root, "log", "--no-merges", f"-n{max_commits}", f"--pretty=format:{fmt}", "--name-only"
-    )
+    args = ["log", "--no-merges", f"-n{max_commits}", f"--pretty=format:{fmt}", "--name-only"]
+    out = run_git(project.root, *args, *([rev_range] if rev_range else []))
     commits = []
     for record in out.split(RECORD_SEP):
         if not record.strip():
@@ -72,11 +105,40 @@ def count_cochange(commits: list[dict]) -> dict[tuple[str, str], int]:
 def learn(project: Project, index: Index, max_commits: int = 5000) -> int:
     if not project.is_git:
         raise RuntimeError("This folder is not a git repository, so there is no history to learn from.")
+    head = run_git(project.root, "rev-parse", "HEAD").strip()
     commits = read_history(project, max_commits)
     index.replace_history(commits, count_cochange(commits))
-    index.set_meta("learned_at", str(int(time.time())))
-    index.set_meta("learned_head", run_git(project.root, "rev-parse", "HEAD").strip())
+    _mark_learned(index, head)
     return len(commits)
+
+
+def _mark_learned(index: Index, head: str) -> None:
+    index.set_meta("learned_at", str(int(time.time())))
+    index.set_meta("learned_head", head)
+
+
+def refresh(project: Project, index: Index, max_commits: int = 5000) -> int:
+    """Catch the learned history up with HEAD; returns how many commits were read (0 = already current).
+
+    Commits added on top of what was learned are read on their own, which is quick. Anything else
+    (nothing learned yet, a rebase, a switch to an unrelated branch) means learning from scratch.
+    """
+    if not project.is_git:
+        return 0
+    head = run_git(project.root, "rev-parse", "HEAD").strip()
+    learned = index.get_meta("learned_head")
+    if not head or head == learned:
+        return 0
+    if learned and run_git(project.root, "merge-base", learned, head).strip() == learned:
+        new = read_history(project, max_commits, rev_range=f"{learned}..{head}")
+        if len(new) < max_commits:
+            index.add_history(new)
+            files = index.commit_files()
+            freq = Counter(f for fs in files for f in set(fs))
+            index.replace_stats(freq, count_cochange([{"files": fs} for fs in files]))
+            _mark_learned(index, head)
+            return len(new)
+    return learn(project, index, max_commits)
 
 
 # --- map ---------------------------------------------------------------------
@@ -114,14 +176,26 @@ def find_symbols(path: Path, words: list[str], limit: int = 4) -> list[str]:
     return found
 
 
-def code_search(project: Project, task: str, existing: set[str], max_words: int = 6) -> dict[str, list[str]]:
-    """Files whose contents mention code-like words from the task (git grep)."""
+@lru_cache(maxsize=4096)
+def _grep_at(root: str, rev: str, word: str) -> tuple[str, ...]:
+    """Files mentioning ``word`` at a fixed commit. Commits never change, so this is cached."""
+    out = run_git(Path(root), "grep", "-l", "-I", "-i", "-F", "-e", word, rev)
+    return tuple(line[len(rev) + 1 :] for line in out.splitlines() if line.startswith(rev + ":"))
+
+
+def code_search(
+    project: Project, task: str, existing: set[str], max_words: int = 6, rev: str | None = None
+) -> dict[str, list[str]]:
+    """Files whose contents mention code-like words from the task (git grep), now or at ``rev``."""
     hits: dict[str, list[str]] = defaultdict(list)
     if not project.is_git:
         return hits
     for word in identifiers(task)[:max_words]:
-        out = run_git(project.root, "grep", "-l", "-I", "-i", "-F", "-e", word)
-        files = [f for f in out.splitlines() if f in existing]
+        if rev:
+            found = _grep_at(str(project.root), rev, word)
+        else:
+            found = tuple(run_git(project.root, "grep", "-l", "-I", "-i", "-F", "-e", word).splitlines())
+        files = [f for f in found if f in existing]
         if 0 < len(files) <= 25:  # a word found everywhere says nothing
             for f in files:
                 hits[f].append(word)
@@ -135,16 +209,27 @@ def task_map(
     k: int = 8,
     before_ts: int | None = None,
     now: float | None = None,
+    as_of: AsOf | None = None,
+    edited: list[str] | None = None,
 ) -> list[MapEntry]:
-    """Rank files for a task. ``before_ts`` limits history to before a time (used by eval, no leakage)."""
-    existing = set(project.tracked_files())
-    now = now or time.time()
+    """Rank files for a task.
+
+    ``edited`` lists files the agent has already edited this session: files that changed alongside
+    them in the past rank higher, and they themselves are left out, since the agent has them.
+    ``as_of`` sees the repo as it was before a past change (for scoring).
+    """
+    if as_of:
+        existing, before_ts, now, rev = as_of.files, as_of.ts, float(as_of.ts), as_of.rev
+        total, freq, neighbours = as_of.total, as_of.freq, as_of.neighbours
+        commits_with = as_of.commits_with
+    else:
+        existing, now, rev = set(project.tracked_files()), now or time.time(), None
+        total, freq, neighbours = index.commit_count(), index.file_frequencies(), index.neighbours
+        commits_with = index.commits_with
     entries: dict[str, MapEntry] = {}
     similar: dict[str, list[str]] = defaultdict(list)
 
     hits = index.search_commits(task, k=30, before_ts=before_ts)
-    total = index.commit_count()
-    freq = index.file_frequencies()
 
     def specificity(path: str) -> float:
         """Down-weight files that change in a large share of all commits (changelogs, lockfiles)."""
@@ -174,24 +259,40 @@ def task_map(
             f"changed in {n} similar past change{'s' if n > 1 else ''} (e.g. \"{example}\")"
         )
 
-    for f, words in code_search(project, task, existing).items():
+    for f, words in code_search(project, task, existing, rev=rev).items():
         entry = entries.setdefault(f, MapEntry(f))
         entry.score += 0.35 * min(len(words), 3) * specificity(f)
         entry.reasons.append(f"mentions {', '.join(f'`{w}`' for w in words[:3])}")
 
     ranked = sorted(entries.values(), key=lambda e: (-e.score, e.path))
     for entry in ranked[:3]:
-        for other, n in index.neighbours(entry.path):
+        for other, n in neighbours(entry.path):
             if other in existing:
                 neighbour = entries.setdefault(other, MapEntry(other))
                 if not any(r.startswith("usually changes with") for r in neighbour.reasons):
                     neighbour.score += 0.15 * min(n, 5) / 5
                     neighbour.reasons.append(f"usually changes with `{entry.path}` ({n} times)")
 
-    ranked = sorted(entries.values(), key=lambda e: (-e.score, e.path))[:k]
-    words = terms(task, min_len=4)
-    for entry in ranked:
-        entry.symbols = find_symbols(project.root / entry.path, words)
+    have = set(edited or [])
+    if have:
+        best_task_match = max((e.score for e in entries.values()), default=0.0) or 1.0
+        alongside: dict[str, tuple[float, int, str]] = {}
+        for path in dict.fromkeys(edited or []):
+            for f, (w, n) in changed_alongside(path, commits_with(path), now).items():
+                if f in existing and f not in have:
+                    total_w, total_n, via = alongside.get(f, (0.0, 0, path))
+                    alongside[f] = (total_w + w, total_n + n, via)
+        strongest = max((w for w, _, _ in alongside.values()), default=0.0) or 1.0
+        for f, (w, n, via) in alongside.items():
+            entry = entries.setdefault(f, MapEntry(f))
+            entry.score += SESSION_WEIGHT * best_task_match * w / strongest
+            entry.reasons.insert(0, f"changed alongside `{via}`, which you edited ({n} time{'s' if n > 1 else ''})")
+
+    ranked = sorted((e for e in entries.values() if e.path not in have), key=lambda e: (-e.score, e.path))[:k]
+    if not as_of:  # symbols are for reading the map; scoring doesn't need them
+        words = terms(task, min_len=4)
+        for entry in ranked:
+            entry.symbols = find_symbols(project.root / entry.path, words)
     return ranked
 
 
