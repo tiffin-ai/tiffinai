@@ -22,7 +22,7 @@ jobs:
         python: ["3.10", "3.13"]
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2  # setup-uv has no major-version tags
         with:
           python-version: ${{ matrix.python }}
       - run: uv sync --locked
@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2  # setup-uv has no major-version tags
       - name: Check the tag matches the version in pyproject.toml
         run: |
           version="$(uv version --short)"
@@ -60,5 +60,5 @@ jobs:
         with:
           name: dist
           path: dist/
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2  # setup-uv has no major-version tags
       - run: uv publish --trusted-publishing always
