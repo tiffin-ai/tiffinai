@@ -1,0 +1,109 @@
+# Tiffin AI
+
+**A context layer for AI coding agents.** For each task, Tiffin AI gives the agent a starting map of the files that matter, learned from your git history, plus only the rules that apply, and then checks the work as it goes.
+
+> Status: early development (pre-alpha). The pieces below work; the eval that proves the savings is next.
+
+## Why
+
+Agents like Claude Code, Cursor and Codex load a big `CLAUDE.md` / `AGENTS.md` every session, then spend most of their tokens exploring: reading files, searching and reading long command output. Tiffin AI aims to cut that exploration:
+
+- **Task map from git history.** Before the agent starts, it gets the 5-10 files and functions that similar past changes touched, with a reason for each.
+- **Only the rules that apply.** Rules live as small markdown files; each task gets the ones that match its files and text, packed into a token budget.
+- **Rules as code.** Rules with an `enforce` check are run on every edit instead of being sent as text, so they hold even when the agent forgets them.
+- **Measurement.** `tiffinai report` shows where a session's tokens went.
+
+## Install
+
+```bash
+uv tool install tiffinai        # or: pipx install tiffinai
+```
+
+From source:
+
+```bash
+git clone https://github.com/tiffin-ai/tiffinai && cd tiffinai
+uv sync
+uv run tiffinai --help
+```
+
+## Quick start
+
+In the repo you want to use it with:
+
+```bash
+tiffinai init      # creates .context/, adds Claude Code hooks and the MCP server
+# edit .context/core.md and add rules under .context/
+tiffinai build     # validate rules, scan for secrets, index them
+tiffinai learn     # learn from the git history
+tiffinai map "users get logged out after the session times out"
+```
+
+Example output:
+
+```
+Files most likely to matter for this task (from git history and code search):
+- `app/auth/session.py` (session_expired): changed in 2 similar past changes (e.g. "Fix session timeout bug in login flow")
+- `app/auth/login.py` (login_user): changed in 2 similar past changes (e.g. "Fix login redirect after session expiry")
+```
+
+After `init`, Claude Code gets this context automatically on every prompt (a `UserPromptSubmit` hook), and enforced rules run after every edit (a `PostToolUse` hook).
+
+## Rule files
+
+Each file in `.context/` holds one idea:
+
+```markdown
+---
+id: db-migrations
+description: How to write and change database migrations
+type: rule            # rule | concept | procedure | reference
+scope: path           # path | global
+priority: must        # must | should | info
+tags: [database, migrations]
+paths: ["app/migrations/**"]
+links: [db-schema-overview]
+why: Rollbacks depend on every migration having a working down step.
+enforce: {kind: grep, pattern: "DROP TABLE", message: "Migrations must be reversible"}
+---
+Write reversible migrations. Never edit a migration that is already merged to main.
+```
+
+`enforce` kinds: `grep` (a regex that must not appear), `lint` and `script` (a command; non-zero exit is a violation; `{files}` is replaced with the files to check).
+
+`.context/core.md` is always sent. Keep it under ~300 tokens.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `tiffinai init` | Create `.context/`, add Claude Code hooks (`.claude/settings.json`) and the MCP server (`.mcp.json`) |
+| `tiffinai build` | Validate rules, flag secrets and prompt-injection text, index them |
+| `tiffinai learn` | Learn from the git history |
+| `tiffinai map "<task>"` | Show the starting map for a task |
+| `tiffinai route "<task>"` | Show the full context a task would get |
+| `tiffinai explain "<task>"` | Show why each file and rule was picked or left out |
+| `tiffinai check [files]` | Run enforced rules on changed files |
+| `tiffinai export -t claude -t cursor -t agents` | Write rules in each tool's native format |
+| `tiffinai report` | Token breakdown of the latest Claude Code session |
+| `tiffinai serve` | Run the MCP server (stdio) |
+
+## MCP tools
+
+`get_context`, `map_files`, `expand`, `search`, `check`, and the `context://core` resource.
+
+## Security
+
+Everything in `.context/` becomes instructions for every agent working on the repo, and `lint`/`script` rules run commands. Review changes to `.context/` like code (`tiffinai init --codeowner @you` adds a CODEOWNERS entry). `tiffinai build` refuses rules that look like they contain secrets or try to override the agent's instructions.
+
+## Roadmap
+
+1. MVP (this release): task map, rule routing, hooks, checks, export, report
+2. Pilot eval: `tiffinai eval` comparing a full context file with Tiffin AI on real tasks
+3. Embeddings, ablation of each feature, public benchmark
+4. Compact tools (`read_symbol`, `run`), model-routing configs
+5. Learning from mistakes (`suggest`), memory of past fixes (`recall`)
+
+## License
+
+Apache-2.0

@@ -1,0 +1,110 @@
+"""Putting a task's context together: core, starting map and the rules that apply."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from .chunk import PRIORITY_RANK, Chunk
+from .history import MapEntry, render_map, task_map
+from .index import Index
+from .project import Project
+from .text import any_glob, estimate_tokens
+
+DEFAULT_BUDGET = 1500
+
+
+@dataclass
+class Pick:
+    chunk: Chunk
+    score: float
+    why: str
+
+
+@dataclass
+class Context:
+    task: str
+    core: str
+    map: list[MapEntry]
+    picked: list[Pick]
+    overflow: list[Pick] = field(default_factory=list)
+    budget: int = DEFAULT_BUDGET
+
+    def render(self) -> str:
+        parts: list[str] = []
+        if self.core.strip():
+            parts.append(self.core.strip())
+        map_text = render_map(self.map)
+        if map_text:
+            parts.append(map_text)
+        if self.picked:
+            lines = ["Project rules for this task:"]
+            by_type: dict[str, list[Pick]] = {}
+            for p in self.picked:
+                by_type.setdefault(p.chunk.type, []).append(p)
+            for t in ("rule", "procedure", "concept", "reference"):
+                for p in sorted(by_type.get(t, []), key=lambda p: p.chunk.id):
+                    lines.append(f"- [{p.chunk.id}] {p.chunk.render()}")
+            parts.append("\n".join(lines))
+        if self.overflow:
+            lines = ["Related rules not included (fetch with the `expand` tool if needed):"]
+            lines += [f"- {p.chunk.summary()}" for p in sorted(self.overflow, key=lambda p: p.chunk.id)]
+            parts.append("\n".join(lines))
+        return "\n\n".join(parts)
+
+    @property
+    def tokens(self) -> int:
+        return estimate_tokens(self.render())
+
+
+def select_rules(
+    chunks: list[Chunk], index: Index, task: str, files: list[str], budget: int
+) -> tuple[list[Pick], list[Pick]]:
+    """Pick the chunks that apply: global ones, path matches, then BM25 matches, packed into ``budget``."""
+    # Rules with an `enforce` field are checked as code, never sent as text.
+    by_id = {c.id: c for c in chunks if not c.enforced}
+    candidates: dict[str, Pick] = {}
+
+    for c in by_id.values():
+        if c.scope == "global":
+            candidates[c.id] = Pick(c, 10.0, "applies everywhere")
+    for c in by_id.values():
+        if c.paths and files:
+            matched = [f for f in files if any_glob(f, c.paths)]
+            if matched:
+                candidates[c.id] = Pick(c, 8.0, f"matches `{matched[0]}`")
+    for chunk_id, score in index.search_chunks(task):
+        c = by_id.get(chunk_id)
+        if c and chunk_id not in candidates:
+            candidates[chunk_id] = Pick(c, min(score, 7.9), "matches the task text")
+
+    ordered = sorted(
+        candidates.values(), key=lambda p: (PRIORITY_RANK.get(p.chunk.priority, 1), -p.score, p.chunk.id)
+    )
+    picked, overflow, used = [], [], 0
+    for p in ordered:
+        cost = p.chunk.tokens + 6
+        if used + cost <= budget:
+            picked.append(p)
+            used += cost
+        else:
+            overflow.append(p)
+    return picked, overflow[:8]
+
+
+def build_context(
+    project: Project,
+    index: Index,
+    task: str,
+    files: list[str] | None = None,
+    budget: int = DEFAULT_BUDGET,
+    with_map: bool = True,
+    map_size: int = 8,
+) -> Context:
+    files = [project.rel(f) for f in (files or [])]
+    entries = task_map(project, index, task, k=map_size) if with_map else []
+    map_files = files + [e.path for e in entries if e.path not in files]
+    core = project.core_text()
+    map_tokens = estimate_tokens(render_map(entries))
+    rule_budget = max(0, budget - estimate_tokens(core) - map_tokens)
+    picked, overflow = select_rules(index.all_chunks(), index, task, map_files, rule_budget)
+    return Context(task, core, entries, picked, overflow, budget)

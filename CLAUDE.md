@@ -1,0 +1,9 @@
+# Tiffin AI
+
+Python 3.10+ package and CLI (`tiffinai`), managed with uv. Source in `src/tiffinai/`, tests in `tests/`.
+
+- Setup: `uv sync`. Run tests: `uv run pytest -q`. Run the CLI: `uv run tiffinai --help`.
+- Keep the core dependency-light: stdlib (sqlite3 FTS5, subprocess git) plus PyYAML, Typer and the MCP SDK.
+- Hooks (`hooks.py`) must never break a user's session: swallow errors and exit 0; only real violations exit 2.
+- Every behaviour change needs a test; `tests/conftest.py` has a small git repo fixture.
+- Module map: `history.py` task map, `route.py` context assembly, `checks.py` rules as code, `index.py` SQLite, `cli.py` commands.

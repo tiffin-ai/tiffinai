@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+dist/
+build/
+.pytest_cache/
+
+# Tiffin AI local index (rebuilt by `tiffinai build` and `tiffinai learn`)
+.tiffinai/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

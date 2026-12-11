@@ -1,0 +1,78 @@
+"""The MCP server: the tools an agent calls during a task."""
+
+from __future__ import annotations
+
+from mcp.server.fastmcp import FastMCP
+
+from .checks import run_checks
+from .history import render_map, task_map
+from .index import Index
+from .project import Project
+from .route import DEFAULT_BUDGET, build_context
+
+INSTRUCTIONS = (
+    "Tiffin AI gives you project context. Call get_context at the start of a task. "
+    "Call check before you finish, and fix every violation it reports."
+)
+
+
+def create_server(project: Project) -> FastMCP:
+    server = FastMCP("tiffinai", instructions=INSTRUCTIONS)
+
+    def index() -> Index:
+        if not project.db_path.exists():
+            raise RuntimeError("No Tiffin AI index yet. Run `tiffinai build` and `tiffinai learn` first.")
+        return Index(project.db_path)
+
+    @server.tool()
+    def get_context(task: str, files: list[str] | None = None, budget: int = DEFAULT_BUDGET) -> str:
+        """Start of a task: the files most likely to matter and the project rules that apply."""
+        with index() as ix:
+            return build_context(project, ix, task, files, budget).render() or "No context found for this task."
+
+    @server.tool()
+    def map_files(task: str, k: int = 8) -> str:
+        """Only the starting map: files and symbols similar past changes touched."""
+        with index() as ix:
+            return render_map(task_map(project, ix, task, k=k)) or "No similar past changes found."
+
+    @server.tool()
+    def expand(chunk_id: str) -> str:
+        """Full text of a rule or note, by id, plus one-line summaries of the chunks it links to."""
+        with index() as ix:
+            chunk = ix.get_chunk(chunk_id)
+            if not chunk:
+                return f"No chunk with id '{chunk_id}'."
+            linked = [ix.get_chunk(link) for link in chunk.links]
+            text = f"[{chunk.id}] {chunk.render()}"
+            if any(linked):
+                text += "\n\nLinked:\n" + "\n".join(f"- {c.summary()}" for c in linked if c)
+            return text
+
+    @server.tool()
+    def search(query: str, k: int = 5) -> str:
+        """Search the project's rules and notes."""
+        with index() as ix:
+            hits = ix.search_chunks(query, k)
+            chunks = [ix.get_chunk(chunk_id) for chunk_id, _ in hits]
+        return "\n".join(f"- {c.summary()}" for c in chunks if c) or "Nothing found."
+
+    @server.tool()
+    def check(files: list[str] | None = None) -> str:
+        """Run the project's enforced rules on changed files (or the given files). Fix every violation."""
+        with index() as ix:
+            violations = run_checks(project, ix.all_chunks(), files)
+        if not violations:
+            return "All checks passed."
+        return "Rule violations:\n" + "\n".join(f"- {v}" for v in violations)
+
+    @server.resource("context://core")
+    def core() -> str:
+        """The project's always-on core notes."""
+        return project.core_text()
+
+    return server
+
+
+def serve(project: Project) -> None:
+    create_server(project).run()  # stdio transport
