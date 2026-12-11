@@ -11,7 +11,7 @@ Agents like Claude Code, Cursor and Codex load a big `CLAUDE.md` / `AGENTS.md` e
 - **Task map from git history.** Before the agent starts, it gets the 5-10 files and functions that similar past changes touched, with a reason for each.
 - **Only the rules that apply.** Rules live as small markdown files; each task gets the ones that match its files and text, packed into a token budget.
 - **Rules as code.** Rules with an `enforce` check are run on every edit instead of being sent as text, so they hold even when the agent forgets them.
-- **Measurement.** `tiffinai report` shows where a session's tokens went.
+- **Measurement.** `tiffinai report` shows where a session's tokens went. `tiffinai report --all` adds up every session and compares the work before Claude's first edit (turns, searches, tokens) for prompts with and without Tiffin AI's map. Sessions started in a folder above the repo are counted with `--include-parents`.
 
 ## Install
 
@@ -73,6 +73,32 @@ After the agent has edited one of the files (17 changes of 2+ files), share of t
 ```
 
 Options: `-n` (how many changes, default 40), `-k` (map size), `--full-message` (use the whole commit message, an easier test), `--json` (every case, for analysis).
+
+### Does it pay off? (outcome eval)
+
+`eval map` scores the map alone. `eval outcome` runs a real agent and compares what each task costs:
+
+```bash
+tiffinai eval outcome --dry-run          # list the tasks and what each condition gets
+tiffinai eval outcome -n 20 --model sonnet
+```
+
+Each recent commit is a task, and its subject line is the prompt. For each task and condition, Tiffin AI clones the repo at the commit's parent into a temporary folder, with every later commit, branch and tag removed, so the agent can't look up the real fix. It then runs Claude Code headless (`claude -p`) and records:
+
+- cost, tokens, time, model turns and tool calls, from Claude Code's own report;
+- which files the agent changed, against the files the real commit changed;
+- violations of your enforced rules, and whether `--test "<command>"` passes afterwards.
+
+| Condition | The agent gets |
+| --- | --- |
+| `full` (default) | The repo's own `CLAUDE.md`, `AGENTS.md` and rule folders as they were at that commit: the baseline |
+| `tiffin` (default) | Those files removed; instead, your current `.context/` rules, the history learned up to that commit, the hooks and the MCP server |
+| `full+tiffin` | Both |
+| `none` | Neither |
+
+Each run can read and edit files only in its own copy. Web tools are always blocked. Shell commands are blocked unless you pass `--allow-bash`; the agent then runs commands on your machine, inside the copy. Only the `tiffinai` MCP server loads, not your own servers. `--setup "<command>"` runs in each copy before the agent starts (for example `uv sync`).
+
+Runs use your Claude account's usage. `-n 20` with two conditions is 40 runs, so start with `--dry-run` and a small `-n`. Results and each run's transcript are saved under `.tiffinai/eval/` as the eval goes; `tiffinai report --transcript <file>` breaks a run's tokens down by source. Use `--commit <hash>` (repeatable) to pick tasks yourself, for example to skip version bumps. Agents vary from run to run, so with one run per task, treat small differences as noise.
 
 ## Rule files
 
@@ -139,7 +165,9 @@ The output is a draft: review each file, then run `tiffinai build`. Running `imp
 | `tiffinai check [files]` | Run enforced rules on changed files |
 | `tiffinai export -t claude -t cursor -t agents` | Write rules in each tool's native format |
 | `tiffinai eval map` | Score the starting map on this repo's own history |
+| `tiffinai eval outcome` | Replay recent changes with Claude Code, with and without Tiffin AI, and compare cost, time and results |
 | `tiffinai report` | Token breakdown of the latest Claude Code session |
+| `tiffinai report --all` | Every session added up, with the work before Claude's first edit compared with and without the map |
 | `tiffinai serve` | Run the MCP server (stdio) |
 
 ## MCP tools

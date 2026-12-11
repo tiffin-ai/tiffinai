@@ -6,6 +6,6 @@ Python 3.10+ package and CLI (`tiffinai`), managed with uv. Published on PyPI as
 - Keep the core dependency-light: stdlib (sqlite3 FTS5, subprocess git) plus PyYAML, Typer and the MCP SDK.
 - Hooks (`hooks.py`) must never break a user's session: swallow errors and exit 0; only real violations exit 2.
 - Every behaviour change needs a test; `tests/conftest.py` has a small git repo fixture.
-- Module map: `history.py` task map and learning/refresh, `evaluate.py` map scoring, `session.py` per-session edits, `route.py` context assembly, `checks.py` rules as code, `compile.py` rule build, `importer.py` import, `index.py` SQLite, `cli.py` commands.
+- Module map: `history.py` task map and learning/refresh, `evaluate.py` map scoring, `outcome.py` agent replay eval (`eval outcome`), `session.py` per-session edits, `route.py` context assembly, `checks.py` rules as code, `compile.py` rule build, `importer.py` import, `index.py` SQLite, `cli.py` commands.
 - Ranking changes to the map must be checked with `tiffinai eval map` on a real repo with history (the 1-5 commit test fixture can't show ranking quality). Keep a change only if the score improves.
 - Release: set the new version in `pyproject.toml` and `src/tiffinai/__init__.py`, run `uv lock`, commit, then push a `vX.Y.Z` tag. `.github/workflows/release.yml` tests, builds and publishes to PyPI by trusted publishing; don't upload by hand.

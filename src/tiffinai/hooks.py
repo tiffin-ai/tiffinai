@@ -15,6 +15,7 @@ from .checks import run_checks
 from .history import refresh
 from .index import Index
 from .project import Project
+from .report import CONTEXT_HEADER
 from .route import build_context
 from .session import edited_files, record_edit
 
@@ -60,7 +61,7 @@ def prompt_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> int:
         out = {
             "hookSpecificOutput": {
                 "hookEventName": "UserPromptSubmit",
-                "additionalContext": "Context from Tiffin AI:\n\n" + text,
+                "additionalContext": CONTEXT_HEADER + "\n\n" + text,
             }
         }
         stdout.write(json.dumps(out))
