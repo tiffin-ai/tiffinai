@@ -16,7 +16,8 @@ Agents like Claude Code, Cursor and Codex load a big `CLAUDE.md` / `AGENTS.md` e
 ## Install
 
 ```bash
-uv tool install tiffinai        # or: pipx install tiffinai
+uv tool install tiffinboxai     # or: pipx install tiffinboxai
+tiffinai --help                 # the package is tiffinboxai; the command is tiffinai
 ```
 
 From source:

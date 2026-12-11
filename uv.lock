@@ -1268,7 +1268,7 @@ wheels = [
 ]
 
 [[package]]
-name = "tiffinai"
+name = "tiffinboxai"
 version = "0.2.0"
 source = { editable = "." }
 dependencies = [
