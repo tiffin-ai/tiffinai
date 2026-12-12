@@ -23,7 +23,10 @@ map and checks (C4): the defaults here.
 
 from __future__ import annotations
 
+import csv
 import hashlib
+import html
+import io
 import json
 import os
 import random
@@ -138,6 +141,55 @@ def pick_tasks(
         prompt = (c["subject"] + "\n\n" + c["body"]).strip() if full_message else c["subject"]
         tasks.append(Task(hash=c["hash"], subject=c["subject"], prompt=prompt, files=files))
     return tasks
+
+
+@dataclass
+class Plan:
+    """What an eval would do, before anything runs."""
+
+    tasks: list[Task]
+    conditions: list[Condition]
+    repeats: int = 1
+    rules: int = 0  # rules in .context/, besides core.md
+    warnings: list[str] = field(default_factory=list)
+
+    @property
+    def runs(self) -> int:
+        return len(self.tasks) * len(self.conditions) * self.repeats
+
+
+def plan_outcome(
+    project: Project,
+    conditions: list[str],
+    n: int = 20,
+    repeats: int = 1,
+    max_files: int = 15,
+    full_message: bool = False,
+    commits: list[str] | None = None,
+) -> Plan:
+    """Pick the tasks and check that every condition can run. Raises ValueError, saying why, if not."""
+    if not project.is_git:
+        raise ValueError("This folder is not a git repository, so there are no past changes to replay.")
+    unknown = [c for c in conditions if c not in CONDITIONS]
+    if unknown:
+        raise ValueError(f"Unknown condition(s): {', '.join(unknown)}. Use: {', '.join(CONDITIONS)}.")
+    plan = Plan([], [CONDITIONS[c] for c in conditions], repeats)
+    if any(c.tiffin for c in plan.conditions):
+        if not project.context_dir.is_dir():
+            raise ValueError("No .context/ here. Run `tiffinai init` first: the Tiffin AI conditions use your rules.")
+        rules, errors = load_chunks(project.context_dir, project.root)
+        if errors:
+            raise ValueError("\n".join(errors))
+        plan.rules = len(rules)
+        if not rules and any(not c.instructions for c in plan.conditions if c.tiffin):
+            plan.warnings.append(
+                ".context/ has no rules besides core.md, so `tiffin` takes CLAUDE.md away with nothing in its place. "
+                "Run `tiffinai import` first, or use full+tiffin."
+            )
+    plan.tasks = pick_tasks(project, n=n, max_files=max_files, full_message=full_message, commits=commits)
+    if not plan.tasks:
+        raise ValueError("No past changes to replay: no commit edited existing files.")
+    return plan
 
 
 # --- a private copy of the repo ------------------------------------------------------------------
@@ -812,6 +864,67 @@ class OutcomeReport:
             lines.append("(`tiffinai report --transcript <file>` shows where one run's tokens went.)")
         return "\n".join(lines)
 
+    def rows(self) -> list[dict]:
+        """One flat row per run, failed ones included: for spreadsheets and the HTML report."""
+        return [
+            {
+                "commit": c.hash[:7], "subject": c.subject, "repeat": c.trial, "condition": r.condition,
+                "ok": r.ok, "error": r.error, "cost_usd": r.cost_usd, "tokens": r.tokens,
+                **{k: r.usage.get(k, 0) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")},
+                "seconds": r.seconds, "turns": r.turns, "tool_calls": r.calls, "searches": r.searches,
+                "tiffin_calls": r.tiffin_calls, "files_in_change": len(c.files), "files_found": len(r.found),
+                "files_edited": len(r.edited), "tests_passed": r.tests_passed, "violations": len(r.violations),
+                "model": r.model, "claude_code": r.agent_version,
+            }
+            for c in self.cases for r in c.runs.values()
+        ]
+
+    def to_csv(self) -> str:
+        out = io.StringIO()
+        rows = self.rows()
+        writer = csv.DictWriter(out, list(rows[0]) if rows else ["commit"], lineterminator="\n")
+        writer.writeheader()
+        for row in rows:
+            # A spreadsheet runs text that starts like a formula, and a commit message can say anything.
+            writer.writerow({k: "'" + v if isinstance(v, str) and v[:1] in ("=", "+", "-", "@") else v for k, v in row.items()})
+        return out.getvalue()
+
+    def to_html(self) -> str:
+        """The report as one page that needs nothing else: the summary, then every run."""
+        columns = {
+            "commit": "Commit", "subject": "Change", "repeat": "Repeat", "condition": "Condition", "ok": "Finished",
+            "cost_usd": "Cost ($)", "tokens": "Tokens", "seconds": "Seconds", "tool_calls": "Tool calls",
+            "files_found": "Right files", "files_in_change": "Files in change", "tests_passed": "Tests passed",
+            "violations": "Rule violations", "error": "Error",
+        }
+
+        def cell(v: object) -> str:
+            if isinstance(v, bool):
+                v = "yes" if v else "no"
+            elif isinstance(v, float):
+                v = f"{v:.3f}"
+            elif isinstance(v, int):
+                v = f"{v:,}"
+            return f"<td>{html.escape('' if v is None else str(v))}</td>"
+
+        head = "".join(f"<th>{label}</th>" for label in columns.values())
+        body = "\n".join("<tr>" + "".join(cell(row[k]) for k in columns) + "</tr>" for row in self.rows())
+        return f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Tiffin AI outcome eval</title><style>
+:root {{ color-scheme: light dark }} body {{ font: 14px/1.5 system-ui, sans-serif; margin: 2rem auto; max-width: 75rem; padding: 0 1rem }}
+pre {{ overflow-x: auto; font: 13px/1.5 ui-monospace, Consolas, monospace }} .wide {{ overflow-x: auto }}
+table {{ border-collapse: collapse; font-variant-numeric: tabular-nums }}
+th, td {{ text-align: left; padding: .3rem .75rem .3rem 0; border-bottom: 1px solid #8884; vertical-align: top }}
+</style></head><body>
+<h1>Tiffin AI outcome eval</h1>
+<pre>{html.escape(self.render())}</pre>
+<h2>Every run</h2>
+<div class="wide"><table><thead><tr>{head}</tr></thead><tbody>
+{body}
+</tbody></table></div>
+</body></html>
+"""
+
     def to_json(self) -> str:
         data = {
             "conditions": self.conditions,
@@ -843,22 +956,37 @@ def _from_dict(cls, data: dict):
 
 
 def load_report(out_dir: Path) -> OutcomeReport:
-    """Read a saved eval back, to resume it."""
+    """Read a saved eval back, to resume or show it."""
     path = out_dir / "results.json"
     if not path.is_file():
         raise ValueError(f"No results.json in {out_dir}.")
     data = json.loads(path.read_text(encoding="utf-8"))
-    if not data.get("tasks"):
-        raise ValueError("That eval was saved by an older version, which didn't record its task list. Start a new one.")
     cases = []
     for c in data["cases"]:
         runs = {name: _from_dict(RunResult, r) for name, r in c["runs"].items()}
         cases.append(_from_dict(CaseOutcome, {**c, "runs": runs}))
     return OutcomeReport(
         conditions=data["conditions"], options=data["options"], cases=cases, results_dir=str(out_dir),
-        tasks=[_from_dict(Task, t) for t in data["tasks"]], rules=data.get("rules", ""),
-        version=data.get("tiffinai_version", ""),
+        tasks=[_from_dict(Task, t) for t in data.get("tasks", [])], rules=data.get("rules", ""),
+        version=data.get("tiffinai_version", ""), stopped=data.get("stopped", ""),
     )
+
+
+def saved_evals(project: Project) -> list[Path]:
+    """The folders of this project's outcome evals, newest first."""
+    return sorted((p.parent for p in (project.cache_dir / "eval").glob("*/results.json")), key=lambda p: p.name, reverse=True)
+
+
+def typical_cost(project: Project, evals: int = 3) -> float | None:
+    """What one run cost on average in this project's latest evals, to say what a new one may cost."""
+    costs = []
+    for folder in saved_evals(project)[:evals]:
+        try:
+            cases = load_report(folder).cases
+        except (ValueError, KeyError, TypeError):
+            continue
+        costs += [r.cost_usd for c in cases for r in c.runs.values() if r.ok and r.cost_usd]
+    return statistics.fmean(costs) if costs else None
 
 
 def options_of(report: OutcomeReport) -> Options:
@@ -869,6 +997,8 @@ def options_of(report: OutcomeReport) -> Options:
 
 def check_resumable(project: Project, report: OutcomeReport) -> None:
     """Refuse to mix runs made with different rules or a different Tiffin AI: that would test two things at once."""
+    if not report.tasks:
+        raise ValueError("That eval was saved by an older version, which didn't record its task list. Start a new one.")
     if report.version != __version__:
         raise ValueError(f"That eval ran with Tiffin AI {report.version}; this is {__version__}. Start a new one.")
     if any(CONDITIONS[n].tiffin for n in report.conditions) and report.rules != rules_fingerprint(project):
@@ -888,6 +1018,7 @@ def run_outcome(
     out_dir: Path | None = None,
     progress: Callable[[str], None] = lambda _msg: None,
     resume: OutcomeReport | None = None,
+    stop: Callable[[], bool] = lambda: False,
 ) -> OutcomeReport:
     """Run every task under every condition, ``opts.repeats`` times. Results are saved after each
     task, so a stopped eval keeps what it finished; ``resume`` carries on from one.
@@ -895,7 +1026,7 @@ def run_outcome(
     Each repeat goes through all the tasks before the next starts, so an eval that stops early has
     covered as many tasks as it could. At Claude's usage limit the eval stops: every later run
     would fail too. The run that hit it is dropped, to be done again on resume. Runs that failed
-    for another reason are results, and are never redone.
+    for another reason are results, and are never redone. ``stop`` is asked before each run.
     """
     if resume:
         out_dir, tasks = Path(resume.results_dir), resume.tasks
@@ -909,6 +1040,7 @@ def run_outcome(
     report.stopped = ""
     cases = {(c.hash, c.trial): c for c in report.cases}
     total = len(tasks) * opts.repeats
+    (out_dir / "results.json").write_text(report.to_json(), encoding="utf-8")
     work = Path(tempfile.mkdtemp(prefix="tiffinai-eval-"))
     try:
         for step in range(total):
@@ -924,6 +1056,9 @@ def run_outcome(
             for name in order:
                 if name in case.runs:
                     continue  # done before the eval was stopped
+                if stop():
+                    report.stopped = "You stopped it."
+                    break
                 progress(f"[{step + 1}/{total}] {task.hash[:7]} {task.subject[:50]!r} - {name} ...")
                 run = run_one(project, task, CONDITIONS[name], opts, work, out_dir, runner, trial)
                 if run.limited:

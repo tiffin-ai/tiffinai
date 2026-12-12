@@ -14,11 +14,14 @@ from __future__ import annotations
 import json
 import re
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
+from datetime import datetime
 from pathlib import Path
+from typing import Callable
 
 from .text import estimate_tokens
 
+FORMAT = 1  # raise it when what is read from a transcript changes: the dashboard keeps what it read
 USAGE_KEYS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
 # The prompt hook starts its text with this; finding it in a transcript means the prompt got a map.
 CONTEXT_HEADER = "Context from Tiffin AI:"
@@ -55,6 +58,31 @@ class Prompt:
     turns_before_edit: int = 0
     tokens_before_edit: int = 0
     searches_before_edit: int = 0
+    day: str = ""
+
+
+@dataclass
+class Day:
+    """One calendar day of a session (the computer's own time zone)."""
+
+    usage: dict[str, int] = field(default_factory=lambda: defaultdict(int))
+    turns: int = 0
+    models: dict[str, int] = field(default_factory=lambda: defaultdict(int))  # model -> tokens
+    tool_calls: dict[str, int] = field(default_factory=lambda: defaultdict(int))
+    tool_output_tokens: dict[str, int] = field(default_factory=lambda: defaultdict(int))
+    user_prompt_tokens: int = 0
+
+
+def _add(into: dict[str, int], more: dict[str, int]) -> None:
+    for key, n in more.items():
+        into[key] += n
+
+
+def _local_day(stamp: object) -> str:
+    try:
+        return datetime.fromisoformat(str(stamp).replace("Z", "+00:00")).astimezone().date().isoformat()
+    except ValueError:
+        return ""
 
 
 def _usage_lines(usage: dict[str, int], turns: int, with_total: bool = False) -> list[str]:
@@ -116,6 +144,32 @@ class SessionReport:
     prompts: list[Prompt] = field(default_factory=list)
     first_seen: str = ""  # timestamps of the first and last entries
     last_seen: str = ""
+    models: dict[str, int] = field(default_factory=lambda: defaultdict(int))  # model -> tokens
+    days: dict[str, Day] = field(default_factory=dict)  # the same numbers, by day
+
+    def since(self, day: str) -> "SessionReport":
+        """Only what happened on ``day`` (YYYY-MM-DD) or later."""
+        kept = {d: v for d, v in self.days.items() if d >= day}
+        out = SessionReport(self.transcript, prompts=[p for p in self.prompts if p.day >= day], days=kept)
+        for v in kept.values():
+            _add(out.usage, v.usage)
+            _add(out.models, v.models)
+            _add(out.tool_calls, v.tool_calls)
+            _add(out.tool_output_tokens, v.tool_output_tokens)
+            out.turns += v.turns
+            out.user_prompt_tokens += v.user_prompt_tokens
+        if kept:
+            out.first_seen, out.last_seen = max(self.first_seen, min(kept)), self.last_seen
+        return out
+
+    def to_dict(self) -> dict:
+        return {**asdict(self), "transcript": str(self.transcript)}
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "SessionReport":
+        days = {d: Day(**v) for d, v in data["days"].items()}
+        prompts = [Prompt(**p) for p in data["prompts"]]
+        return cls(**{**data, "transcript": Path(data["transcript"]), "days": days, "prompts": prompts})
 
     @property
     def total_input(self) -> int:
@@ -166,6 +220,8 @@ def analyse(transcript: Path) -> SessionReport:
     current: Prompt | None = None
     answered = False  # a model turn has started on the current prompt
     map_pending = False  # hook text seen before the prompt it belongs to
+    seen: dict[str, tuple[str, str]] = {}  # message -> its model and day
+    day = ""
 
     for raw in transcript.read_text(encoding="utf-8", errors="replace").splitlines():
         try:
@@ -178,6 +234,8 @@ def analyse(transcript: Path) -> SessionReport:
         if isinstance(stamp, str) and stamp:
             report.first_seen = min(report.first_seen or stamp, stamp)
             report.last_seen = max(report.last_seen, stamp)
+            day = _local_day(stamp) or day
+        today = report.days.setdefault(day, Day())
         message = entry.get("message") if isinstance(entry.get("message"), dict) else {}
         content = message.get("content")
 
@@ -185,6 +243,7 @@ def analyse(transcript: Path) -> SessionReport:
             msg_id = message.get("id") or entry.get("uuid")
             if isinstance(message.get("usage"), dict):
                 usage_by_message[msg_id] = message["usage"]  # streamed parts repeat usage: keep one
+                seen[msg_id] = (str(message.get("model") or ""), day)
             if current is not None and msg_id not in answered_by:
                 answered_by[msg_id] = (current, not current.edited)
                 answered = True
@@ -193,6 +252,7 @@ def analyse(transcript: Path) -> SessionReport:
                     name = str(block.get("name") or "tool")
                     tool_names[block.get("id", "")] = name
                     report.tool_calls[name] += 1
+                    today.tool_calls[name] += 1
                     if current is not None and not current.edited:
                         if name in EDIT_TOOLS:
                             current.edited = True
@@ -204,17 +264,21 @@ def analyse(transcript: Path) -> SessionReport:
         if entry.get("type") == "user":
             if isinstance(content, str):
                 report.user_prompt_tokens += estimate_tokens(content)
+                today.user_prompt_tokens += estimate_tokens(content)
             for block in content if isinstance(content, list) else []:
                 if not isinstance(block, dict):
                     continue
                 if block.get("type") == "tool_result":
                     has_result = True
                     name = tool_names.get(block.get("tool_use_id", ""), "tool")
-                    report.tool_output_tokens[name] += estimate_tokens(_text_size(block.get("content")))
+                    added = estimate_tokens(_text_size(block.get("content")))
+                    report.tool_output_tokens[name] += added
+                    today.tool_output_tokens[name] += added
                 elif block.get("type") == "text":
                     report.user_prompt_tokens += estimate_tokens(block.get("text", ""))
+                    today.user_prompt_tokens += estimate_tokens(block.get("text", ""))
             if not has_result and _typed_prompt(entry, content):
-                current, answered, map_pending = Prompt(with_map=map_pending), False, False
+                current, answered, map_pending = Prompt(with_map=map_pending, day=day), False, False
                 report.prompts.append(current)
         # The hook's text, wherever Claude Code put it (never in a tool result: that could be a
         # command that printed it).
@@ -227,10 +291,17 @@ def analyse(transcript: Path) -> SessionReport:
     report.turns = len(usage_by_message)
     for msg_id, usage in usage_by_message.items():
         tokens = 0
+        model, when = seen[msg_id]
+        bucket = report.days[when]
         for key in USAGE_KEYS:
             n = int(usage.get(key) or 0)
             report.usage[key] += n
+            bucket.usage[key] += n
             tokens += n
+        bucket.turns += 1
+        if tokens:  # Claude Code's own notes, like "usage limit reached", have a made-up model and no tokens
+            report.models[model] += tokens
+            bucket.models[model] += tokens
         if msg_id in answered_by:
             prompt, before_edit = answered_by[msg_id]
             prompt.turns += 1
@@ -248,6 +319,32 @@ def claude_project_dir(project_root: Path, home: Path | None = None) -> Path:
     """Claude Code keeps transcripts under ~/.claude/projects/<path with symbols replaced by '-'>."""
     encoded = re.sub(r"[^A-Za-z0-9]", "-", str(project_root))
     return (home or Path.home()) / ".claude" / "projects" / encoded
+
+
+def claude_projects(home: Path | None = None) -> list[ClaudeFolder]:
+    """Every folder Claude Code was started in on this computer, read from its transcripts. The
+    private copies `eval outcome` makes are left out: they are tests, not work."""
+    base = (home or Path.home()) / ".claude" / "projects"
+    found = []
+    for folder in sorted(base.iterdir()) if base.is_dir() else []:
+        transcripts = sorted(folder.glob("*.jsonl")) if folder.is_dir() else []
+        started_in = next((cwd for cwd in map(_started_in, transcripts) if cwd), None)
+        if started_in and not any(part.startswith("tiffinai-eval-") for part in started_in.parts):
+            found.append(ClaudeFolder(started_in, folder, len(transcripts)))
+    return found
+
+
+def _started_in(transcript: Path) -> Path | None:
+    try:
+        with transcript.open(encoding="utf-8", errors="replace") as fh:
+            for _, line in zip(range(50), fh):
+                if '"cwd"' in line:
+                    cwd = json.loads(line).get("cwd")
+                    if isinstance(cwd, str) and cwd:
+                        return Path(cwd)
+    except (OSError, ValueError, AttributeError):
+        pass
+    return None
 
 
 def latest_transcript(project_root: Path, home: Path | None = None) -> Path | None:
@@ -313,6 +410,9 @@ class ProjectReport:
     with_map: PromptGroup = field(default_factory=PromptGroup)  # led to an edit, got Tiffin AI's map
     without_map: PromptGroup = field(default_factory=PromptGroup)  # led to an edit, no map
     no_edit: PromptGroup = field(default_factory=PromptGroup)  # questions, reviews, "yes", commands
+    prompts_with_map: int = 0  # whether or not they led to an edit
+    models: dict[str, int] = field(default_factory=lambda: defaultdict(int))
+    days: dict[str, dict[str, int]] = field(default_factory=dict)  # day -> tokens, turns and prompts
 
     @property
     def total_tokens(self) -> int:
@@ -324,12 +424,18 @@ class ProjectReport:
 
     def add(self, s: SessionReport, subagent: bool = False) -> None:
         for key in USAGE_KEYS:
-            self.usage[key] += s.usage[key]
+            self.usage[key] += s.usage.get(key, 0)
         self.turns += s.turns
         for name, n in s.tool_calls.items():
             self.tool_calls[name] += n
         for name, n in s.tool_output_tokens.items():
             self.tool_output_tokens[name] += n
+        _add(self.models, s.models)
+        for day, d in s.days.items():
+            if day and d.turns:
+                total = self.days.setdefault(day, {"tokens": 0, "turns": 0})
+                total["tokens"] += sum(d.usage.values())
+                total["turns"] += d.turns
         if s.first_seen:
             self.first_seen = min(self.first_seen or s.first_seen, s.first_seen)
             self.last_seen = max(self.last_seen, s.last_seen)
@@ -341,6 +447,37 @@ class ProjectReport:
         for p in s.prompts:
             group = self.no_edit if not p.edited else self.with_map if p.with_map else self.without_map
             group.add(p)
+            self.prompts_with_map += p.with_map
+
+    def to_dict(self) -> dict:
+        """The numbers ``render`` prints, for `report --json` and the dashboard."""
+
+        def group(g: PromptGroup) -> dict:
+            return {
+                "prompts": g.prompts,
+                "turns_before_edit": g.per_prompt(g.turns_before_edit),
+                "searches_before_edit": g.per_prompt(g.searches_before_edit),
+                "tokens_before_edit": g.per_prompt(g.tokens_before_edit),
+            }
+
+        total_input = self.total_tokens - self.usage["output_tokens"]
+        return {
+            "sessions": self.sessions, "subagent_runs": self.subagent_runs, "prompts": self.prompts,
+            "prompts_with_map": self.prompts_with_map, "first_seen": self.first_seen, "last_seen": self.last_seen,
+            "turns": self.turns, "total_tokens": self.total_tokens, "usage": {k: self.usage[k] for k in USAGE_KEYS},
+            "cache_hit_share": self.usage["cache_read_input_tokens"] / total_input if total_input else 0.0,
+            "prompt_tokens": self.user_prompt_tokens,
+            "models": [{"model": m or "unknown", "tokens": n} for m, n in sorted(self.models.items(), key=lambda kv: -kv[1])],
+            "tools": [
+                {"tool": tool_label(name), "calls": self.tool_calls.get(name, 0), "tokens": self.tool_output_tokens.get(name, 0)}
+                for name in sorted(
+                    set(self.tool_calls) | set(self.tool_output_tokens),
+                    key=lambda n: (-self.tool_output_tokens.get(n, 0), -self.tool_calls.get(n, 0), n),
+                )
+            ],
+            "days": [{"day": d, **v} for d, v in sorted(self.days.items())],
+            "with_map": group(self.with_map), "without_map": group(self.without_map), "no_edit": group(self.no_edit),
+        }
 
     def render(self) -> str:
         period = f", {self.first_seen[:10]} to {self.last_seen[:10]}" if self.first_seen else ""
@@ -399,12 +536,22 @@ class ProjectReport:
         return "\n".join(lines)
 
 
-def analyse_all(folders: list[ClaudeFolder], left_out: list[ClaudeFolder] | None = None) -> ProjectReport:
-    """Add up every session (and its subagents' transcripts) in ``folders``."""
+def analyse_all(
+    folders: list[ClaudeFolder],
+    left_out: list[ClaudeFolder] | None = None,
+    since: str | None = None,
+    read: Callable[[Path], SessionReport] = analyse,
+) -> ProjectReport:
+    """Add up every session (and its subagents' transcripts) in ``folders``, or only the part from the
+    day ``since`` on. ``read`` lets a caller that asks often remember what it has read."""
     report = ProjectReport(sources=list(folders), left_out=list(left_out or []))
     for folder in folders:
-        for path in sorted(folder.path.glob("*.jsonl")):
-            report.add(analyse(path))
-        for path in sorted(folder.path.glob("*/subagents/*.jsonl")):
-            report.add(analyse(path), subagent=True)
+        for pattern, subagent in (("*.jsonl", False), ("*/subagents/*.jsonl", True)):
+            for path in sorted(folder.path.glob(pattern)):
+                session = read(path)
+                if since:
+                    session = session.since(since)
+                    if not session.days:
+                        continue
+                report.add(session, subagent)
     return report

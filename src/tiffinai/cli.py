@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 from typing import List, Optional
 
@@ -283,6 +285,8 @@ def report(
     include_parents: bool = typer.Option(
         False, "--include-parents", help="With --all, also count sessions started in a folder above this one."
     ),
+    days: Optional[int] = typer.Option(None, "--days", min=1, help="With --all, only count the last N days, today included."),
+    as_json: bool = typer.Option(False, "--json", help="With --all, print the numbers as JSON."),
 ) -> None:
     """Show where Claude Code's tokens went: file reads, search, command output, prompts."""
     project = _project()
@@ -298,8 +302,13 @@ def report(
             for f in left_out:
                 typer.echo(f"  {f.sessions} were started in {f.started_in}, above it: add --include-parents to count them.")
             raise typer.Exit(1)
-        typer.echo(analyse_all(counted, left_out).render())
+        since = (date.today() - timedelta(days=days - 1)).isoformat() if days else None
+        result = analyse_all(counted, left_out, since)
+        typer.echo(json.dumps(result.to_dict(), indent=2) if as_json else result.render())
         return
+    if days or as_json:
+        typer.secho("--days and --json go with --all.", fg="red")
+        raise typer.Exit(1)
     path = transcript or latest_transcript(project.root)
     if not path or not path.exists():
         typer.secho("No Claude Code transcript found for this project. Pass one with --transcript.", fg="red")
@@ -370,38 +379,16 @@ def eval_outcome(
     """Replay recent changes with Claude Code, with and without Tiffin AI: cost, time, tool calls, right files."""
     project = _project()
     say = lambda msg="": typer.echo(msg, err=as_json)  # noqa: E731 - keep stdout clean for --json
-    if not project.is_git:
-        typer.secho("This folder is not a git repository, so there are no past changes to replay.", fg="red")
-        raise typer.Exit(1)
     if resume:
         _resume_outcome(project, resume, claude, dry_run, yes, as_json)
         return
     names = list(dict.fromkeys(condition))
-    unknown = [c for c in names if c not in outcome.CONDITIONS]
-    if unknown:
-        typer.secho(f"Unknown condition(s): {', '.join(unknown)}. Use: {', '.join(outcome.CONDITIONS)}.", fg="red")
-        raise typer.Exit(1)
-    conditions = [outcome.CONDITIONS[c] for c in names]
-
-    rules: list = []
-    if any(c.tiffin for c in conditions):
-        if not project.context_dir.is_dir():
-            typer.secho("No .context/ here. Run `tiffinai init` first: the Tiffin AI conditions use your rules.", fg="red")
-            raise typer.Exit(1)
-        rules, errors = load_chunks(project.context_dir, project.root)
-        if errors:
-            for e in errors:
-                typer.secho(f"  {e}", fg="red")
-            raise typer.Exit(1)
-
     try:
-        tasks = outcome.pick_tasks(project, n=n, max_files=max_files, full_message=full_message, commits=commit or None)
+        plan = outcome.plan_outcome(project, names, n, repeat, max_files, full_message, commit or None)
     except ValueError as exc:
         typer.secho(str(exc), fg="red")
         raise typer.Exit(1)
-    if not tasks:
-        typer.secho("No past changes to replay: no commit edited existing files.", fg="yellow")
-        raise typer.Exit(1)
+    tasks, conditions, runs = plan.tasks, plan.conditions, plan.runs
 
     say(f"Tasks ({len(tasks)}): each starts from the commit's parent; the agent gets the commit's {'message' if full_message else 'subject'}.")
     for t in tasks:
@@ -411,19 +398,13 @@ def eval_outcome(
     for c in conditions:
         files = "the repo's CLAUDE.md, AGENTS.md and rule folders as they were" if c.instructions else "no CLAUDE.md, AGENTS.md or rule folders"
         extra = (
-            f"; Tiffin AI with your current .context/ ({len(rules)} rules), history up to the parent, hooks and MCP server"
+            f"; Tiffin AI with your current .context/ ({plan.rules} rules), history up to the parent, hooks and MCP server"
             if c.tiffin
             else ""
         )
         say(f"  {c.name} ({c.design}, {c.label}): {files}{extra}")
-    if any(c.tiffin and not c.instructions for c in conditions) and not rules:
-        typer.secho(
-            "  Warning: .context/ has no rules besides core.md, so `tiffin` takes CLAUDE.md away with nothing in its place.\n"
-            "  Run `tiffinai import` first, or use -c full+tiffin.",
-            fg="yellow",
-            err=as_json,
-        )
-    runs = len(tasks) * len(conditions) * repeat
+    for warning in plan.warnings:
+        typer.secho(f"  Warning: {warning}", fg="yellow", err=as_json)
     if dry_run:
         say(f"\nDry run: {runs} Claude Code runs would start; nothing was run.")
         return
@@ -495,6 +476,23 @@ def serve() -> None:
     from .mcp_server import serve as run_server
 
     run_server(_project())
+
+
+@app.command()
+def dashboard(
+    port: int = typer.Option(7717, help="Port on this computer. 0 picks a free one."),
+    no_open: bool = typer.Option(False, "--no-open", help="Don't open the browser."),
+) -> None:
+    """Open a local web page with your usage, and run and compare experiments from it."""
+    import webbrowser
+
+    from .dashboard import serve_dashboard
+
+    try:
+        serve_dashboard(_project(), port, typer.echo, None if no_open else webbrowser.open)
+    except OSError as exc:
+        typer.secho(f"Could not use port {port} ({exc.strerror or exc}). Is the dashboard already open? Try --port 0.", fg="red")
+        raise typer.Exit(1)
 
 
 @hook_app.command("prompt")

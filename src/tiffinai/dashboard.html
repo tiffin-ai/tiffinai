@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tiffin AI Observatory</title>
+<style>
+:root {
+  color-scheme: light;
+  --plane: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666; --grid: #e7e7e7; --axis: #c2c2c2;
+  --ring: rgba(11,11,11,.10); --wash: rgba(11,11,11,.04);
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600;
+  --good: #006c10; --warn: #fbb315; --bad: #dc3c3d;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --plane: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c; --grid: #303030; --axis: #474747;
+    --ring: rgba(255,255,255,.10); --wash: rgba(255,255,255,.05);
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
+    --good: #53c556;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--plane); color: var(--ink); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { background: var(--surface); border-bottom: 1px solid var(--ring); }
+.bar { max-width: 1180px; margin: 0 auto; padding: 0 20px; display: flex; align-items: center; gap: 28px; flex-wrap: wrap; }
+.brand { font-weight: 650; padding: 14px 0; }
+.brand span { color: var(--ink-2); font-weight: 400; }
+nav { display: flex; gap: 4px; flex: 1; }
+nav a { color: var(--ink-2); text-decoration: none; padding: 14px 10px 12px; border-bottom: 2px solid transparent; }
+nav a:hover { color: var(--ink); }
+nav a[aria-current] { color: var(--ink); border-color: var(--s1); font-weight: 600; }
+.live { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); text-decoration: none; }
+.live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--s1); }
+main { max-width: 1180px; margin: 0 auto; padding: 20px 20px 60px; }
+main.stale { opacity: .55; }
+h1 { font-size: 20px; line-height: 1.3; margin: 0 0 4px; text-wrap: balance; }
+h2 { font-size: 15px; margin: 0 0 2px; }
+p { margin: 0; max-width: 72ch; }
+.quiet { color: var(--ink-2); }
+.small { font-size: 13px; }
+.filters, .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.filters { margin: 0 0 16px; }
+.head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+.card { background: var(--surface); border: 1px solid var(--ring); border-radius: 8px; padding: 16px 18px; margin-bottom: 16px; min-width: 0; }
+.card > .sub { color: var(--ink-2); font-size: 13px; margin-bottom: 12px; }
+.grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; }
+.grid > .card { margin-bottom: 0; }
+.grid { margin-bottom: 16px; }
+.tiles { display: grid; gap: 1px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); background: var(--ring); border: 1px solid var(--ring); border-radius: 8px; overflow: hidden; margin-bottom: 16px; }
+.tile { background: var(--surface); padding: 14px 18px; }
+.tile .label { color: var(--ink-2); font-size: 13px; }
+.tile .value { font-size: 26px; line-height: 1.25; font-weight: 600; }
+.tile .extra { color: var(--ink-2); font-size: 12px; }
+.tile.hero .value { font-size: 48px; line-height: 1.1; }
+table { border-collapse: collapse; width: 100%; }
+.scroll { overflow-x: auto; }
+th { text-align: left; font-weight: 500; color: var(--ink-2); font-size: 13px; white-space: nowrap; }
+th, td { padding: 7px 16px 7px 0; border-bottom: 1px solid var(--grid); vertical-align: top; }
+tbody tr:last-child td { border-bottom: 0; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+th:last-child, td:last-child { padding-right: 0; }
+tr.link { cursor: pointer; }
+tr.link:hover td { background: var(--wash); }
+a { color: var(--s1); }
+button, select, input { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 6px 10px; }
+button { cursor: pointer; white-space: nowrap; }
+button:hover:not(:disabled) { background: var(--wash); }
+button.main { background: #2370cd; border-color: #2370cd; color: #fff; font-weight: 600; }
+button.main:hover:not(:disabled) { background: #1b64be; }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
+form label, fieldset label { display: block; }
+.fields { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin: 12px 0; }
+.fields label span { display: block; color: var(--ink-2); font-size: 13px; margin-bottom: 3px; }
+.fields input, .fields select { width: 100%; }
+fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); }
+legend { color: var(--ink-2); font-size: 13px; padding: 0; margin-bottom: 4px; }
+.choice { display: grid !important; grid-template-columns: auto 1fr; gap: 2px 8px; border: 1px solid var(--grid); border-radius: 6px; padding: 9px 11px; cursor: pointer; }
+.choice:has(:checked) { border-color: var(--s1); }
+.choice input { margin: 3px 0 0; padding: 0; }
+.choice small { grid-column: 2; color: var(--ink-2); }
+.note { border-left: 3px solid var(--axis); padding: 2px 0 2px 12px; margin: 12px 0; }
+.note.warn { border-color: var(--warn); }
+.note.bad { border-color: var(--bad); }
+progress { width: 100%; height: 8px; accent-color: var(--s1); }
+pre { margin: 10px 0 0; max-height: 240px; overflow: auto; font: 12.5px/1.55 ui-monospace, Consolas, monospace; background: var(--plane); border-radius: 6px; padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+details { margin-top: 10px; }
+summary { cursor: pointer; color: var(--ink-2); font-size: 13px; }
+svg { display: block; width: 100%; overflow: visible; }
+svg text { fill: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+svg text.strong { fill: var(--ink); }
+.seg { display: flex; gap: 2px; height: 28px; }
+.seg div { border-radius: 4px; min-width: 2px; color: #fff; font-size: 12px; line-height: 28px; padding-left: 8px; white-space: nowrap; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 10px; font-size: 13px; color: var(--ink-2); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+.hbar { display: grid; grid-template-columns: minmax(90px, 34%) 1fr; gap: 4px 12px; align-items: center; }
+.hbar .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hbar .track { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.hbar .fill { height: 14px; background: var(--s1); border-radius: 0 4px 4px 0; min-width: 2px; }
+.hbar .num { font-size: 12px; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+#tip { position: fixed; z-index: 9; pointer-events: none; background: var(--surface); border: 1px solid var(--ring); border-radius: 6px; box-shadow: 0 4px 16px rgba(0,0,0,.16); padding: 7px 10px; font-size: 13px; max-width: 280px; }
+#tip b { display: block; }
+.failed { color: var(--bad); }
+.good { color: var(--good); }
+@media (max-width: 600px) { th { white-space: normal; } }
+@media (prefers-reduced-motion: no-preference) { main { transition: opacity .15s; } }
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <div class="brand">Tiffin AI <span>Observatory</span></div>
+  <nav aria-label="Pages"></nav>
+  <a class="live small" href="#lab" id="live" hidden></a>
+</div></header>
+<main id="main" aria-live="off"></main>
+<div id="tip" hidden></div>
+<script>
+"use strict";
+// Every name on this page (projects, commits, tools) is someone's data: it is only ever set as text, never as HTML.
+const $ = (id) => document.getElementById(id);
+function build(node, props, kids) {
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else if (k === "style") node.style.cssText = v;
+    else if (k === "value" || k === "checked") node[k] = v;
+    else node.setAttribute(k, v === true ? "" : v);
+  }
+  node.append(...kids.flat(9).filter((x) => x !== null && x !== undefined && x !== false).map((x) => (x instanceof Node ? x : String(x))));
+  return node;
+}
+const h = (tag, props, ...kids) => build(document.createElement(tag), props, kids);
+const s = (tag, props, ...kids) => build(document.createElementNS("http://www.w3.org/2000/svg", tag), props, kids);
+
+// --- the API ---
+if (location.hash.startsWith("#token=")) {
+  sessionStorage.setItem("token", location.hash.slice(7));
+  history.replaceState(null, "", "#overview");
+}
+async function call(path, body) {
+  let res;
+  try {
+    res = await fetch(path, {
+      method: body ? "POST" : "GET",
+      headers: { "X-Tiffinai-Token": sessionStorage.getItem("token") || "", ...(body ? { "Content-Type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch { throw new Error("The dashboard is not running. Start it again with: tiffinai dashboard"); }
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Error ${res.status}`);
+  return res;
+}
+const api = async (path, body) => (await call(path, body)).json();
+async function download(path, name) {
+  const url = URL.createObjectURL(await (await call(path)).blob());
+  h("a", { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+// --- numbers ---
+const compact = (n) => {
+  for (const [size, unit] of [[1e9, "B"], [1e6, "M"], [1e4, "K"]])
+    if (Math.abs(n) >= size) return (n / (unit === "K" ? 1e3 : size)).toFixed(Math.abs(n) >= size * 100 || unit === "K" ? 0 : 1).replace(/\.0$/, "") + unit;
+  return Math.round(n).toLocaleString("en-US");
+};
+const full = (n) => Math.round(n).toLocaleString("en-US");
+const pct = (x, digits = 0) => `${(100 * x).toFixed(digits)}%`;
+const money = (n) => (n === null || n === undefined ? "–" : `$${n.toFixed(n < 1 ? 3 : 2)}`);
+const time = (sec) => (sec < 60 ? `${Math.round(sec)}s` : `${Math.floor(sec / 60)}m ${String(Math.round(sec % 60)).padStart(2, "0")}s`);
+const signed = (x, unit) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(Math.round(100 * x))}${unit}`;
+const dayName = (d) => new Date(d + "T12:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+const plural = (n, word) => `${full(n)} ${word}${n === 1 ? "" : "s"}`;
+const expDate = (id) => {
+  const m = /(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)/.exec(id);
+  return m ? `${Number(m[3])} ${new Date(+m[1], m[2] - 1, 1).toLocaleDateString("en-GB", { month: "short" })} ${m[1]}, ${m[4]}:${m[5]}` : id;
+};
+
+// --- shared pieces ---
+const tip = $("tip");
+function showTip(e, title, ...lines) {
+  tip.replaceChildren(h("b", {}, title), ...lines.map((l) => h("div", { class: "quiet" }, l)));
+  tip.hidden = false;
+  const r = e.target.getBoundingClientRect();
+  const x = e.clientX || r.left + r.width / 2, y = e.clientY || r.top;
+  tip.style.left = Math.min(x + 14, innerWidth - tip.offsetWidth - 8) + "px";
+  tip.style.top = Math.max(8, y - tip.offsetHeight - 12) + "px";
+}
+const hideTip = () => { tip.hidden = true; };
+const hover = (...args) => ({ onpointermove: (e) => showTip(e, ...args), onpointerleave: hideTip });
+
+const card = (title, sub, ...kids) => h("section", { class: "card" }, h("h2", {}, title), sub && h("p", { class: "sub" }, sub), ...kids);
+const tile = (label, value, note, hero) => h("div", { class: "tile" + (hero ? " hero" : "") }, h("div", { class: "label" }, label), h("div", { class: "value" }, value), note && h("div", { class: "extra" }, note));
+function table(columns, rows, link) {  // columns: [label, cell(row), numeric?]
+  return h("div", { class: "scroll" }, h("table", {},
+    h("thead", {}, h("tr", {}, columns.map(([label, , n]) => h("th", { class: n && "n", scope: "col" }, label)))),
+    h("tbody", {}, rows.map((r) => h("tr", link ? { class: "link", onclick: (e) => { if (!e.target.closest("input,a")) location.hash = link(r); } } : {},
+      columns.map(([, cell, n]) => h("td", { class: n && "n" }, cell(r))))))));
+}
+const select = (value, options, onchange, label) => h("select", { "aria-label": label, onchange: (e) => onchange(e.target.value) },
+  options.map(([v, text]) => h("option", { value: v, selected: v === value }, text)));
+const ranges = [["7", "Last 7 days"], ["30", "Last 30 days"], ["90", "Last 90 days"], ["all", "All time"]];
+
+function niceMax(v) {
+  const p = 10 ** Math.floor(Math.log10(v || 1));
+  return [1, 2, 2.5, 5, 10].map((m) => m * p).find((m) => m >= v);
+}
+function dayChart(days) {
+  if (!days.length) return h("p", { class: "quiet" }, "No Claude Code activity in this period.");
+  const by = new Map(days.map((d) => [d.day, d]));
+  let bars = [];
+  for (let d = new Date(days[0].day + "T12:00"), end = new Date(days.at(-1).day + "T12:00"); d <= end; d.setDate(d.getDate() + 1)) {
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    bars.push({ label: dayName(key), tokens: 0, turns: 0, ...by.get(key) });
+  }
+  const weekly = bars.length > 62;
+  if (weekly) {
+    const weeks = [];
+    for (let i = 0; i < bars.length; i += 7) {
+      const part = bars.slice(i, i + 7);
+      weeks.push({ label: `${part[0].label} – ${part.at(-1).label}`, short: part[0].label, tokens: part.reduce((a, b) => a + b.tokens, 0), turns: part.reduce((a, b) => a + b.turns, 0) });
+    }
+    bars = weeks;
+  }
+  const box = h("div");
+  const draw = () => {
+    const W = Math.max(280, box.clientWidth || 900), H = 200, left = 46, bottom = 24, top = 18, plot = H - bottom - top;
+    const max = niceMax(Math.max(...bars.map((b) => b.tokens))), slot = (W - left) / bars.length, w = Math.min(24, Math.max(1, slot - 2));
+    const y = (v) => top + plot * (1 - v / max), x = (i) => left + slot * i + (slot - w) / 2;
+    const peak = bars.reduce((best, b, i) => (b.tokens > bars[best].tokens ? i : best), 0);
+    const every = Math.ceil(bars.length / Math.max(2, Math.floor((W - left) / 70)));
+    box.replaceChildren(s("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": `Tokens per ${weekly ? "week" : "day"}; the numbers are in the table below` },
+      [0, .5, 1].map((t) => [
+        s("line", { x1: left, x2: W, y1: y(t * max), y2: y(t * max), stroke: t ? "var(--grid)" : "var(--axis)" }),
+        s("text", { x: left - 8, y: y(t * max) + 4, "text-anchor": "end" }, compact(t * max)),
+      ]),
+      bars.map((b, i) => {
+        const tall = H - bottom - y(b.tokens), r = Math.min(4, w / 2, tall);
+        const mark = tall > 0 && s("path", { fill: "var(--s1)", d: `M${x(i)} ${H - bottom}v${-(tall - r)}q0 ${-r} ${r} ${-r}h${w - 2 * r}q${r} 0 ${r} ${r}v${tall - r}z` });
+        return [mark, s("rect", { x: left + slot * i, y: top, width: slot, height: plot, fill: "transparent", ...hover(`${compact(b.tokens)} tokens`, b.label, plural(b.turns, "model turn")) })];
+      }),
+      s("text", { class: "strong", x: Math.min(W - 16, Math.max(left + 16, x(peak) + w / 2)), y: y(bars[peak].tokens) - 6, "text-anchor": "middle" }, compact(bars[peak].tokens)),
+      bars.map((b, i) => i % every === 0 && s("text", { x: x(i) + w / 2, y: H - 6, "text-anchor": bars.length > 1 && i === 0 ? "start" : "middle" }, b.short || b.label))));
+  };
+  new ResizeObserver(draw).observe(box);
+  return h("div", {}, box, h("details", {}, h("summary", {}, "Show as a table"),
+    table([[weekly ? "Week" : "Day", (b) => b.label], ["Tokens", (b) => full(b.tokens), 1], ["Model turns", (b) => full(b.turns), 1]], bars.filter((b) => b.turns))));
+}
+function bars(rows, note) {  // rows: [name, value, tooltip]
+  const max = Math.max(...rows.map((r) => r[1]), 1);
+  return h("div", { class: "hbar" }, rows.map(([name, value, more]) => [
+    h("div", { class: "name", title: name }, name),
+    h("div", { class: "track", ...hover(`${full(value)} tokens`, name, ...(more ? [more] : [])) },
+      h("div", { class: "fill", style: `width:calc((100% - 64px) * ${value / max})` }), h("div", { class: "num" }, compact(value))),
+  ]));
+}
+
+const ENOUGH = 10;  // prompts in each group before their averages are worth comparing
+function mapEffect(u) {
+  const a = u.with_map, b = u.without_map, done = a.prompts + b.prompts;
+  const kids = [];
+  if (a.prompts >= ENOUGH && b.prompts >= ENOUGH && b.tokens_before_edit) {
+    const change = a.tokens_before_edit / b.tokens_before_edit - 1;
+    kids.push(h("p", {}, `Prompts with the map used ${pct(Math.abs(change))} ${change < 0 ? "fewer" : "more"} tokens before Claude's first edit.`));
+  } else {
+    kids.push(h("p", {}, `Too early to compare: this needs at least ${ENOUGH} prompts of each kind that led to an edit.`));
+  }
+  if (done) kids.push(table([
+    ["Until Claude's first edit, per prompt", (r) => r[0]], ["With the map", (r) => r[1](a), 1], ["Without", (r) => r[1](b), 1],
+  ], [
+    ["Prompts that led to an edit", (g) => full(g.prompts)],
+    ["Tokens", (g) => (g.prompts ? compact(g.tokens_before_edit) : "–")],
+    ["Model turns", (g) => (g.prompts ? g.turns_before_edit.toFixed(1) : "–")],
+    ["Searches", (g) => (g.prompts ? g.searches_before_edit.toFixed(1) : "–")],
+  ]));
+  return card("Does the map cut exploration?", "Finding its way around, before the first edit, is the work the map is meant to save.", ...kids,
+    h("p", { class: "note small quiet" }, "These are different prompts, so treat this as a hint. The Experiment Lab gives both setups the same tasks, which is the fair comparison."));
+}
+
+// --- pages ---
+let range = "30", project = "all";
+const pages = {};
+
+pages.overview = async () => {
+  const data = await api(`/api/overview?days=${range}`), t = data.totals;
+  return [
+    h("div", { class: "filters" }, select(range, ranges, (v) => { range = v; show(); }, "Period")),
+    h("div", { class: "tiles" },
+      tile("Tokens used", compact(t.total_tokens), `${pct(t.cache_hit_share)} of input came from the cache`, true),
+      tile("Sessions", full(t.sessions), plural(t.subagent_runs, "subagent run")),
+      tile("Prompts", full(t.prompts), plural(t.turns, "model turn")),
+      tile("Prompts that got the map", full(t.prompts_with_map), t.prompts ? `${pct(t.prompts_with_map / t.prompts)} of prompts` : "")),
+    card("Tokens over time", "Every token Claude Code processed, cache reads included.", dayChart(t.days)),
+    h("div", { class: "grid" }, mapEffect(t),
+      card("Latest experiments", null, data.experiments.length ? table([
+        ["Experiment", (e) => h("a", { href: expHash(e) }, expDate(e.id))], ["Project", (e) => e.project.name], ["Finished", (e) => finished(e), 1],
+      ], data.experiments, expHash) : h("p", {}, "None yet. ", h("a", { href: "#lab" }, "Run one"), " to see what Tiffin AI saves on your own past changes."))),
+    card("Projects", "Every folder you have used Claude Code in on this computer.", table([
+      ["Project", (p) => h("a", { href: `#usage/${p.id}`, title: p.path }, p.name)], ["Tiffin AI", (p) => (p.uses_tiffin ? "Set up" : h("span", { class: "quiet" }, "Not set up"))],
+      ["Sessions", (p) => full(p.sessions), 1], ["Prompts", (p) => full(p.prompts), 1], ["With the map", (p) => full(p.prompts_with_map), 1], ["Tokens", (p) => compact(p.total_tokens), 1],
+    ], data.projects, (p) => `#usage/${p.id}`)),
+  ];
+};
+
+pages.usage = async (id) => {
+  project = id || "all";
+  const [{ projects }, u] = await Promise.all([api("/api/projects"), api(`/api/usage?project=${project}&days=${range}`)]);
+  const parts = [["Cache reads", "cache_read_input_tokens", "--s1"], ["Cache writes", "cache_creation_input_tokens", "--s2"], ["Output", "output_tokens", "--s3"], ["Uncached input", "input_tokens", "--s4"]];
+  const total = u.total_tokens || 1, shown = u.tools.filter((x) => x.tokens).slice(0, 10), rest = u.tools.filter((x) => x.tokens).slice(10);
+  const toolRows = shown.map((x) => [x.tool, x.tokens, plural(x.calls, "call")]);
+  if (rest.length) toolRows.push([plural(rest.length, "other tool"), rest.reduce((a, x) => a + x.tokens, 0)]);
+  return [
+    h("div", { class: "filters" }, select(range, ranges, (v) => { range = v; show(); }, "Period"),
+      select(project, [["all", "All projects"], ...projects.map((p) => [p.id, p.name])], (v) => { location.hash = v === "all" ? "#usage" : `#usage/${v}`; }, "Project")),
+    h("div", { class: "tiles" },
+      tile("Tokens used", compact(u.total_tokens), null, true), tile("From the cache", pct(u.cache_hit_share, 1), "share of input"),
+      tile("Model turns", full(u.turns), plural(u.prompts, "prompt")), tile("Tokens per turn", u.turns ? compact(u.total_tokens / u.turns) : "–", "each turn re-reads the context")),
+    card("Tokens over time", null, dayChart(u.days)),
+    card("What the tokens were", "Cache reads cost far less than the rest, and output costs the most per token.",
+      h("div", { class: "seg" }, parts.filter(([, k]) => u.usage[k]).map(([name, k, color]) => {
+        const share = u.usage[k] / total;
+        return h("div", { style: `flex:${share} 0 0;background:var(${color});${share < .06 ? "padding:0" : ""}`, ...hover(`${full(u.usage[k])} tokens`, name, pct(share, 1)) }, share >= .06 ? pct(share) : "");
+      })),
+      h("div", { class: "legend" }, parts.map(([name, , color]) => h("span", {}, h("i", { style: `background:var(${color})` }), name))),
+      table([["Kind", (p) => p[0]], ["Tokens", (p) => full(u.usage[p[1]]), 1], ["Share", (p) => pct(u.usage[p[1]] / total, 1), 1]], parts)),
+    h("div", { class: "grid" },
+      card("What filled the context", "Estimated tokens each tool's output added, the first time it was read.", toolRows.length ? bars(toolRows) : h("p", { class: "quiet" }, "No tool output in this period."),
+        u.tools.length > 0 && h("details", {}, h("summary", {}, "Show every tool as a table"), table([["Tool", (x) => x.tool], ["Calls", (x) => full(x.calls), 1], ["Tokens", (x) => full(x.tokens), 1]], u.tools))),
+      card("Models", null, u.models.length ? table([["Model", (m) => m.model], ["Tokens", (m) => compact(m.tokens), 1], ["Share", (m) => pct(m.tokens / total, 1), 1]], u.models) : h("p", { class: "quiet" }, "No model turns in this period."))),
+    mapEffect(u),
+  ];
+};
+
+// --- the lab ---
+const CONDITIONS = {
+  full: ["Full context", "The repo's own CLAUDE.md, AGENTS.md and rules: the baseline."],
+  tiffin: ["Tiffin AI", "Those files taken away. Tiffin AI's map, rules and checks instead."],
+  "full+tiffin": ["Both", "The repo's own files, with Tiffin AI added."],
+  none: ["Neither", "No instruction files and no Tiffin AI."],
+};
+const cond = (c) => (CONDITIONS[c] || [c])[0];
+const expHash = (e) => `#lab/${e.project.id}/${e.id}`;
+const finished = (e) => `${e.finished}/${e.tasks * e.repeats}`;
+const form = { project: "", conditions: new Set(["full", "tiffin"]), n: 5, repeats: 1, max_turns: 40, timeout_min: 20, model: "" };
+const picked = new Map();
+let plan = null, planError = "";
+
+const config = () => ({ ...form, conditions: Object.keys(CONDITIONS).filter((c) => form.conditions.has(c)) });
+
+function jobCard(job) {
+  if (!job) return null;
+  const active = job.state === "running" || job.state === "stopping";
+  const title = { running: "Running", stopping: "Stopping after this run", done: "Last experiment", failed: "The experiment failed" }[job.state];
+  return card(`${title}: ${job.project.name}`, `${job.finished_runs} of ${plural(job.runs, "run")} done${active ? `, ${time(job.seconds)} so far` : ""}`,
+    h("progress", { max: job.runs, value: job.finished_runs, "aria-label": "Runs done" }),
+    job.error && h("p", { class: "note bad" }, job.error),
+    h("pre", { id: "log" }, job.log.join("\n") || "Starting…"),
+    h("div", { class: "row", style: "margin-top:12px" },
+      job.state === "running" && h("button", { onclick: act(async () => { await api("/api/stop", {}); await poll(); }) }, "Stop after this run"),
+      h("a", { href: `#lab/${job.project.id}/${job.experiment}` }, active ? "Results so far" : "See the results")));
+}
+
+function newExperiment(projects, job) {
+  const box = h("section", { class: "card" });
+  const busy = job && (job.state === "running" || job.state === "stopping");
+  const changed = () => { if (plan || planError) { plan = null; planError = ""; draw(); } };
+  const number = (key, label, min, max) => h("label", {}, h("span", {}, label), h("input", { type: "number", min, max, value: form[key], oninput: (e) => { form[key] = e.target.valueAsNumber; changed(); } }));
+  const preview = act(async () => {
+    plan = null; planError = "";
+    try { plan = await api("/api/plan", config()); } catch (e) { planError = e.message; }
+    draw();
+  });
+  const start = act(async () => { await api("/api/start", config()); plan = null; await show(); });
+  function draw() {
+    box.replaceChildren(...[
+      h("h2", {}, "New experiment"),
+      h("p", { class: "sub" }, "Claude Code redoes past commits in private copies of the repo, once for each setup you choose, and the results are compared."),
+      h("fieldset", {}, h("legend", {}, "Setups to compare. The first one ticked is the baseline."), Object.entries(CONDITIONS).map(([c, [name, what]]) =>
+        h("label", { class: "choice" }, h("input", { type: "checkbox", checked: form.conditions.has(c), onchange: (e) => { form.conditions[e.target.checked ? "add" : "delete"](c); changed(); } }), h("span", {}, name), h("small", {}, what)))),
+      h("div", { class: "fields" },
+        h("label", {}, h("span", {}, "Project"), select(form.project, projects.map((p) => [p.id, p.name + (p.uses_tiffin ? "" : " (not set up)")]), (v) => { form.project = v; changed(); }, "Project")),
+        number("n", "Past commits to redo", 1, 200), number("repeats", "Times each", 1, 20), number("max_turns", "Turn limit per run", 1, 500),
+        h("label", {}, h("span", {}, "Model (empty: your default)"), h("input", { type: "text", value: form.model, placeholder: "claude-sonnet-5-5", spellcheck: "false", oninput: (e) => { form.model = e.target.value; changed(); } }))),
+      planError && h("p", { class: "note bad", role: "alert" }, planError),
+      plan && h("div", {},
+        plan.warnings.map((w) => h("p", { class: "note warn" }, w)),
+        h("p", { class: "note" }, h("b", {}, plural(plan.runs, "Claude Code run")), " on your own Claude account. ",
+          plan.cost ? `Runs here have averaged ${money(plan.cost_per_run)}, so expect roughly ${money(plan.cost)} of usage. ` : "There are no earlier runs here to estimate the cost from, so start small. ",
+          "If you reach your usage limit, it stops and can be resumed."),
+        h("details", {}, h("summary", {}, `See the ${plural(plan.tasks.length, "commit")}`), table([["Commit", (t) => t.hash], ["Task given to the agent", (t) => t.subject], ["Files in the real change", (t) => full(t.files.length), 1]], plan.tasks))),
+      h("div", { class: "row", style: "margin-top:14px" },
+        plan ? h("button", { class: "main", onclick: start, disabled: busy }, `Start ${plural(plan.runs, "run")}`) : h("button", { class: "main", onclick: preview }, "Preview"),
+        h("span", { class: "quiet small" }, busy ? "Another experiment is running; this one can start when it ends." : plan ? "" : "Shows what would run. Nothing starts yet.")),
+    ].filter(Boolean));
+  }
+  draw();
+  return box;
+}
+
+pages.lab = async (pid, id) => {
+  if (pid === "compare") return comparePage(decodeURIComponent(id || ""));
+  if (id) return experimentPage(pid, id);
+  const [{ projects }, { experiments }, { job }] = await Promise.all([api("/api/projects"), api("/api/experiments"), api("/api/status")]);
+  const repos = projects.filter((p) => p.is_git);
+  if (!repos.some((p) => p.id === form.project)) form.project = (repos[0] || {}).id || "";
+  const compare = h("button", { onclick: () => { location.hash = `#lab/compare/${encodeURIComponent([...picked.keys()].join(","))}`; } });
+  const label = () => { compare.textContent = picked.size < 2 ? "Tick two or more to compare" : `Compare ${picked.size}`; compare.disabled = picked.size < 2; };
+  label();
+  return [
+    h("div", { id: "job" }, jobCard(job)),
+    repos.length ? newExperiment(repos, job) : card("New experiment", null, h("p", {}, "No git repositories found. Start the dashboard inside one.")),
+    h("section", { class: "card" }, h("div", { class: "head", style: "margin-bottom:8px" }, h("h2", {}, "Experiments"), experiments.length > 1 && compare),
+      experiments.length ? table([
+        ["", (e) => h("input", { type: "checkbox", "aria-label": `Compare ${expDate(e.id)}`, checked: picked.has(`${e.project.id}/${e.id}`), onchange: (ev) => { picked[ev.target.checked ? "set" : "delete"](`${e.project.id}/${e.id}`, e); label(); } })],
+        ["Started", (e) => h("a", { href: expHash(e) }, expDate(e.id))], ["Project", (e) => e.project.name], ["Setups", (e) => e.conditions.map(cond).join(", ")],
+        ["Model", (e) => e.setups.map((x) => x[0]).join(", ") || "–"], ["Finished", finished, 1],
+        ["Cost per task", (e) => (e.finished ? e.summary.map((x) => money(x.cost_usd)).join(" / ") : "–"), 1],
+      ], experiments, expHash) : h("p", { class: "quiet" }, "None yet.")),
+  ];
+};
+
+const METRICS = [
+  ["Cost", (x) => money(x.cost_usd), "cost_usd"], ["Tokens", (x) => compact(x.tokens), "tokens"], ["Time", (x) => time(x.seconds), "seconds"],
+  ["Tool calls", (x) => x.tool_calls.toFixed(1), "tool_calls"], ["Searches", (x) => x.searches.toFixed(1)], ["Files read", (x) => x.files_read.toFixed(1)],
+  ["Edited the right files", (x) => pct(x.files_found), "files_found"], ["Tests passed", (x) => (x.tests_run ? `${x.tests_passed}/${x.tests_run}` : "not run"), "tests_passed"],
+  ["Rule violations", (x) => full(x.violations)], ["Failed runs", (x) => full(x.failed_runs)],
+];
+
+function rangePlot(name, base, rows) {
+  const rel = Object.values(rows).filter((r) => r.relative);
+  if (!rel.length) return null;
+  const box = h("div");
+  const draw = () => {
+    const W = Math.max(300, box.clientWidth || 900), left = 130, right = 170, rowH = 34, H = rel.length * rowH + 26;
+    const max = niceMax(Math.max(.1, ...rel.flatMap((r) => [Math.abs(r.low), Math.abs(r.high)])));
+    const narrow = W < 560, r0 = narrow ? 16 : right, x = (v) => left + (W - left - r0) * ((v + max) / (2 * max));
+    box.replaceChildren(s("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": "Change on each measure with its 95% range; the numbers are in the table above" },
+      [-max, -max / 2, 0, max / 2, max].map((v) => [
+        s("line", { x1: x(v), x2: x(v), y1: 0, y2: H - 22, stroke: v ? "var(--grid)" : "var(--axis)" }),
+        s("text", { x: x(v), y: H - 6, "text-anchor": "middle" }, v ? signed(v, "%") : "same"),
+      ]),
+      rel.map((r, i) => {
+        const y = i * rowH + rowH / 2, color = r.clear ? "var(--s1)" : "var(--ink-2)";
+        return s("g", hover(signed(r.change, "%"), r.label, `95% range ${signed(r.low, "%")} to ${signed(r.high, "%")}`, r.clear ? "More than chance" : "No clear difference"),
+          s("rect", { x: 0, y: i * rowH, width: W, height: rowH, fill: "transparent" }),
+          s("text", { class: "strong", x: 0, y: y + 4 }, r.label[0].toUpperCase() + r.label.slice(1).replace(" (incl. cache)", "")),
+          s("line", { x1: x(r.low), x2: x(r.high), y1: y, y2: y, stroke: color, "stroke-width": 2, "stroke-linecap": "round" }),
+          s("circle", { cx: x(r.change), cy: y, r: 5, fill: color, stroke: "var(--surface)", "stroke-width": 2 }),
+          !narrow && s("text", { x: W, y: y + 4, "text-anchor": "end" }, r.clear ? signed(r.change, "%") : `${signed(r.change, "%")}, no clear difference`));
+      })));
+  };
+  new ResizeObserver(draw).observe(box);
+  return card(`${cond(name)} against ${cond(base)}`, "The dot is the average change, the line its 95% range. Left means less. A grey line crosses “same”, so chance could explain it.", box);
+}
+
+async function experimentPage(pid, id) {
+  const q = `project=${encodeURIComponent(pid)}&id=${encodeURIComponent(id)}`;
+  const [d, { job }] = await Promise.all([api(`/api/experiment?${q}`), api("/api/status")]);
+  const c = d.card, base = d.conditions[0], active = job && (job.state === "running" || job.state === "stopping"), mine = active && job.experiment === id;
+  const runs = d.cases.flatMap((k) => d.conditions.filter((n) => k.runs[n]).map((n) => ({ k, r: k.runs[n] })));
+  const setups = c.setups.map(([m, v]) => `${m}${v ? ` (Claude Code ${v})` : ""}`).join("; ");
+  const change = (name, key) => {
+    const row = key && (d.comparison[name] || {})[key];
+    return row ? h("span", { class: row.clear ? "" : "quiet" }, signed(row.change, row.relative ? "%" : " pts"), row.clear ? "" : " (unclear)") : "–";
+  };
+  return [
+    h("div", { class: "head" },
+      h("div", {}, h("p", { class: "small" }, h("a", { href: "#lab" }, "Experiment Lab")), h("h1", {}, `${c.project.name}, ${expDate(id)}`),
+        h("p", { class: "quiet" }, `${plural(c.tasks, "past commit")}${c.repeats > 1 ? `, ${c.repeats} times each` : ""}. ${finished(c)} finished in every setup.${setups ? ` ${setups}.` : ""}`)),
+      h("div", { class: "row" }, ["json", "csv", "html"].map((f) => h("button", { onclick: act(() => download(`/api/export?${q}&format=${f}`, `${id}.${f}`)) }, f.toUpperCase())))),
+    mine && h("p", { class: "note" }, `Still running: ${job.finished_runs} of ${plural(job.runs, "run")} done. `, h("a", { href: "#lab" }, "Watch it")),
+    d.stopped && !mine && h("div", { class: "note warn" }, h("p", {}, d.stopped, c.runs_left ? ` ${plural(c.runs_left, "run")} left.` : ""),
+      c.runs_left > 0 && h("button", { style: "margin-top:8px", disabled: active, onclick: act(async () => { await api("/api/resume", { project: pid, experiment: id }); location.hash = "#lab"; }) }, `Resume the ${plural(c.runs_left, "run")} left`)),
+    c.setups.length > 1 && h("p", { class: "note bad" }, "The model or Claude Code version changed partway, so these runs are not comparable."),
+    card("Results per task", "Averages over the tasks every setup finished.", c.finished ? table([
+      ["", (m) => m[0]], ...d.conditions.map((n, i) => [cond(n), (m) => m[1](d.summary[i]), 1]), ...d.conditions.slice(1).map((n) => [`${cond(n)}: change`, (m) => change(n, m[2]), 1]),
+    ], METRICS) : h("p", {}, "No task has finished in every setup yet, so there is nothing to compare."),
+      c.finished > 0 && !Object.values(d.comparison).some((x) => Object.keys(x).length) && d.conditions.length > 1 && h("p", { class: "note small quiet" }, "It takes at least 5 finished tasks to say how sure a change is."),
+      c.finished > 0 && c.repeats === 1 && h("p", { class: "note small quiet" }, "Each task ran once. Agents vary from run to run, so treat small differences as chance.")),
+    ...d.conditions.slice(1).map((n) => rangePlot(n, base, d.comparison[n] || {})),
+    card("Every run", "Failures stay in the list.", runs.length ? table([
+      ["Commit", (x) => x.k.hash.slice(0, 7)], ["Task", (x) => [x.k.subject, x.r.error && h("div", { class: "failed small" }, `Failed: ${x.r.error}`)]], ...(c.repeats > 1 ? [["Repeat", (x) => x.k.trial, 1]] : []),
+      ["Setup", (x) => cond(x.r.condition)], ["Cost", (x) => money(x.r.cost_usd), 1], ["Time", (x) => time(x.r.seconds), 1],
+      ["Tokens", (x) => compact(Object.values(x.r.usage).reduce((a, b) => a + b, 0)), 1], ["Tool calls", (x) => full(Object.values(x.r.tool_calls).reduce((a, b) => a + b, 0)), 1],
+      ["Right files", (x) => `${x.r.found.length}/${x.k.files.length}`, 1], ["Violations", (x) => full(x.r.violations.length), 1],
+    ], runs) : h("p", { class: "quiet" }, "Nothing has finished yet."),
+      h("details", {}, h("summary", {}, "Show the report as the command line prints it"), h("pre", { style: "max-height:none;white-space:pre" }, d.text))),
+  ];
+}
+
+async function comparePage(keys) {
+  const wanted = keys.split(","), { experiments } = await api("/api/experiments");
+  const chosen = wanted.map((k) => experiments.find((e) => `${e.project.id}/${e.id}` === k)).filter(Boolean);
+  if (chosen.length < 2) return [h("p", {}, "Choose two or more experiments in the ", h("a", { href: "#lab" }, "Experiment Lab"), ".")];
+  const cols = chosen.flatMap((e) => e.conditions.map((c, i) => ({ e, c, x: e.summary[i] })));
+  const same = new Set(chosen.map((e) => JSON.stringify([e.project.id, e.tasks, e.repeats, e.setups.map((y) => y[0])]))).size === 1;
+  return [
+    h("p", { class: "small" }, h("a", { href: "#lab" }, "Experiment Lab")), h("h1", {}, "Compare experiments"),
+    !same && h("p", { class: "note warn" }, "These experiments differ in project, number of tasks, repeats or model, so a difference may not come from Tiffin AI."),
+    h("section", { class: "card" }, h("div", { class: "scroll" }, h("table", {},
+      h("thead", {}, h("tr", {}, h("th"), chosen.map((e) => h("th", { class: "n", colspan: e.conditions.length }, h("a", { href: expHash(e) }, expDate(e.id)), h("br"), `${e.project.name}, v${e.version || "?"}`))),
+        h("tr", {}, h("th"), cols.map((k) => h("th", { class: "n" }, cond(k.c))))),
+      h("tbody", {}, h("tr", {}, h("td", {}, "Tasks finished"), cols.map((k) => h("td", { class: "n" }, finished(k.e)))),
+        METRICS.map(([label, f]) => h("tr", {}, h("td", {}, label), cols.map((k) => h("td", { class: "n" }, k.e.finished || label === "Failed runs" ? f(k.x) : "–")))))))),
+  ];
+}
+
+// --- moving around ---
+const main = $("main");
+let turn = 0, polling = null;
+function act(fn) {  // a button's action: one at a time, with its error shown
+  return async (e) => {
+    const button = e.currentTarget;
+    button.disabled = true;
+    try { await fn(); } catch (err) { main.prepend(h("p", { class: "note bad", role: "alert" }, err.message)); scrollTo(0, 0); }
+    if (button.isConnected) button.disabled = false;
+  };
+}
+async function show() {
+  const mine = ++turn, [page, ...rest] = location.hash.slice(1).split("/");
+  const name = pages[page] ? page : "overview";
+  document.querySelector("nav").replaceChildren(...[["overview", "Overview"], ["usage", "Usage"], ["lab", "Experiment Lab"]].map(([k, text]) => h("a", { href: `#${k}`, "aria-current": k === name ? "page" : null }, text)));
+  hideTip();
+  main.classList.add("stale");
+  if (!main.childElementCount) main.append(h("p", { class: "quiet" }, "Reading your Claude Code sessions. The first time can take a minute."));
+  let content;
+  try { content = await pages[name](...rest); } catch (e) { content = [h("p", { class: "note bad", role: "alert" }, e.message)]; }
+  if (mine !== turn) return;  // another page was opened meanwhile
+  main.replaceChildren(...content.flat().filter(Boolean));
+  main.classList.remove("stale");
+  poll();
+}
+let lastState = "";
+async function poll() {
+  clearTimeout(polling);
+  let job;
+  try { job = (await api("/api/status")).job; } catch { return; }
+  const active = job && (job.state === "running" || job.state === "stopping");
+  $("live").hidden = !active;
+  if (active) $("live").textContent = `${job.finished_runs}/${job.runs} runs`;
+  const slot = $("job");
+  if (slot && job) {
+    const log = $("log"), atEnd = !log || log.scrollTop + log.clientHeight >= log.scrollHeight - 8, from = log ? log.scrollTop : 0;
+    slot.replaceChildren(jobCard(job));
+    $("log").scrollTop = atEnd ? $("log").scrollHeight : from;
+  }
+  const ended = lastState === "active" && !active;
+  lastState = active ? "active" : "";
+  if (ended && location.hash.startsWith("#lab")) { show(); return; }
+  if (active) polling = setTimeout(poll, 1500);
+}
+addEventListener("hashchange", () => { scrollTo(0, 0); show(); });
+show();
+</script>
+</body>
+</html>

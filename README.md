@@ -104,6 +104,22 @@ Every run starts from the same place: your own Claude Code settings, plugins, sk
 
 Results and each run's transcript are saved under `.tiffinai/eval/` as the eval goes; `tiffinai report --transcript <file>` breaks a run's tokens down by source. Use `--commit <hash>` (repeatable) to pick tasks yourself, for example to skip version bumps.
 
+## Dashboard
+
+```bash
+tiffinai dashboard
+```
+
+This opens a local web page, for when you would rather look than type commands:
+
+- **Overview:** tokens, sessions and prompts across every project you have used Claude Code in, over time.
+- **Usage:** what the tokens were (cache reads and writes, input, output), which models and tools used them, and the work before Claude's first edit with and without the map.
+- **Experiment Lab:** set up an outcome eval, preview its tasks and likely cost, start it, watch it, stop or resume it, compare results side by side, and export them as JSON, CSV or HTML.
+
+It shows the same numbers as `tiffinai report --all` and `tiffinai eval outcome`, because it calls the same code. It runs on your computer only: it listens on 127.0.0.1, loads nothing from the web and sends nothing anywhere. The address it prints holds a secret, so other sites can't start experiments with your Claude usage. To open quickly, it keeps counts from your transcripts (never their text) in `~/.tiffinai/dashboard.db`, which you can delete at any time.
+
+Shell access and setup or test commands can't be set from the page; use `tiffinai eval outcome` for those. Its results show up in the page too.
+
 ## Rule files
 
 Each file in `.context/` holds one idea:
@@ -172,6 +188,8 @@ The output is a draft: review each file, then run `tiffinai build`. Running `imp
 | `tiffinai eval outcome` | Replay recent changes with Claude Code, with and without Tiffin AI, and compare cost, time and results |
 | `tiffinai report` | Token breakdown of the latest Claude Code session |
 | `tiffinai report --all` | Every session added up, with the work before Claude's first edit compared with and without the map |
+| `tiffinai report --all --days 30 --json` | The same for the last 30 days, as JSON |
+| `tiffinai dashboard` | Open the local web page: usage, and running and comparing experiments |
 | `tiffinai serve` | Run the MCP server (stdio) |
 
 ## MCP tools
