@@ -33,6 +33,7 @@ import io
 import json
 import os
 import random
+import secrets
 import shutil
 import stat
 import statistics
@@ -675,6 +676,9 @@ def run_one(
             result.error = result.error or f"Claude Code refused Tiffin AI's own tools: {', '.join(refused)}"
 
         result.edited = changes_since(before, dirty_files(copy.root))
+        if not result.edited and any(d in FILE_TOOLS for d in stats.denied):
+            # It got its own folder's path wrong and gave up: that says nothing about the condition.
+            result.error = result.error or "the agent was refused its files (wrong path), and changed nothing"
         result.found = [f for f in task.files if f in result.edited]
         existing = [f for f in result.edited if (copy.root / f).exists()]
         if existing and project.context_dir.exists() and not opts.external:
@@ -1086,7 +1090,9 @@ def run_outcome(
     cases = {(c.hash, c.trial): c for c in report.cases}
     total = len(tasks) * opts.repeats
     (out_dir / "results.json").write_text(report.to_json(), encoding="utf-8")
-    work = Path(tempfile.mkdtemp(prefix="tiffinai-eval-"))
+    # Hex only: agents misread a random name like "ba1g_5a9", and then can't open their own files.
+    work = Path(tempfile.gettempdir()) / f"tiffinai-eval-{secrets.token_hex(4)}"
+    work.mkdir()
     try:
         for step in range(total):
             trial, i = step // len(tasks) + 1, step % len(tasks)

@@ -1,4 +1,5 @@
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -432,6 +433,21 @@ def test_a_run_that_was_refused_tiffin_ais_tools_does_not_count(repo, tmp_path):
     assert not run.ok and "refused Tiffin AI's own tools: mcp__tiffinai__check" in run.error
     run = run_outcome(repo, tasks, opts, refusing("Bash"), tmp_path / "b").cases[0].runs["tiffin"]
     assert run.ok  # shells are refused on purpose, in every condition
+    assert run_outcome(repo, tasks, opts, refusing("Read"), tmp_path / "c").cases[0].runs["tiffin"].ok  # it recovered
+
+
+def test_an_agent_that_never_found_its_files_does_not_count(repo, tmp_path):
+    add_context_files(repo.root)
+    result = {"type": "result", "subtype": "success", "num_turns": 4, "usage": {}, "permission_denials": [{"tool_name": "Read"}]}
+    cwds = []
+
+    def lost(_cmd, _prompt, cwd, _timeout):
+        cwds.append(cwd)
+        return RawRun(0, json.dumps(result), "", 1.0)
+
+    run = run_outcome(repo, pick_tasks(repo, n=1), Options(conditions=("full",)), lost, tmp_path / "out").cases[0].runs["full"]
+    assert not run.ok and "refused its files" in run.error
+    assert re.fullmatch(r"tiffinai-eval-[0-9a-f]{8}", cwds[0].parent.name)  # a name an agent can copy correctly
 
 
 def test_cli_eval_outcome(repo, monkeypatch):
