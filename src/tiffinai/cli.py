@@ -343,12 +343,18 @@ def eval_outcome(
         help="Repeatable. full: the repo's own CLAUDE.md/AGENTS.md (the baseline). tiffin: those removed, Tiffin AI "
         "instead. full+tiffin: both. none: neither.",
     ),
+    repeat: int = typer.Option(
+        1, "--repeat", "-r", min=1, help="Run each task this many times per condition. 3 or more shows how much runs vary."
+    ),
+    resume: Optional[Path] = typer.Option(
+        None, "--resume", help="Carry on with a stopped eval: its folder under .tiffinai/eval/. Uses that eval's own tasks and options."
+    ),
     commit: List[str] = typer.Option([], "--commit", help="Replay these commits instead of the latest ones (repeatable)."),
     max_files: int = typer.Option(15, help="Skip changes that touched more files than this (refactors, formatting)."),
     full_message: bool = typer.Option(
         False, "--full-message", help="Give the agent the whole commit message, not just the subject (an easier test)."
     ),
-    model: Optional[str] = typer.Option(None, help="Model for Claude Code, e.g. sonnet. Default: Claude Code's own."),
+    model: Optional[str] = typer.Option(None, help="Model for Claude Code. A full name, not an alias like sonnet, keeps it the same over time. Default: Claude Code's own."),
     max_turns: int = typer.Option(40, help="Stop a run after this many model turns."),
     timeout: int = typer.Option(20, help="Stop a run after this many minutes."),
     allow_bash: bool = typer.Option(
@@ -367,6 +373,9 @@ def eval_outcome(
     if not project.is_git:
         typer.secho("This folder is not a git repository, so there are no past changes to replay.", fg="red")
         raise typer.Exit(1)
+    if resume:
+        _resume_outcome(project, resume, claude, dry_run, yes, as_json)
+        return
     names = list(dict.fromkeys(condition))
     unknown = [c for c in names if c not in outcome.CONDITIONS]
     if unknown:
@@ -414,24 +423,18 @@ def eval_outcome(
             fg="yellow",
             err=as_json,
         )
-    runs = len(tasks) * len(conditions)
+    runs = len(tasks) * len(conditions) * repeat
     if dry_run:
         say(f"\nDry run: {runs} Claude Code runs would start; nothing was run.")
         return
 
-    found = outcome.find_claude(claude)
-    if not found:
-        typer.secho(f"Claude Code's CLI ({claude!r}) was not found. Install Claude Code, or pass its path with --claude.", fg="red")
-        raise typer.Exit(1)
-    if not yes:
-        typer.confirm(
-            f"\nStart {runs} Claude Code runs ({len(tasks)} tasks x {len(conditions)} conditions, up to {max_turns} turns "
-            "each)? They use your Claude account's usage.",
-            abort=True,
-            err=True,
-        )
+    times = f" x {repeat} repeats" if repeat > 1 else ""
+    found = _ready_to_run(
+        claude, yes, f"Start {runs} Claude Code runs ({len(tasks)} tasks x {len(conditions)} conditions{times}, up to {max_turns} turns each)?"
+    )
     opts = outcome.Options(
         conditions=tuple(names),
+        repeats=repeat,
         max_turns=max_turns,
         model=model,
         timeout_s=timeout * 60,
@@ -440,8 +443,50 @@ def eval_outcome(
         test_cmd=test,
         claude=found,
     )
-    result = outcome.run_outcome(project, tasks, opts, runner=outcome.run_claude, progress=lambda m: typer.echo(m, err=True))
+    _show_outcome(outcome.run_outcome(project, tasks, opts, runner=outcome.run_claude, progress=_to_stderr), as_json)
+
+
+def _to_stderr(message: str) -> None:
+    typer.echo(message, err=True)
+
+
+def _ready_to_run(claude: str, yes: bool, question: str) -> str:
+    """The path to Claude Code, once the user has agreed to spend their usage on the runs."""
+    found = outcome.find_claude(claude)
+    if not found:
+        typer.secho(f"Claude Code's CLI ({claude!r}) was not found. Install Claude Code, or pass its path with --claude.", fg="red")
+        raise typer.Exit(1)
+    if not yes:
+        typer.confirm(f"\n{question} They use your Claude account's usage.", abort=True, err=True)
+    return found
+
+
+def _resume_outcome(project: Project, folder: Path, claude: str, dry_run: bool, yes: bool, as_json: bool) -> None:
+    try:
+        saved = outcome.load_report(folder.resolve())
+        outcome.check_resumable(project, saved)
+    except ValueError as exc:
+        typer.secho(str(exc), fg="red")
+        raise typer.Exit(1)
+    left = outcome.runs_left(saved)
+    if not left:
+        typer.echo("That eval is already complete.", err=as_json)
+        _show_outcome(saved, as_json)
+        return
+    if dry_run:
+        typer.echo(f"Dry run: {left} Claude Code runs are left; nothing was run.", err=as_json)
+        return
+    opts = outcome.options_of(saved)
+    opts.claude = _ready_to_run(claude, yes, f"Start the {left} Claude Code runs that are left?")
+    _show_outcome(
+        outcome.run_outcome(project, saved.tasks, opts, runner=outcome.run_claude, progress=_to_stderr, resume=saved), as_json
+    )
+
+
+def _show_outcome(result: outcome.OutcomeReport, as_json: bool) -> None:
     typer.echo(result.to_json() if as_json else "\n" + result.render())
+    if result.stopped:
+        _to_stderr(f"\nTo carry on later: tiffinai eval outcome --resume \"{result.results_dir}\"")
 
 
 @app.command()

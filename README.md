@@ -80,7 +80,7 @@ Options: `-n` (how many changes, default 40), `-k` (map size), `--full-message` 
 
 ```bash
 tiffinai eval outcome --dry-run          # list the tasks and what each condition gets
-tiffinai eval outcome -n 20 --model sonnet
+tiffinai eval outcome -n 10 --repeat 3 --model claude-sonnet-5-5
 ```
 
 Each recent commit is a task, and its subject line is the prompt. For each task and condition, Tiffin AI clones the repo at the commit's parent into a temporary folder, with every later commit, branch and tag removed, so the agent can't look up the real fix. It then runs Claude Code headless (`claude -p`) and records:
@@ -96,9 +96,13 @@ Each recent commit is a task, and its subject line is the prompt. For each task 
 | `full+tiffin` | Both |
 | `none` | Neither |
 
-Each run can read and edit files only in its own copy. Web tools are always blocked. Shell commands are blocked unless you pass `--allow-bash`; the agent then runs commands on your machine, inside the copy. Only the `tiffinai` MCP server loads, not your own servers. `--setup "<command>"` runs in each copy before the agent starts (for example `uv sync`).
+Every run starts from the same place: your own Claude Code settings, plugins, skills and MCP servers don't load, only the copy's project settings and, for Tiffin AI, its server. The agent edits files in its own copy. Web tools are always blocked. Shell commands (Bash and PowerShell) are blocked unless you pass `--allow-bash`; the agent then runs commands on your machine, inside the copy. `--setup "<command>"` runs in each copy before the agent starts (for example `uv sync`).
 
-Runs use your Claude account's usage. `-n 20` with two conditions is 40 runs, so start with `--dry-run` and a small `-n`. Results and each run's transcript are saved under `.tiffinai/eval/` as the eval goes; `tiffinai report --transcript <file>` breaks a run's tokens down by source. Use `--commit <hash>` (repeatable) to pick tasks yourself, for example to skip version bumps. Agents vary from run to run, so with one run per task, treat small differences as noise.
+**Is a difference real?** Agents vary from run to run. `--repeat 3` runs each task three times per condition and reports how much cost varies between repeats. With five or more finished tasks, each change comes with a 95% range, and is marked "no clear difference" when that range includes zero. The report names the model and Claude Code version that ran, and warns if either changed partway. Pass `--model` a full model name: an alias like `sonnet` moves to newer models over time.
+
+**Usage.** Runs use your Claude account's usage. `-n 10 --repeat 3` with two conditions is 60 runs, so start with `--dry-run` and a small `-n`. If you reach your usage limit, the eval stops and keeps what it finished. Carry on later with `--resume <folder>`, which runs only what is missing. It refuses if `.context/` or the Tiffin AI version has changed since.
+
+Results and each run's transcript are saved under `.tiffinai/eval/` as the eval goes; `tiffinai report --transcript <file>` breaks a run's tokens down by source. Use `--commit <hash>` (repeatable) to pick tasks yourself, for example to skip version bumps.
 
 ## Rule files
 
