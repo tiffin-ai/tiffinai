@@ -10,8 +10,7 @@ except ImportError:  # mcp 1.x
 from .checks import run_checks
 from .history import refresh, render_map, task_map
 from .index import Index
-from .project import Project
-from .report import CONTEXT_HEADER
+from .project import CONTEXT_HEADER, Project
 from .route import DEFAULT_BUDGET, build_context
 
 # Every call costs the agent a turn that re-reads its whole context, so it is told when not to call,

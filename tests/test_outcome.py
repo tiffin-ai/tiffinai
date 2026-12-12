@@ -179,10 +179,10 @@ def test_conditions_get_what_they_should(repo, tmp_path):
         assert index.commit_count() == 6  # history up to the parent, not the change itself
     hooks = json.loads((tiffin.root / ".claude" / "settings.json").read_text())["hooks"]
     commands = [h["command"] for e in hooks["UserPromptSubmit"] for h in e["hooks"]]
-    assert "echo mine" in commands and any(c.endswith("-m tiffinai.cli hook prompt") for c in commands)
-    assert hooks["PostToolUse"][0]["hooks"][0]["command"].endswith("-m tiffinai.cli hook post-edit")
+    assert "echo mine" in commands and any(c.endswith("-m tiffinai hook prompt") for c in commands)
+    assert hooks["PostToolUse"][0]["hooks"][0]["command"].endswith("-m tiffinai hook post-edit")
     server = json.loads((tmp_path / "tiffin.json").read_text())["mcpServers"]["tiffinai"]
-    assert server["args"] == ["-m", "tiffinai.cli", "serve"]
+    assert server["args"] == ["-m", "tiffinai", "serve"]
     assert "app/auth/session.py" in setup.map_files and setup.context_tokens > 0
 
     # Only what the agent does counts as its change, not the setup.
@@ -253,7 +253,7 @@ def test_run_outcome_compares_conditions(repo, tmp_path):
     assert [c["condition"] for c in agent.calls] == ["full", "tiffin", "tiffin", "full"]
     assert [c["prompt"] for c in agent.calls][::2] == [t.subject for t in tasks]
     assert all(not c["context"] and "tiffinai" not in c["hooks"] for c in agent.calls if c["condition"] == "full")
-    assert all(c["context"] and "tiffinai.cli hook prompt" in c["hooks"] for c in agent.calls if c["condition"] == "tiffin")
+    assert all(c["context"] and "-m tiffinai hook prompt" in c["hooks"] for c in agent.calls if c["condition"] == "tiffin")
     assert not any(c["claude_md"] for c in agent.calls if c["condition"] == "tiffin")
     assert any(c["claude_md"] for c in agent.calls if c["condition"] == "full")
 

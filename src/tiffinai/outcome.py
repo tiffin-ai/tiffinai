@@ -289,7 +289,7 @@ def changes_since(before: dict[str, str], after: dict[str, str]) -> list[str]:
 
 
 def hook_command(python: str, sub: str) -> str:
-    return f'"{Path(python).as_posix()}" -m tiffinai.cli hook {sub}'
+    return f'"{Path(python).as_posix()}" -m tiffinai hook {sub}'
 
 
 def _strip_tiffinai_hooks(data: dict) -> bool:
@@ -378,7 +378,7 @@ def prepare(
             return a or b
 
         _merge_json(settings, add_hooks)
-        servers["tiffinai"] = {"command": python, "args": ["-m", "tiffinai.cli", "serve"]}
+        servers["tiffinai"] = {"command": python, "args": ["-m", "tiffinai", "serve"]}
     mcp_config.write_text(json.dumps({"mcpServers": servers}, indent=2), encoding="utf-8")
     return setup
 

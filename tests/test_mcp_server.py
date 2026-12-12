@@ -26,7 +26,7 @@ TIMEOUT = 30
 class Client:
     def __init__(self, root):
         self.proc = subprocess.Popen(
-            [sys.executable, "-m", "tiffinai.cli", "serve"],
+            [sys.executable, "-m", "tiffinai", "serve"],
             cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             text=True, encoding="utf-8",
         )

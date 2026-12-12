@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -9,6 +10,8 @@ from pathlib import Path
 CONTEXT_DIR = ".context"
 CACHE_DIR = ".tiffinai"
 CORE_FILE = "core.md"
+# The prompt hook starts its text with this; finding it in a transcript means the prompt got a map.
+CONTEXT_HEADER = "Context from Tiffin AI:"
 
 
 def run_git(root: Path, *args: str, check: bool = False) -> str:
@@ -29,6 +32,18 @@ def run_git(root: Path, *args: str, check: bool = False) -> str:
     return proc.stdout
 
 
+def _has_git(folder: Path) -> bool:
+    git = folder / ".git"
+    return git.is_file() or (git / "HEAD").is_file()  # a file in a worktree or submodule
+
+
+def _set_up(folder: Path) -> bool:
+    """Whether ``folder`` is the top of a git checkout that Tiffin AI has indexed. Git agreed to that
+    when it was indexed, so there is no need to ask again: each question is a process, which adds up
+    in the hooks. Anywhere else git must be asked, as it refuses folders it doesn't trust."""
+    return "GIT_DIR" not in os.environ and (folder / CACHE_DIR / "index.db").is_file() and _has_git(folder)
+
+
 @dataclass(frozen=True)
 class Project:
     root: Path
@@ -37,6 +52,9 @@ class Project:
     def find(cls, start: Path | str | None = None) -> "Project":
         """Use the git top-level folder if there is one, else the start folder."""
         start_path = Path(start or Path.cwd()).resolve()
+        nearest = next((folder for folder in (start_path, *start_path.parents) if _has_git(folder)), None)
+        if nearest and _set_up(nearest):
+            return cls(nearest)
         top = run_git(start_path, "rev-parse", "--show-toplevel").strip()
         return cls(Path(top).resolve() if top else start_path)
 
@@ -58,7 +76,7 @@ class Project:
 
     @property
     def is_git(self) -> bool:
-        return bool(run_git(self.root, "rev-parse", "--git-dir").strip())
+        return _set_up(self.root) or bool(run_git(self.root, "rev-parse", "--git-dir").strip())
 
     def core_text(self) -> str:
         return self.core_file.read_text(encoding="utf-8") if self.core_file.exists() else ""
