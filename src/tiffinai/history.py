@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import math
 import re
+import subprocess
 import time
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from functools import lru_cache
 from itertools import combinations
@@ -23,6 +25,7 @@ HALF_LIFE_DAYS = 180
 # How much files that changed alongside the agent's edits count, relative to the best task match.
 # 0.5 scored best in `tiffinai eval map`; more crowds out the task text and scores worse.
 SESSION_WEIGHT = 0.5
+MAX_MENTIONS = 25  # a word found in more files than this says nothing about the task
 
 
 @dataclass
@@ -217,6 +220,42 @@ def _grep_at(root: str, rev: str, word: str) -> tuple[str, ...]:
     return tuple(line[len(rev) + 1 :] for line in out.splitlines() if line.startswith(rev + ":"))
 
 
+def _changed_files(project: Project) -> set[str]:
+    """Tracked files whose content differs from what git has stored (or that were deleted)."""
+    return {f for f in run_git(project.root, "ls-files", "--modified", "-z").split("\0") if f}
+
+
+def _file_mentions(path: Path, word: str) -> bool:
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return False  # deleted
+    return b"\0" not in data[:8000] and word.lower().encode() in data.lower()  # text files only, as git does
+
+
+def _grep_now(project: Project, word: str, existing: set[str], changed: set[str]) -> list[str]:
+    """Files mentioning ``word``, or none if more than MAX_MENTIONS do.
+
+    This was most of the prompt hook's time in a large repo, so it searches git's stored copy, which
+    is much faster than opening every file, and reads only the ``changed`` files itself. And it ends
+    as soon as the word is too common: finishing would be for a result that is thrown away.
+    """
+    found = [f for f in changed if f in existing and _file_mentions(project.root / f, word)]
+    cmd = ["git", "grep", "--cached", "-l", "-I", "-i", "-F", "-e", word]
+    with subprocess.Popen(
+        cmd, cwd=project.root, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        text=True, encoding="utf-8", errors="replace",
+    ) as proc:
+        for line in proc.stdout or ():
+            name = line.rstrip("\n")
+            if name in existing and name not in changed:
+                found.append(name)
+            if len(found) > MAX_MENTIONS:
+                proc.kill()
+                return []
+    return sorted(found) if len(found) <= MAX_MENTIONS else []
+
+
 def code_search(
     project: Project, task: str, existing: set[str], max_words: int = 6, rev: str | None = None
 ) -> dict[str, list[str]]:
@@ -224,13 +263,21 @@ def code_search(
     hits: dict[str, list[str]] = defaultdict(list)
     if not project.is_git:
         return hits
-    for word in code_words(task, existing)[:max_words]:
+
+    words = code_words(task, existing)[:max_words]
+    if not words:
+        return hits
+    changed = set() if rev else _changed_files(project)
+
+    def mentions(word: str) -> list[str]:
         if rev:
-            found = _grep_at(str(project.root), rev, word)
-        else:
-            found = tuple(run_git(project.root, "grep", "-l", "-I", "-i", "-F", "-e", word).splitlines())
-        files = [f for f in found if f in existing]
-        if 0 < len(files) <= 25:  # a word found everywhere says nothing
+            return [f for f in _grep_at(str(project.root), rev, word) if f in existing]
+        return _grep_now(project, word, existing, changed)
+
+    with ThreadPoolExecutor(len(words)) as pool:  # each search is a git process; the hook waits for them all
+        results = list(pool.map(mentions, words))
+    for word, files in zip(words, results):
+        if len(files) <= MAX_MENTIONS:
             for f in files:
                 hits[f].append(word)
     return hits

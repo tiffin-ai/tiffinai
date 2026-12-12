@@ -1,4 +1,5 @@
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -179,10 +180,10 @@ def test_conditions_get_what_they_should(repo, tmp_path):
         assert index.commit_count() == 6  # history up to the parent, not the change itself
     hooks = json.loads((tiffin.root / ".claude" / "settings.json").read_text())["hooks"]
     commands = [h["command"] for e in hooks["UserPromptSubmit"] for h in e["hooks"]]
-    assert "echo mine" in commands and any(c.endswith("-m tiffinai.cli hook prompt") for c in commands)
-    assert hooks["PostToolUse"][0]["hooks"][0]["command"].endswith("-m tiffinai.cli hook post-edit")
+    assert "echo mine" in commands and any(c.endswith("-m tiffinai hook prompt") for c in commands)
+    assert hooks["PostToolUse"][0]["hooks"][0]["command"].endswith("-m tiffinai hook post-edit")
     server = json.loads((tmp_path / "tiffin.json").read_text())["mcpServers"]["tiffinai"]
-    assert server["args"] == ["-m", "tiffinai.cli", "serve"]
+    assert server["args"] == ["-m", "tiffinai", "serve"]
     assert "app/auth/session.py" in setup.map_files and setup.context_tokens > 0
 
     # Only what the agent does counts as its change, not the setup.
@@ -226,11 +227,12 @@ def test_claude_command_keeps_the_run_contained(tmp_path):
     assert value("--setting-sources") == "project"
     assert value("--tools") == "Read,Edit,Write,Glob,Grep"
     assert value("--disallowedTools") == "WebFetch,WebSearch,Bash,PowerShell"  # Windows has both shells
-    assert "--allowedTools" not in cmd and "--model" not in cmd
+    assert value("--allowedTools") == "mcp__tiffinai"  # nobody is there to approve Tiffin AI's tools
+    assert "--model" not in cmd
     assert cmd[-3:] == ["--strict-mcp-config", "--mcp-config", str(tmp_path / "mcp.json")]
 
     cmd = claude_command("claude", tmp_path / "mcp.json", max_turns=12, model="sonnet", allow_bash=True)
-    assert value("--allowedTools") == "Bash,PowerShell" and value("--tools").endswith("Grep,Bash,PowerShell")
+    assert value("--allowedTools") == "mcp__tiffinai,Bash,PowerShell" and value("--tools").endswith("Grep,Bash,PowerShell")
     assert value("--disallowedTools") == "WebFetch,WebSearch"
     assert value("--model") == "sonnet"
 
@@ -252,7 +254,7 @@ def test_run_outcome_compares_conditions(repo, tmp_path):
     assert [c["condition"] for c in agent.calls] == ["full", "tiffin", "tiffin", "full"]
     assert [c["prompt"] for c in agent.calls][::2] == [t.subject for t in tasks]
     assert all(not c["context"] and "tiffinai" not in c["hooks"] for c in agent.calls if c["condition"] == "full")
-    assert all(c["context"] and "tiffinai.cli hook prompt" in c["hooks"] for c in agent.calls if c["condition"] == "tiffin")
+    assert all(c["context"] and "-m tiffinai hook prompt" in c["hooks"] for c in agent.calls if c["condition"] == "tiffin")
     assert not any(c["claude_md"] for c in agent.calls if c["condition"] == "tiffin")
     assert any(c["claude_md"] for c in agent.calls if c["condition"] == "full")
 
@@ -412,6 +414,40 @@ def test_cli_resume(repo, tmp_path, monkeypatch):
     assert "already complete" in r.output
     r = runner.invoke(app, ["eval", "outcome", "--resume", str(tmp_path / "nope")])
     assert r.exit_code == 1 and "No results.json" in r.output
+
+
+def test_a_run_that_was_refused_tiffin_ais_tools_does_not_count(repo, tmp_path):
+    add_context_files(repo.root)
+    agent = fake_agent()
+
+    def refusing(tool):
+        def run(*args):
+            raw = agent(*args)
+            *lines, last = raw.stdout.strip().splitlines()
+            raw.stdout = "\n".join([*lines, json.dumps({**json.loads(last), "permission_denials": [{"tool_name": tool}]})])
+            return raw
+        return run
+
+    tasks, opts = pick_tasks(repo, n=1), Options(conditions=("tiffin",))
+    run = run_outcome(repo, tasks, opts, refusing("mcp__tiffinai__check"), tmp_path / "a").cases[0].runs["tiffin"]
+    assert not run.ok and "refused Tiffin AI's own tools: mcp__tiffinai__check" in run.error
+    run = run_outcome(repo, tasks, opts, refusing("Bash"), tmp_path / "b").cases[0].runs["tiffin"]
+    assert run.ok  # shells are refused on purpose, in every condition
+    assert run_outcome(repo, tasks, opts, refusing("Read"), tmp_path / "c").cases[0].runs["tiffin"].ok  # it recovered
+
+
+def test_an_agent_that_never_found_its_files_does_not_count(repo, tmp_path):
+    add_context_files(repo.root)
+    result = {"type": "result", "subtype": "success", "num_turns": 4, "usage": {}, "permission_denials": [{"tool_name": "Read"}]}
+    cwds = []
+
+    def lost(_cmd, _prompt, cwd, _timeout):
+        cwds.append(cwd)
+        return RawRun(0, json.dumps(result), "", 1.0)
+
+    run = run_outcome(repo, pick_tasks(repo, n=1), Options(conditions=("full",)), lost, tmp_path / "out").cases[0].runs["full"]
+    assert not run.ok and "refused its files" in run.error
+    assert re.fullmatch(r"tiffinai-eval-[0-9a-f]{8}", cwds[0].parent.name)  # a name an agent can copy correctly
 
 
 def test_cli_eval_outcome(repo, monkeypatch):

@@ -11,13 +11,11 @@ import sys
 from pathlib import Path
 from typing import Any, TextIO
 
-from .checks import run_checks
-from .history import refresh
 from .index import Index
-from .project import Project
-from .report import CONTEXT_HEADER
-from .route import build_context
+from .project import CONTEXT_HEADER, Project
 from .session import edited_files, record_edit
+
+# Each hook imports the rest of what it needs itself: Claude waits for both, and they need different parts.
 
 MIN_PROMPT_CHARS = 12
 EDIT_TOOLS = "Edit|Write|MultiEdit"
@@ -36,6 +34,8 @@ def _read_event(stream: TextIO) -> dict[str, Any]:
 def _refresh_quietly(project: Project, index: Index) -> None:
     """Catch the git history up with new commits; on any problem, keep the old map."""
     try:
+        from .history import refresh
+
         refresh(project, index)
     except Exception:  # noqa: BLE001 - a stale map beats a broken prompt
         pass
@@ -51,6 +51,8 @@ def prompt_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> int:
         project = Project.find(event.get("cwd") or None)
         if not project.db_path.exists():
             return 0
+        from .route import build_context
+
         with Index(project.db_path) as index:
             _refresh_quietly(project, index)
             edited = edited_files(project, event.get("session_id"))
@@ -87,7 +89,11 @@ def post_edit_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr) -> in
         except Exception:  # noqa: BLE001 - the checks still matter if the note fails
             pass
         with Index(project.db_path) as index:
-            chunks = index.all_chunks()
+            chunks = [c for c in index.all_chunks() if c.enforced]
+        if not chunks:
+            return 0
+        from .checks import run_checks
+
         violations = run_checks(project, chunks, [str(file_path)])
     except Exception:  # noqa: BLE001
         return 0

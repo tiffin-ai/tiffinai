@@ -1,10 +1,13 @@
 import io
 import json
+import subprocess
+import sys
 
 from typer.testing import CliRunner
 
 from tiffinai.cli import app
 from tiffinai.hooks import install_claude_hooks, install_mcp_config, post_edit_hook, prompt_hook
+from tiffinai.project import Project
 from tiffinai.report import analyse, claude_project_dir
 
 from .conftest import write
@@ -99,6 +102,49 @@ def test_post_edit_hook_reports_violations(repo, monkeypatch):
     assert "example-no-breakpoints" in err.getvalue()
     write(repo.root, "app/auth/login.py", "def f():\n    return 1\n")
     assert post_edit_hook(io.StringIO(json.dumps(event)), io.StringIO()) == 0
+
+
+def run_hook(repo, name, event):
+    """Run a hook the way Claude Code does, and say which slow modules it loaded."""
+    code = (
+        "import sys; from tiffinai.main import main\n"
+        "try: main()\n"
+        "except SystemExit as e: print('exit', e.code, [m for m in ('tiffinai.cli', 'typer', 'yaml', 'tiffinai.history') if m in sys.modules], file=sys.stderr)"
+    )
+    cmd = [sys.executable, "-c", code, "hook", name]
+    return subprocess.run(cmd, input=json.dumps(event), cwd=repo.root, capture_output=True, text=True, timeout=60)
+
+
+def test_hooks_load_only_what_they_need(repo, monkeypatch):
+    """Claude Code waits for a hook on every prompt and edit: loading the command line took most of that time."""
+    run(repo, monkeypatch, "init")
+    done = run_hook(repo, "prompt", {"prompt": "fix the session timeout in the login flow", "cwd": str(repo.root)})
+    assert "app/auth/session.py" in done.stdout and done.stderr.strip() == "exit 0 ['tiffinai.history']"
+    edit = {"tool_input": {"file_path": str(repo.root / "app/auth/login.py")}, "cwd": str(repo.root), "session_id": "s"}
+    done = run_hook(repo, "post-edit", edit)
+    assert done.stderr.strip() == "exit 0 []"  # no enforced rules, so there is nothing to check...
+    assert "login.py" in (repo.cache_dir / "sessions" / "s.json").read_text()  # ...but the next map knows of the edit
+
+    enable_sample(repo)
+    run(repo, monkeypatch, "build")
+    write(repo.root, "app/auth/login.py", "breakpoint()\n")
+    done = run_hook(repo, "post-edit", edit)
+    assert "example-no-breakpoints" in done.stderr and "exit 2" in done.stderr
+
+
+def test_git_decides_what_a_project_is_until_it_is_set_up(repo, tmp_path, monkeypatch):
+    asked = []
+    real = subprocess.run
+    monkeypatch.setattr("tiffinai.project.subprocess.run", lambda cmd, **kw: asked.append(cmd[1]) or real(cmd, **kw))
+    inside = repo.root / "app" / "auth"
+    assert Project.find(inside) == repo and asked  # git may refuse a folder it doesn't trust, so ask it
+    run(repo, monkeypatch, "init")
+    asked.clear()
+    assert Project.find(inside) == repo and repo.is_git and not asked  # it agreed when the index was made
+    nested = repo.root / "vendor" / "lib"
+    nested.mkdir(parents=True)
+    real(["git", "init", "-q"], cwd=nested, check=True)
+    assert Project.find(nested).root == nested.resolve()  # a repo inside the project is its own
 
 
 def test_report(tmp_path):

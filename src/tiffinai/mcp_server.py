@@ -10,17 +10,31 @@ except ImportError:  # mcp 1.x
 from .checks import run_checks
 from .history import refresh, render_map, task_map
 from .index import Index
-from .project import Project
+from .project import CONTEXT_HEADER, Project
 from .route import DEFAULT_BUDGET, build_context
 
+# Every call costs the agent a turn that re-reads its whole context, so it is told when not to call,
+# too. The prompt hook has usually sent the map already.
 INSTRUCTIONS = (
-    "Tiffin AI gives you project context. Call get_context at the start of a task. "
-    "Call check before you finish, and fix every violation it reports."
+    f'Tiffin AI gives you project context. A prompt with a "{CONTEXT_HEADER.rstrip(":")}" section already has the '
+    "files and rules for what it asks, so don't call get_context for that. Call it when a task came without that "
+    "section, or once you learn what the task really is, such as after reading a ticket."
 )
+CHECK_INSTRUCTIONS = " Call check before you finish, and fix every violation it reports."
+
+
+def has_enforced_rules(project: Project) -> bool:
+    if not project.db_path.exists():
+        return False
+    with Index(project.db_path) as index:
+        return any(c.enforced for c in index.all_chunks())
 
 
 def create_server(project: Project) -> FastMCP:
-    server = FastMCP("tiffinai", instructions=INSTRUCTIONS)
+    """``check`` is offered only if the project has rules to enforce: without any it can find nothing,
+    but agents call it all the same. (Rules added later are still enforced, by the edit hook.)"""
+    enforced = has_enforced_rules(project)
+    server = FastMCP("tiffinai", instructions=INSTRUCTIONS + (CHECK_INSTRUCTIONS if enforced else ""))
 
     def index(fresh: bool = False) -> Index:
         if not project.db_path.exists():
@@ -32,7 +46,8 @@ def create_server(project: Project) -> FastMCP:
 
     @server.tool()
     def get_context(task: str, files: list[str] | None = None, budget: int = DEFAULT_BUDGET) -> str:
-        """Start of a task: the files most likely to matter and the project rules that apply."""
+        """The files most likely to matter for a task, and the project rules that apply. Not needed for a
+        prompt that already has a "Context from Tiffin AI" section."""
         with index(fresh=True) as ix:
             return build_context(project, ix, task, files, budget).render() or "No context found for this task."
 
@@ -63,7 +78,6 @@ def create_server(project: Project) -> FastMCP:
             chunks = [ix.get_chunk(chunk_id) for chunk_id, _ in hits]
         return "\n".join(f"- {c.summary()}" for c in chunks if c) or "Nothing found."
 
-    @server.tool()
     def check(files: list[str] | None = None) -> str:
         """Run the project's enforced rules on changed files (or the given files). Fix every violation."""
         with index() as ix:
@@ -71,6 +85,9 @@ def create_server(project: Project) -> FastMCP:
         if not violations:
             return "All checks passed."
         return "Rule violations:\n" + "\n".join(f"- {v}" for v in violations)
+
+    if enforced:
+        server.tool()(check)
 
     @server.resource("context://core")
     def core() -> str:

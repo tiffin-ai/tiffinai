@@ -6,8 +6,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-import yaml
-
 from .project import CORE_FILE
 from .text import estimate_tokens
 
@@ -78,6 +76,8 @@ def split_frontmatter(text: str) -> tuple[dict[str, Any], str]:
     text = text.lstrip("﻿")
     if not text.startswith("---"):
         return {}, text
+    import yaml  # here, because the hooks load this module on every edit and read no YAML
+
     lines = text.splitlines()
     for i in range(1, len(lines)):
         if lines[i].strip() == "---":
@@ -122,6 +122,8 @@ def load_chunks(context_dir: Path, root: Path) -> tuple[list[Chunk], list[str]]:
     errors: list[str] = []
     if not context_dir.exists():
         return chunks, errors
+    import yaml
+
     for path in sorted(context_dir.rglob("*.md")):
         if (path.name == CORE_FILE and path.parent == context_dir) or path.name.startswith("_"):
             continue

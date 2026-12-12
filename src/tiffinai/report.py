@@ -19,12 +19,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
+from .project import CONTEXT_HEADER
 from .text import estimate_tokens
 
 FORMAT = 1  # raise it when what is read from a transcript changes: the dashboard keeps what it read
 USAGE_KEYS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
-# The prompt hook starts its text with this; finding it in a transcript means the prompt got a map.
-CONTEXT_HEADER = "Context from Tiffin AI:"
 EDIT_TOOLS = frozenset({"Edit", "Write", "MultiEdit", "NotebookEdit"})
 SEARCH_TOOLS = frozenset({"Grep", "Glob", "LS"})
 SHELL_TOOLS = frozenset({"Bash", "PowerShell"})

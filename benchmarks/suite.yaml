@@ -8,3 +8,24 @@ repos:
     tests: ["tests/**"]
     runnable: ["tests/**/test_*.py"]
     run: python -m pytest -q -p no:cacheprovider {tests}
+
+  - name: django
+    url: https://github.com/django/django
+    rev: 56b3b1bf02099ec86c6a4ef7ed17dd674689cedd
+    kind: Django itself, a large codebase
+    source: ["django/**/*.py"]
+    tests: ["tests/**"]
+    runnable: ["tests/**/test*.py"]
+    # Django's runner takes module names: tests/lookup/tests.py is lookup.tests.
+    run: >-
+      python tests/runtests.py --parallel 2
+      $(printf '%s\n' {tests} | sed -e 's#^tests/##' -e 's#\.py$##' -e 's#/#.#g')
+
+  - name: saleor
+    url: https://github.com/saleor/saleor
+    rev: 7131a970fdf1170822d2a31ff88b7366e0ac6266
+    kind: A large Django shop with detailed instructions for agents
+    source: ["saleor/**/*.py"]
+    tests: ["saleor/**/tests/**", "saleor/tests/**", "saleor/**/conftest.py", "conftest.py"]
+    runnable: ["saleor/**/tests/**/test_*.py"]
+    run: with-postgres python -m pytest -n 0 --reuse-db -q -p no:cacheprovider {tests}

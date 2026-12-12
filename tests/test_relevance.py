@@ -1,10 +1,11 @@
 """Vague prompts get no guesses: no map from loose word matches, no rules pulled in by one common word."""
 
 from tiffinai.chunk import load_chunks
-from tiffinai.history import code_words, learn, task_map
+from tiffinai.history import MAX_MENTIONS, code_search, code_words, learn, task_map
 from tiffinai.importer import is_pointer, plan_import
 from tiffinai.index import Index
 from tiffinai.route import build_context
+from tiffinai.project import run_git
 from tiffinai.text import shares_enough
 
 from .conftest import commit, write
@@ -19,6 +20,29 @@ def test_code_search_uses_code_like_words_only():
     assert code_words("fix the inventory sync", files) == ["inventory"]  # names a file here
     assert code_words("seller_car breaks in extractTurnParts", files) == ["seller_car", "extractTurnParts"]
     assert code_words("rename `helper` everywhere", files) == ["helper"]  # in backticks: meant as code
+
+
+def test_code_search_finds_what_is_in_the_files_now(repo):
+    """It searches git's stored copy, for speed, but must give what searching the files themselves would."""
+    commit(repo.root, "Use the Token_Store", {f"app/{n}.py": "token_store = 1\n" for n in ("kept", "edited", "gone")}, T + 5 * 86400)
+    write(repo.root, "app/edited.py", "nothing = 1\n")  # no longer mentions it
+    write(repo.root, "app/auth/login.py", "TOKEN_STORE = 2\n")  # now does, in other letters
+    (repo.root / "app/billing/invoice.py").write_bytes(b"token_store\0")  # binary: never searched
+    (repo.root / "app/gone.py").unlink()
+    found = code_search(repo, "fix token_store", set(repo.tracked_files()))
+    assert set(found) == {"app/kept.py", "app/auth/login.py"} == set(run_git(repo.root, "grep", "-lIiF", "token_store").splitlines())
+
+
+def test_code_search_drops_words_that_are_everywhere(repo):
+    def add(n):
+        commit(repo.root, f"Add file {n}", {f"many/f{n}.py": "common_name = 1\n"}, T + (6 + n) * 86400)
+
+    for n in range(MAX_MENTIONS):
+        add(n)
+    search = lambda: code_search(repo, "rename common_name and session_expired", set(repo.tracked_files()))  # noqa: E731
+    assert len(search()) == MAX_MENTIONS + 1
+    add(MAX_MENTIONS)
+    assert search() == {"app/auth/session.py": ["session_expired"]}  # one file too many: the word says nothing
 
 
 def test_shares_enough():

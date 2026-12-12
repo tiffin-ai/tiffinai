@@ -33,6 +33,7 @@ import io
 import json
 import os
 import random
+import secrets
 import shutil
 import stat
 import statistics
@@ -58,7 +59,8 @@ from .project import CACHE_DIR, CONTEXT_DIR, Project, run_git
 from .report import analyse
 from .route import build_context
 
-MCP_PREFIX = "mcp__tiffinai__"
+MCP_SERVER = "mcp__tiffinai"  # all of its tools, in a permission rule
+MCP_PREFIX = MCP_SERVER + "__"
 SEARCH_TOOLS = ("Grep", "Glob", "LS")
 FILE_TOOLS = ("Read", "Edit", "Write", "Glob", "Grep")
 SHELL_TOOLS = ("Bash", "PowerShell")  # on Windows, Claude Code has both
@@ -288,7 +290,7 @@ def changes_since(before: dict[str, str], after: dict[str, str]) -> list[str]:
 
 
 def hook_command(python: str, sub: str) -> str:
-    return f'"{Path(python).as_posix()}" -m tiffinai.cli hook {sub}'
+    return f'"{Path(python).as_posix()}" -m tiffinai hook {sub}'
 
 
 def _strip_tiffinai_hooks(data: dict) -> bool:
@@ -377,7 +379,7 @@ def prepare(
             return a or b
 
         _merge_json(settings, add_hooks)
-        servers["tiffinai"] = {"command": python, "args": ["-m", "tiffinai.cli", "serve"]}
+        servers["tiffinai"] = {"command": python, "args": ["-m", "tiffinai", "serve"]}
     mcp_config.write_text(json.dumps({"mcpServers": servers}, indent=2), encoding="utf-8")
     return setup
 
@@ -409,7 +411,8 @@ def claude_command(
     Every run starts from the same place, whoever runs it: only the copy's own settings load (that
     is where Tiffin AI's hooks are), never the user's settings, plugins or skills, and only the MCP
     servers in ``mcp_config``. The agent gets the file tools; shell tools only with ``allow_bash``.
-    Edits inside the copy are accepted without asking.
+    Edits inside the copy are accepted without asking, and so are Tiffin AI's own tools, as they
+    would be for someone who uses it: nobody is there to say yes, so anything else is refused.
     """
     shell = SHELL_TOOLS if allow_bash else ()
     cmd = [claude, "-p", "--output-format", "stream-json", "--verbose", "--max-turns", str(max_turns)]
@@ -417,8 +420,7 @@ def claude_command(
     cmd += ["--setting-sources", "project", "--tools", ",".join(FILE_TOOLS + shell)]
     if model:
         cmd += ["--model", model]
-    if allow_bash:
-        cmd += ["--allowedTools", ",".join(shell)]
+    cmd += ["--allowedTools", ",".join((MCP_SERVER, *shell))]
     cmd += ["--disallowedTools", ",".join(BLOCKED_TOOLS + (() if allow_bash else SHELL_TOOLS))]
     cmd += ["--strict-mcp-config", "--mcp-config", str(mcp_config)]
     return cmd
@@ -454,6 +456,7 @@ class StreamStats:
     agent_version: str = ""
     limited: bool = False  # Claude's usage limit cut the run short
     limit_resets: float | None = None  # when it ends, if Claude Code said so
+    denied: list[str] = field(default_factory=list)  # tools Claude Code refused to let the agent use
 
 
 def _rel_to(root: Path, path: str) -> str:
@@ -503,6 +506,7 @@ def parse_stream(text: str, root: Path) -> StreamStats:
         elif kind == "result":
             stats.has_result = True
             stats.limited = bool(msg.get("is_error")) and msg.get("api_error_status") == 429
+            stats.denied = [str(d.get("tool_name")) for d in msg.get("permission_denials") or [] if isinstance(d, dict)]
             stats.subtype = str(msg.get("subtype") or "")
             stats.is_error = bool(msg.get("is_error"))
             stats.turns = int(msg.get("num_turns") or 0)
@@ -667,8 +671,14 @@ def run_one(
             result.error = "Claude Code reported an error"
         if condition.tiffin and stats.mcp.get("tiffinai") == "failed":
             result.error = result.error or "the tiffinai MCP server failed to start"
+        refused = sorted({d for d in stats.denied if d.startswith(MCP_PREFIX)})
+        if refused:  # the run did not get what its condition promises
+            result.error = result.error or f"Claude Code refused Tiffin AI's own tools: {', '.join(refused)}"
 
         result.edited = changes_since(before, dirty_files(copy.root))
+        if not result.edited and any(d in FILE_TOOLS for d in stats.denied):
+            # It got its own folder's path wrong and gave up: that says nothing about the condition.
+            result.error = result.error or "the agent was refused its files (wrong path), and changed nothing"
         result.found = [f for f in task.files if f in result.edited]
         existing = [f for f in result.edited if (copy.root / f).exists()]
         if existing and project.context_dir.exists() and not opts.external:
@@ -1080,7 +1090,9 @@ def run_outcome(
     cases = {(c.hash, c.trial): c for c in report.cases}
     total = len(tasks) * opts.repeats
     (out_dir / "results.json").write_text(report.to_json(), encoding="utf-8")
-    work = Path(tempfile.mkdtemp(prefix="tiffinai-eval-"))
+    # Hex only: agents misread a random name like "ba1g_5a9", and then can't open their own files.
+    work = Path(tempfile.gettempdir()) / f"tiffinai-eval-{secrets.token_hex(4)}"
+    work.mkdir()
     try:
         for step in range(total):
             trial, i = step // len(tasks) + 1, step % len(tasks)

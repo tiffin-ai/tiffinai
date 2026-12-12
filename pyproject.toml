@@ -27,7 +27,7 @@ Homepage = "https://tiffinai.dev"
 Repository = "https://github.com/tiffin-ai/tiffinai"
 
 [project.scripts]
-tiffinai = "tiffinai.cli:main"
+tiffinai = "tiffinai.main:main"
 
 [build-system]
 requires = ["hatchling>=1.26"]

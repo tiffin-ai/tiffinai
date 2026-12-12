@@ -143,7 +143,7 @@ def test_nothing_of_an_external_repo_can_run_here(repo, project, tmp_path):
     # Tiffin AI gets the repo's own instructions, imported, and its own hooks.
     rules = "\n".join(p.read_text() for p in (copy.root / ".context").rglob("*.md"))
     assert "four spaces" in rules and "Keep functions small" in rules
-    assert "tiffinai.cli hook prompt" in settings.read_text()
+    assert "-m tiffinai hook prompt" in settings.read_text()
 
     with pytest.raises(ValueError, match="tiffinai bench"):  # such as resuming it from the dashboard
         run_outcome(project, [task], Options(external=True), runner=fake_agent(), out_dir=tmp_path / "out")
