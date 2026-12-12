@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import functools
+import json
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 from typing import List, Optional
 
 import typer
 
-from . import __version__
-from . import outcome
+from . import __version__, bench, outcome
 from .checks import run_checks
 from .chunk import load_chunks
 from .compile import BuildResult, build_rules
@@ -36,6 +38,13 @@ hook_app = typer.Typer(help="Entry points for Claude Code hooks (called by Claud
 app.add_typer(hook_app, name="hook", hidden=True)
 eval_app = typer.Typer(help="Measure how well Tiffin AI works on this repo.", no_args_is_help=True)
 app.add_typer(eval_app, name="eval")
+
+
+bench_app = typer.Typer(
+    help="Run the outcome eval on other people's repos, judged by their own tests in Docker.", no_args_is_help=True
+)
+app.add_typer(bench_app, name="bench")
+SUITE_OPTION = typer.Option(bench.DEFAULT_SUITE, "--suite", help="The suite file.")
 
 
 def _project() -> Project:
@@ -283,6 +292,8 @@ def report(
     include_parents: bool = typer.Option(
         False, "--include-parents", help="With --all, also count sessions started in a folder above this one."
     ),
+    days: Optional[int] = typer.Option(None, "--days", min=1, help="With --all, only count the last N days, today included."),
+    as_json: bool = typer.Option(False, "--json", help="With --all, print the numbers as JSON."),
 ) -> None:
     """Show where Claude Code's tokens went: file reads, search, command output, prompts."""
     project = _project()
@@ -298,8 +309,13 @@ def report(
             for f in left_out:
                 typer.echo(f"  {f.sessions} were started in {f.started_in}, above it: add --include-parents to count them.")
             raise typer.Exit(1)
-        typer.echo(analyse_all(counted, left_out).render())
+        since = (date.today() - timedelta(days=days - 1)).isoformat() if days else None
+        result = analyse_all(counted, left_out, since)
+        typer.echo(json.dumps(result.to_dict(), indent=2) if as_json else result.render())
         return
+    if days or as_json:
+        typer.secho("--days and --json go with --all.", fg="red")
+        raise typer.Exit(1)
     path = transcript or latest_transcript(project.root)
     if not path or not path.exists():
         typer.secho("No Claude Code transcript found for this project. Pass one with --transcript.", fg="red")
@@ -343,12 +359,18 @@ def eval_outcome(
         help="Repeatable. full: the repo's own CLAUDE.md/AGENTS.md (the baseline). tiffin: those removed, Tiffin AI "
         "instead. full+tiffin: both. none: neither.",
     ),
+    repeat: int = typer.Option(
+        1, "--repeat", "-r", min=1, help="Run each task this many times per condition. 3 or more shows how much runs vary."
+    ),
+    resume: Optional[Path] = typer.Option(
+        None, "--resume", help="Carry on with a stopped eval: its folder under .tiffinai/eval/. Uses that eval's own tasks and options."
+    ),
     commit: List[str] = typer.Option([], "--commit", help="Replay these commits instead of the latest ones (repeatable)."),
     max_files: int = typer.Option(15, help="Skip changes that touched more files than this (refactors, formatting)."),
     full_message: bool = typer.Option(
         False, "--full-message", help="Give the agent the whole commit message, not just the subject (an easier test)."
     ),
-    model: Optional[str] = typer.Option(None, help="Model for Claude Code, e.g. sonnet. Default: Claude Code's own."),
+    model: Optional[str] = typer.Option(None, help="Model for Claude Code. A full name, not an alias like sonnet, keeps it the same over time. Default: Claude Code's own."),
     max_turns: int = typer.Option(40, help="Stop a run after this many model turns."),
     timeout: int = typer.Option(20, help="Stop a run after this many minutes."),
     allow_bash: bool = typer.Option(
@@ -364,35 +386,16 @@ def eval_outcome(
     """Replay recent changes with Claude Code, with and without Tiffin AI: cost, time, tool calls, right files."""
     project = _project()
     say = lambda msg="": typer.echo(msg, err=as_json)  # noqa: E731 - keep stdout clean for --json
-    if not project.is_git:
-        typer.secho("This folder is not a git repository, so there are no past changes to replay.", fg="red")
-        raise typer.Exit(1)
+    if resume:
+        _resume_outcome(project, resume, claude, dry_run, yes, as_json)
+        return
     names = list(dict.fromkeys(condition))
-    unknown = [c for c in names if c not in outcome.CONDITIONS]
-    if unknown:
-        typer.secho(f"Unknown condition(s): {', '.join(unknown)}. Use: {', '.join(outcome.CONDITIONS)}.", fg="red")
-        raise typer.Exit(1)
-    conditions = [outcome.CONDITIONS[c] for c in names]
-
-    rules: list = []
-    if any(c.tiffin for c in conditions):
-        if not project.context_dir.is_dir():
-            typer.secho("No .context/ here. Run `tiffinai init` first: the Tiffin AI conditions use your rules.", fg="red")
-            raise typer.Exit(1)
-        rules, errors = load_chunks(project.context_dir, project.root)
-        if errors:
-            for e in errors:
-                typer.secho(f"  {e}", fg="red")
-            raise typer.Exit(1)
-
     try:
-        tasks = outcome.pick_tasks(project, n=n, max_files=max_files, full_message=full_message, commits=commit or None)
+        plan = outcome.plan_outcome(project, names, n, repeat, max_files, full_message, commit or None)
     except ValueError as exc:
         typer.secho(str(exc), fg="red")
         raise typer.Exit(1)
-    if not tasks:
-        typer.secho("No past changes to replay: no commit edited existing files.", fg="yellow")
-        raise typer.Exit(1)
+    tasks, conditions, runs = plan.tasks, plan.conditions, plan.runs
 
     say(f"Tasks ({len(tasks)}): each starts from the commit's parent; the agent gets the commit's {'message' if full_message else 'subject'}.")
     for t in tasks:
@@ -402,36 +405,24 @@ def eval_outcome(
     for c in conditions:
         files = "the repo's CLAUDE.md, AGENTS.md and rule folders as they were" if c.instructions else "no CLAUDE.md, AGENTS.md or rule folders"
         extra = (
-            f"; Tiffin AI with your current .context/ ({len(rules)} rules), history up to the parent, hooks and MCP server"
+            f"; Tiffin AI with your current .context/ ({plan.rules} rules), history up to the parent, hooks and MCP server"
             if c.tiffin
             else ""
         )
         say(f"  {c.name} ({c.design}, {c.label}): {files}{extra}")
-    if any(c.tiffin and not c.instructions for c in conditions) and not rules:
-        typer.secho(
-            "  Warning: .context/ has no rules besides core.md, so `tiffin` takes CLAUDE.md away with nothing in its place.\n"
-            "  Run `tiffinai import` first, or use -c full+tiffin.",
-            fg="yellow",
-            err=as_json,
-        )
-    runs = len(tasks) * len(conditions)
+    for warning in plan.warnings:
+        typer.secho(f"  Warning: {warning}", fg="yellow", err=as_json)
     if dry_run:
         say(f"\nDry run: {runs} Claude Code runs would start; nothing was run.")
         return
 
-    found = outcome.find_claude(claude)
-    if not found:
-        typer.secho(f"Claude Code's CLI ({claude!r}) was not found. Install Claude Code, or pass its path with --claude.", fg="red")
-        raise typer.Exit(1)
-    if not yes:
-        typer.confirm(
-            f"\nStart {runs} Claude Code runs ({len(tasks)} tasks x {len(conditions)} conditions, up to {max_turns} turns "
-            "each)? They use your Claude account's usage.",
-            abort=True,
-            err=True,
-        )
+    times = f" x {repeat} repeats" if repeat > 1 else ""
+    found = _ready_to_run(
+        claude, yes, f"Start {runs} Claude Code runs ({len(tasks)} tasks x {len(conditions)} conditions{times}, up to {max_turns} turns each)?"
+    )
     opts = outcome.Options(
         conditions=tuple(names),
+        repeats=repeat,
         max_turns=max_turns,
         model=model,
         timeout_s=timeout * 60,
@@ -440,8 +431,188 @@ def eval_outcome(
         test_cmd=test,
         claude=found,
     )
-    result = outcome.run_outcome(project, tasks, opts, runner=outcome.run_claude, progress=lambda m: typer.echo(m, err=True))
+    _show_outcome(outcome.run_outcome(project, tasks, opts, runner=outcome.run_claude, progress=_to_stderr), as_json)
+
+
+def _to_stderr(message: str) -> None:
+    typer.echo(message, err=True)
+
+
+def _ready_to_run(claude: str, yes: bool, question: str) -> str:
+    """The path to Claude Code, once the user has agreed to spend their usage on the runs."""
+    found = outcome.find_claude(claude)
+    if not found:
+        typer.secho(f"Claude Code's CLI ({claude!r}) was not found. Install Claude Code, or pass its path with --claude.", fg="red")
+        raise typer.Exit(1)
+    if not yes:
+        typer.confirm(f"\n{question} They use your Claude account's usage.", abort=True, err=True)
+    return found
+
+
+def _resume_outcome(project: Project, folder: Path, claude: str, dry_run: bool, yes: bool, as_json: bool) -> None:
+    try:
+        saved = outcome.load_report(folder.resolve())
+        outcome.check_resumable(project, saved)
+    except ValueError as exc:
+        typer.secho(str(exc), fg="red")
+        raise typer.Exit(1)
+    left = outcome.runs_left(saved)
+    if not left:
+        typer.echo("That eval is already complete.", err=as_json)
+        _show_outcome(saved, as_json)
+        return
+    if dry_run:
+        typer.echo(f"Dry run: {left} Claude Code runs are left; nothing was run.", err=as_json)
+        return
+    opts = outcome.options_of(saved)
+    opts.claude = _ready_to_run(claude, yes, f"Start the {left} Claude Code runs that are left?")
+    _show_outcome(
+        outcome.run_outcome(project, saved.tasks, opts, runner=outcome.run_claude, progress=_to_stderr, resume=saved), as_json
+    )
+
+
+def _show_outcome(result: outcome.OutcomeReport, as_json: bool) -> None:
     typer.echo(result.to_json() if as_json else "\n" + result.render())
+    if result.stopped:
+        _to_stderr(f"\nTo carry on later: tiffinai eval outcome --resume \"{result.results_dir}\"")
+
+
+def _bench_repos(suite: Path, names: Optional[List[str]] = None) -> List[bench.Repo]:
+    repos = bench.load_suite(suite)
+    unknown = set(names or []) - {r.name for r in repos}
+    if unknown:
+        raise bench.BenchError(f"Not in the suite: {', '.join(sorted(unknown))}. It has: {', '.join(r.name for r in repos)}.")
+    return [r for r in repos if not names or r.name in names]
+
+
+def _bench_errors(command):
+    """Print the benchmark's own errors plainly instead of as a traceback."""
+
+    @functools.wraps(command)
+    def wrapped(*args, **kwargs):
+        try:
+            return command(*args, **kwargs)
+        except ValueError as exc:
+            typer.secho(str(exc), fg="red", err=True)
+            raise typer.Exit(1)
+
+    return wrapped
+
+
+@bench_app.command("list")
+@_bench_errors
+def bench_list(suite: Path = SUITE_OPTION) -> None:
+    """Show the suite's repos, and how many tasks each has."""
+    for repo in _bench_repos(suite):
+        n = len(repo.tasks())
+        typer.echo(f"  {repo.name}  ({repo.kind})  {n} verified task{'s' if n != 1 else ''}  {repo.url}")
+
+
+@bench_app.command("verify")
+@_bench_errors
+def bench_verify(
+    repos: List[str] = typer.Argument(..., help="Repos of the suite."),
+    n: int = typer.Option(10, "-n", min=1, help="How many good tasks to find."),
+    suite: Path = SUITE_OPTION,
+) -> None:
+    """Find tasks whose tests fail before the real change and pass after it. Uses Docker, not Claude."""
+    chosen = _bench_repos(suite, repos)
+    bench.check_docker()
+    for repo in chosen:
+        typer.echo(f"{repo.name}: downloading the history and building the test image, if needed ...")
+        project = bench.clone(repo)
+        image = bench.build_image(repo, project)
+        good = [v.task for v in bench.verify(repo, project, image, n, typer.echo) if v.ok]
+        if not good:
+            raise bench.BenchError(f"{repo.name}: no commit made a usable task.")
+        bench.save_tasks(repo, good)
+        typer.secho(f"{repo.name}: {len(good)} tasks saved to {repo.tasks_file}", fg="green")
+
+
+@bench_app.command("run")
+@_bench_errors
+def bench_run(
+    repos: List[str] = typer.Argument(..., help="Repos of the suite."),
+    n: int = typer.Option(5, "-n", min=1, help="Tasks per repo."),
+    repeat: int = typer.Option(3, "--repeat", "-r", min=1, help="Run each task this many times per condition."),
+    condition: List[str] = typer.Option(list(outcome.DEFAULT_CONDITIONS), "--condition", "-c", help="Repeatable: full, tiffin, full+tiffin, none."),
+    model: Optional[str] = typer.Option(None, help="Full model name. Required for a new run, so results can be compared."),
+    max_turns: int = typer.Option(40, help="Stop a run after this many model turns."),
+    timeout: int = typer.Option(20, help="Stop a run after this many minutes."),
+    resume: bool = typer.Option(False, "--resume", help="Finish each repo's newest unfinished benchmark instead."),
+    claude: str = typer.Option("claude", help="The Claude Code command, if it is not on PATH as `claude`."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Show what would run, and run nothing."),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Start without asking first."),
+    suite: Path = SUITE_OPTION,
+) -> None:
+    """Run Claude Code on the verified tasks, with and without Tiffin AI, and test its work in Docker."""
+    chosen = _bench_repos(suite, repos)
+    names = list(dict.fromkeys(condition))
+    unknown = [c for c in names if c not in outcome.CONDITIONS]
+    if unknown:
+        raise bench.BenchError(f"Unknown condition(s): {', '.join(unknown)}. Use: {', '.join(outcome.CONDITIONS)}.")
+    if not resume and not model:
+        raise bench.BenchError("Pass --model with a full model name, such as claude-sonnet-5-5. A benchmark must say what it measured.")
+    if not dry_run:
+        bench.check_docker()
+    plans = []
+    for repo in chosen:
+        project = bench.clone(repo)
+        saved = bench.latest(project, unfinished=True) if resume else None
+        if resume:
+            if not saved:
+                typer.echo(f"{repo.name}: nothing to resume.")
+                continue
+            outcome.check_resumable(project, saved)
+            opts, tasks, runs = outcome.options_of(saved), saved.tasks, outcome.runs_left(saved)
+            if opts.image != bench.image_name(repo):
+                raise bench.BenchError(f"{repo.name}: its Dockerfile or pinned commit changed since that benchmark started. Start a new one.")
+        else:
+            tasks = bench.verified_tasks(repo, project, n)
+            opts = outcome.Options(
+                conditions=tuple(names), repeats=repeat, max_turns=max_turns, model=model, timeout_s=timeout * 60,
+                external=True, image=bench.image_name(repo),
+            )
+            runs = len(tasks) * len(names) * repeat
+        plans.append((repo, project, tasks, opts, saved, runs))
+        typer.echo(f"{repo.name}: {len(tasks)} tasks x {len(opts.conditions)} conditions x {opts.repeats} repeats, {runs} runs to do, {opts.model}")
+        if not bench.has_instructions(repo, project):
+            typer.echo("  It has no CLAUDE.md or AGENTS.md: `full` adds nothing here, and `tiffin` gives the map but no rules.")
+    total = sum(p[-1] for p in plans)
+    if not total or dry_run:
+        typer.echo(f"Dry run: {total} Claude Code runs would start; nothing was run." if dry_run else "Nothing to run.")
+        return
+    found = _ready_to_run(claude, yes, f"Start {total} Claude Code runs?")
+    reports = {}
+    for repo, project, tasks, opts, saved, _runs in plans:
+        image = bench.build_image(repo, project)
+        opts.claude = found
+        report = outcome.run_outcome(
+            project, tasks, opts, runner=outcome.run_claude, progress=_to_stderr, resume=saved, judge=bench.make_judge(repo, project, image)
+        )
+        reports[repo.name] = report
+        if report.stopped:
+            _to_stderr(f"\nStopped: {report.stopped} To carry on later: tiffinai bench run {' '.join(repos)} --resume")
+            break
+    typer.echo("\n" + bench.render_suite(reports))
+
+
+@bench_app.command("report")
+@_bench_errors
+def bench_report(
+    repos: Optional[List[str]] = typer.Argument(None, help="Repos of the suite. Default: every one with results."),
+    suite: Path = SUITE_OPTION,
+) -> None:
+    """Show the newest results of each repo, and all of them together."""
+    reports = {}
+    for repo in _bench_repos(suite, repos):
+        if (bench.home_dir() / "repos" / repo.name / ".git").exists():
+            report = bench.latest(bench.clone(repo))
+            if report:
+                reports[repo.name] = report
+    if not reports:
+        raise bench.BenchError("No benchmark results yet. Start with `tiffinai bench run`.")
+    typer.echo(bench.render_suite(reports))
 
 
 @app.command()
@@ -450,6 +621,23 @@ def serve() -> None:
     from .mcp_server import serve as run_server
 
     run_server(_project())
+
+
+@app.command()
+def dashboard(
+    port: int = typer.Option(7717, help="Port on this computer. 0 picks a free one."),
+    no_open: bool = typer.Option(False, "--no-open", help="Don't open the browser."),
+) -> None:
+    """Open a local web page with your usage, and run and compare experiments from it."""
+    import webbrowser
+
+    from .dashboard import serve_dashboard
+
+    try:
+        serve_dashboard(_project(), port, typer.echo, None if no_open else webbrowser.open)
+    except OSError as exc:
+        typer.secho(f"Could not use port {port} ({exc.strerror or exc}). Is the dashboard already open? Try --port 0.", fg="red")
+        raise typer.Exit(1)
 
 
 @hook_app.command("prompt")

@@ -80,7 +80,7 @@ Options: `-n` (how many changes, default 40), `-k` (map size), `--full-message` 
 
 ```bash
 tiffinai eval outcome --dry-run          # list the tasks and what each condition gets
-tiffinai eval outcome -n 20 --model sonnet
+tiffinai eval outcome -n 10 --repeat 3 --model claude-sonnet-5-5
 ```
 
 Each recent commit is a task, and its subject line is the prompt. For each task and condition, Tiffin AI clones the repo at the commit's parent into a temporary folder, with every later commit, branch and tag removed, so the agent can't look up the real fix. It then runs Claude Code headless (`claude -p`) and records:
@@ -96,9 +96,40 @@ Each recent commit is a task, and its subject line is the prompt. For each task 
 | `full+tiffin` | Both |
 | `none` | Neither |
 
-Each run can read and edit files only in its own copy. Web tools are always blocked. Shell commands are blocked unless you pass `--allow-bash`; the agent then runs commands on your machine, inside the copy. Only the `tiffinai` MCP server loads, not your own servers. `--setup "<command>"` runs in each copy before the agent starts (for example `uv sync`).
+Every run starts from the same place: your own Claude Code settings, plugins, skills and MCP servers don't load, only the copy's project settings and, for Tiffin AI, its server. The agent edits files in its own copy. Web tools are always blocked. Shell commands (Bash and PowerShell) are blocked unless you pass `--allow-bash`; the agent then runs commands on your machine, inside the copy. `--setup "<command>"` runs in each copy before the agent starts (for example `uv sync`).
 
-Runs use your Claude account's usage. `-n 20` with two conditions is 40 runs, so start with `--dry-run` and a small `-n`. Results and each run's transcript are saved under `.tiffinai/eval/` as the eval goes; `tiffinai report --transcript <file>` breaks a run's tokens down by source. Use `--commit <hash>` (repeatable) to pick tasks yourself, for example to skip version bumps. Agents vary from run to run, so with one run per task, treat small differences as noise.
+**Is a difference real?** Agents vary from run to run. `--repeat 3` runs each task three times per condition and reports how much cost varies between repeats. With five or more finished tasks, each change comes with a 95% range, and is marked "no clear difference" when that range includes zero. The report names the model and Claude Code version that ran, and warns if either changed partway. Pass `--model` a full model name: an alias like `sonnet` moves to newer models over time.
+
+**Usage.** Runs use your Claude account's usage. `-n 10 --repeat 3` with two conditions is 60 runs, so start with `--dry-run` and a small `-n`. If you reach your usage limit, the eval stops and keeps what it finished. Carry on later with `--resume <folder>`, which runs only what is missing. It refuses if `.context/` or the Tiffin AI version has changed since.
+
+Results and each run's transcript are saved under `.tiffinai/eval/` as the eval goes; `tiffinai report --transcript <file>` breaks a run's tokens down by source. Use `--commit <hash>` (repeatable) to pick tasks yourself, for example to skip version bumps.
+
+### Does it hold up on other repos? (benchmark)
+
+`eval outcome` measures your own repo. `tiffinai bench` runs the same comparison on well-known open-source repos, and judges the work by the tests the real change came with:
+
+```bash
+tiffinai bench list
+tiffinai bench run django-rest-framework -n 3 --repeat 1 --model claude-sonnet-5-5 --dry-run
+```
+
+Other people's code never runs on your computer, only in Docker containers with no network and no access to your files. See [benchmarks/README.md](benchmarks/README.md) for how it works and how to add a repo.
+
+## Dashboard
+
+```bash
+tiffinai dashboard
+```
+
+This opens a local web page, for when you would rather look than type commands:
+
+- **Overview:** tokens, sessions and prompts across every project you have used Claude Code in, over time.
+- **Usage:** what the tokens were (cache reads and writes, input, output), which models and tools used them, and the work before Claude's first edit with and without the map.
+- **Experiment Lab:** set up an outcome eval, preview its tasks and likely cost, start it, watch it, stop or resume it, compare results side by side, and export them as JSON, CSV or HTML.
+
+It shows the same numbers as `tiffinai report --all` and `tiffinai eval outcome`, because it calls the same code. It runs on your computer only: it listens on 127.0.0.1, loads nothing from the web and sends nothing anywhere. The address it prints holds a secret, so other sites can't start experiments with your Claude usage. To open quickly, it keeps counts from your transcripts (never their text) in `~/.tiffinai/dashboard.db`, which you can delete at any time.
+
+Shell access and setup or test commands can't be set from the page; use `tiffinai eval outcome` for those. Its results show up in the page too.
 
 ## Rule files
 
@@ -166,8 +197,11 @@ The output is a draft: review each file, then run `tiffinai build`. Running `imp
 | `tiffinai export -t claude -t cursor -t agents` | Write rules in each tool's native format |
 | `tiffinai eval map` | Score the starting map on this repo's own history |
 | `tiffinai eval outcome` | Replay recent changes with Claude Code, with and without Tiffin AI, and compare cost, time and results |
+| `tiffinai bench list`, `verify`, `run`, `report` | The same comparison on other people's repos, judged by their tests in Docker |
 | `tiffinai report` | Token breakdown of the latest Claude Code session |
 | `tiffinai report --all` | Every session added up, with the work before Claude's first edit compared with and without the map |
+| `tiffinai report --all --days 30 --json` | The same for the last 30 days, as JSON |
+| `tiffinai dashboard` | Open the local web page: usage, and running and comparing experiments |
 | `tiffinai serve` | Run the MCP server (stdio) |
 
 ## MCP tools

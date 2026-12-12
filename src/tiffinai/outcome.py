@@ -12,33 +12,47 @@ the agent should end up editing. For every task and condition, the harness:
    stream, then which files it changed, whether your test command passes and whether your
    enforced rules hold.
 
+Runs are controlled: none of the user's own settings, plugins, skills or MCP servers load, and the
+model and Claude Code version of every run are recorded. ``repeats`` runs each task several times,
+so a real difference can be told from an agent's run-to-run variation. An eval stopped by Claude's
+usage limit can be resumed.
+
+`tiffinai bench` runs the same harness on other people's repos (``external``). Those are not trusted:
+see ``prepare``.
+
 The pilot in the design doc compares the full context file (C1) with Tiffin AI's routed rules,
 map and checks (C4): the defaults here.
 """
 
 from __future__ import annotations
 
+import csv
 import hashlib
+import html
+import io
 import json
 import os
+import random
 import shutil
 import stat
+import statistics
 import subprocess
 import sys
 import tempfile
 import time
 from collections import Counter
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path, PurePosixPath
 from typing import Callable
 
+from . import __version__
 from .checks import run_checks
 from .chunk import load_chunks
 from .compile import build_rules
 from .history import file_weight, read_history
 from .history import learn as learn_history
 from .hooks import EDIT_TOOLS, _add_hook, _merge_json
-from .importer import INSTRUCTION_FILES, _rules_dir_at
+from .importer import INSTRUCTION_FILES, _rules_dir_at, apply_import, plan_import
 from .index import Index
 from .project import CACHE_DIR, CONTEXT_DIR, Project, run_git
 from .report import analyse
@@ -46,8 +60,11 @@ from .route import build_context
 
 MCP_PREFIX = "mcp__tiffinai__"
 SEARCH_TOOLS = ("Grep", "Glob", "LS")
+FILE_TOOLS = ("Read", "Edit", "Write", "Glob", "Grep")
+SHELL_TOOLS = ("Bash", "PowerShell")  # on Windows, Claude Code has both
 # The web could hand the agent the real fix (a public repo's commit), so it is always off.
 BLOCKED_TOOLS = ("WebFetch", "WebSearch")
+MIN_TASKS_FOR_RANGE = 5  # with fewer tasks, a 95% range would look more certain than it is
 LOCAL_INSTRUCTION_FILES = ("CLAUDE.local.md",)
 
 
@@ -129,6 +146,55 @@ def pick_tasks(
     return tasks
 
 
+@dataclass
+class Plan:
+    """What an eval would do, before anything runs."""
+
+    tasks: list[Task]
+    conditions: list[Condition]
+    repeats: int = 1
+    rules: int = 0  # rules in .context/, besides core.md
+    warnings: list[str] = field(default_factory=list)
+
+    @property
+    def runs(self) -> int:
+        return len(self.tasks) * len(self.conditions) * self.repeats
+
+
+def plan_outcome(
+    project: Project,
+    conditions: list[str],
+    n: int = 20,
+    repeats: int = 1,
+    max_files: int = 15,
+    full_message: bool = False,
+    commits: list[str] | None = None,
+) -> Plan:
+    """Pick the tasks and check that every condition can run. Raises ValueError, saying why, if not."""
+    if not project.is_git:
+        raise ValueError("This folder is not a git repository, so there are no past changes to replay.")
+    unknown = [c for c in conditions if c not in CONDITIONS]
+    if unknown:
+        raise ValueError(f"Unknown condition(s): {', '.join(unknown)}. Use: {', '.join(CONDITIONS)}.")
+    plan = Plan([], [CONDITIONS[c] for c in conditions], repeats)
+    if any(c.tiffin for c in plan.conditions):
+        if not project.context_dir.is_dir():
+            raise ValueError("No .context/ here. Run `tiffinai init` first: the Tiffin AI conditions use your rules.")
+        rules, errors = load_chunks(project.context_dir, project.root)
+        if errors:
+            raise ValueError("\n".join(errors))
+        plan.rules = len(rules)
+        if not rules and any(not c.instructions for c in plan.conditions if c.tiffin):
+            plan.warnings.append(
+                ".context/ has no rules besides core.md, so `tiffin` takes CLAUDE.md away with nothing in its place. "
+                "Run `tiffinai import` first, or use full+tiffin."
+            )
+    plan.tasks = pick_tasks(project, n=n, max_files=max_files, full_message=full_message, commits=commits)
+    if not plan.tasks:
+        raise ValueError("No past changes to replay: no commit edited existing files.")
+    return plan
+
+
 # --- a private copy of the repo ------------------------------------------------------------------
 
 
@@ -150,16 +216,24 @@ def _remove_tree(path: Path) -> None:
         shutil.rmtree(path, onerror=retry)
 
 
-def make_copy(project: Project, rev: str, dest: Path) -> Project:
+# Git LFS would fetch files from the internet while checking out, and install hooks.
+NO_LFS = ("-c", "filter.lfs.smudge=", "-c", "filter.lfs.process=", "-c", "filter.lfs.required=false")
+
+
+def make_copy(project: Project, rev: str, dest: Path, external: bool = False) -> Project:
     """Clone the repo into ``dest`` and check out ``rev``, keeping no later commits reachable.
 
     The clone borrows the repo's objects (``--shared``), so it is quick and small. Every branch,
     tag and remote is removed except one branch at ``rev``, so neither the agent nor Tiffin AI's
-    history learning can see the change being tested.
+    history learning can see the change being tested. An ``external`` repo keeps its own line endings
+    (its tests run on Linux) and gets no Git LFS.
     """
-    run_git(project.root, "clone", "--quiet", "--shared", "--no-checkout", str(project.root), str(dest), check=True)
+    own = ("-c", "core.autocrlf=false") if external else ()
+    run_git(
+        project.root, "clone", "--quiet", "--shared", "--no-checkout", "--template=", *own, str(project.root), str(dest), check=True
+    )
     branch = run_git(dest, "symbolic-ref", "--quiet", "--short", "HEAD").strip() or "main"
-    run_git(dest, "checkout", "--quiet", "-B", branch, rev, check=True)
+    run_git(dest, *(NO_LFS if external else ()), "checkout", "--quiet", "-B", branch, rev, check=True)
     keep = f"refs/heads/{branch}"
     for ref in run_git(dest, "for-each-ref", "--format=%(refname)").splitlines():
         if ref.strip() and ref.strip() != keep:
@@ -250,10 +324,24 @@ class Setup:
 
 
 def prepare(
-    copy: Project, condition: Condition, context_src: Path, task: Task, mcp_config: Path, python: str
+    copy: Project, condition: Condition, context_src: Path, task: Task, mcp_config: Path, python: str, external: bool = False
 ) -> Setup:
-    """Give the copy what ``condition`` gets, and write its MCP config to ``mcp_config``."""
+    """Give the copy what ``condition`` gets, and write its MCP config to ``mcp_config``.
+
+    An ``external`` repo is someone else's code, and Claude Code runs on this computer. Its settings
+    can hold hooks, which are commands, so everything in its .claude/ but the rules is removed, in
+    every condition. A .context/ it may have can hold commands too, so it is removed as well: the
+    Tiffin AI conditions import the repo's own instruction files, as they were at that commit.
+    """
     setup = Setup()
+    if external:
+        _remove_tree(copy.context_dir)
+        for item in (copy.root / ".claude").glob("*"):
+            if item.name != "rules":
+                _remove_tree(item) if item.is_dir() and not item.is_symlink() else item.unlink()
+        if condition.tiffin:
+            copy.context_dir.mkdir()
+            apply_import(copy, plan_import(copy))
     if not condition.instructions:
         for rel in copy.tracked_files():
             if is_instruction_file(rel):
@@ -269,8 +357,9 @@ def prepare(
 
     servers: dict = {}
     if condition.tiffin:
-        _remove_tree(copy.context_dir)
-        shutil.copytree(context_src, copy.context_dir)
+        if not external:
+            _remove_tree(copy.context_dir)
+            shutil.copytree(context_src, copy.context_dir)
         result = build_rules(copy)
         if result.errors:
             setup.error = "the rules did not build: " + "; ".join(str(e) for e in result.errors[:3])
@@ -317,17 +406,20 @@ def claude_command(
 ) -> list[str]:
     """Claude Code, headless. The task goes in on stdin, so no shell ever parses it.
 
-    Only the MCP servers in ``mcp_config`` load (none of the user's own), edits inside the copy
-    are accepted without asking, web tools are off, and commands run only with ``allow_bash``
-    (blocked otherwise, whatever the user's own settings allow).
+    Every run starts from the same place, whoever runs it: only the copy's own settings load (that
+    is where Tiffin AI's hooks are), never the user's settings, plugins or skills, and only the MCP
+    servers in ``mcp_config``. The agent gets the file tools; shell tools only with ``allow_bash``.
+    Edits inside the copy are accepted without asking.
     """
+    shell = SHELL_TOOLS if allow_bash else ()
     cmd = [claude, "-p", "--output-format", "stream-json", "--verbose", "--max-turns", str(max_turns)]
-    cmd += ["--permission-mode", "acceptEdits"]
+    cmd += ["--permission-mode", "acceptEdits", "--no-session-persistence"]
+    cmd += ["--setting-sources", "project", "--tools", ",".join(FILE_TOOLS + shell)]
     if model:
         cmd += ["--model", model]
     if allow_bash:
-        cmd += ["--allowedTools", "Bash"]
-    cmd += ["--disallowedTools", ",".join(BLOCKED_TOOLS + (() if allow_bash else ("Bash",)))]
+        cmd += ["--allowedTools", ",".join(shell)]
+    cmd += ["--disallowedTools", ",".join(BLOCKED_TOOLS + (() if allow_bash else SHELL_TOOLS))]
     cmd += ["--strict-mcp-config", "--mcp-config", str(mcp_config)]
     return cmd
 
@@ -358,6 +450,10 @@ class StreamStats:
     files_read: list[str] = field(default_factory=list)
     mcp: dict[str, str] = field(default_factory=dict)  # MCP server -> status at start
     has_result: bool = False
+    model: str = ""
+    agent_version: str = ""
+    limited: bool = False  # Claude's usage limit cut the run short
+    limit_resets: float | None = None  # when it ends, if Claude Code said so
 
 
 def _rel_to(root: Path, path: str) -> str:
@@ -384,6 +480,8 @@ def parse_stream(text: str, root: Path) -> StreamStats:
             continue
         kind = msg.get("type")
         if kind == "system" and msg.get("subtype") == "init":
+            stats.model = str(msg.get("model") or "")
+            stats.agent_version = str(msg.get("claude_code_version") or "")
             for server in msg.get("mcp_servers") or []:
                 if isinstance(server, dict) and server.get("name"):
                     stats.mcp[str(server["name"])] = str(server.get("status", ""))
@@ -398,8 +496,13 @@ def parse_stream(text: str, root: Path) -> StreamStats:
                         rel = _rel_to(root, str(path))
                         if rel not in read:
                             read.append(rel)
+        elif kind == "rate_limit_event":
+            info = msg.get("rate_limit_info") or {}
+            if info.get("status") == "rejected" and isinstance(info.get("resetsAt"), (int, float)):
+                stats.limit_resets = float(info["resetsAt"])
         elif kind == "result":
             stats.has_result = True
+            stats.limited = bool(msg.get("is_error")) and msg.get("api_error_status") == 429
             stats.subtype = str(msg.get("subtype") or "")
             stats.is_error = bool(msg.get("is_error"))
             stats.turns = int(msg.get("num_turns") or 0)
@@ -441,6 +544,10 @@ class RunResult:
     mcp: dict[str, str] = field(default_factory=dict)
     content_tokens: dict[str, int] = field(default_factory=dict)  # estimated tokens each tool's output added
     transcript: str = ""
+    model: str = ""
+    agent_version: str = ""
+    limited: bool = False  # cut short by Claude's usage limit: says nothing about the condition
+    limit_resets: float | None = None
 
     @property
     def tokens(self) -> int:
@@ -461,24 +568,34 @@ class RunResult:
 
 @dataclass
 class CaseOutcome:
+    """One task, run once under each condition. With repeats, each repeat is a case of its own."""
+
     hash: str
     subject: str
     prompt: str
     files: list[str]
     runs: dict[str, RunResult] = field(default_factory=dict)
+    trial: int = 1
 
 
 @dataclass
 class Options:
     conditions: tuple[str, ...] = DEFAULT_CONDITIONS
+    repeats: int = 1
     max_turns: int = 40
     model: str | None = None
     timeout_s: float = 20 * 60
     allow_bash: bool = False
     setup_cmd: str | None = None
     test_cmd: str | None = None
+    external: bool = False  # someone else's repo: see ``prepare``
+    image: str = ""  # the Docker image that judged the runs, for external repos
     claude: str = "claude"
     python: str = sys.executable
+
+
+# Decides whether the agent's change is right, given the copy it worked in: (passed, output if not).
+Judge = Callable[[Project, Task], tuple[bool, str]]
 
 
 def _shell(cmd: str, cwd: Path, timeout: float = 15 * 60) -> tuple[int, str]:
@@ -496,15 +613,23 @@ def _tail(text: str, lines: int = 20) -> str:
 
 
 def run_one(
-    project: Project, task: Task, condition: Condition, opts: Options, work: Path, out_dir: Path, runner: Runner
+    project: Project,
+    task: Task,
+    condition: Condition,
+    opts: Options,
+    work: Path,
+    out_dir: Path,
+    runner: Runner,
+    trial: int = 1,
+    judge: Judge | None = None,
 ) -> RunResult:
     result = RunResult(condition=condition.name)
-    slug = f"{task.hash[:7]}-{condition.name.replace('+', '-')}"
+    slug = f"{task.hash[:7]}-{condition.name.replace('+', '-')}" + (f"-{trial}" if trial > 1 else "")
     copy_dir = work / slug
     try:
-        copy = make_copy(project, task.hash + "^", copy_dir)
+        copy = make_copy(project, task.hash + "^", copy_dir, opts.external)
         mcp_config = work / f"{slug}.mcp.json"
-        setup = prepare(copy, condition, project.context_dir, task, mcp_config, opts.python)
+        setup = prepare(copy, condition, project.context_dir, task, mcp_config, opts.python, opts.external)
         result.removed, result.map_files, result.context_tokens = setup.removed, setup.map_files, setup.context_tokens
         if setup.error:
             result.error = setup.error
@@ -529,6 +654,11 @@ def run_one(
             stats.subtype, stats.tool_calls, stats.files_read, stats.mcp,
         )
         result.content_tokens = dict(analyse(transcript).tool_output_tokens)
+        result.model, result.agent_version = stats.model, stats.agent_version
+        if stats.limited:
+            result.limited, result.limit_resets = True, stats.limit_resets
+            result.error = "Claude's usage limit was reached"
+            return result
         if raw.timed_out:
             result.error = f"stopped after {int(opts.timeout_s)}s"
         elif not stats.has_result:
@@ -541,10 +671,13 @@ def run_one(
         result.edited = changes_since(before, dirty_files(copy.root))
         result.found = [f for f in task.files if f in result.edited]
         existing = [f for f in result.edited if (copy.root / f).exists()]
-        if existing and project.context_dir.exists():
+        if existing and project.context_dir.exists() and not opts.external:
             chunks, _errors = load_chunks(project.context_dir, project.root)
             result.violations = [str(v) for v in run_checks(copy, chunks, existing)]
-        if opts.test_cmd:
+        if judge and not result.error:
+            result.tests_passed, output = judge(copy, task)
+            result.test_output = "" if result.tests_passed else _tail(output)
+        elif opts.test_cmd:
             code, output = _shell(opts.test_cmd, copy.root)
             result.tests_passed = code == 0
             if code != 0:
@@ -557,46 +690,136 @@ def run_one(
     return result
 
 
+def change_range(base: list[float], new: list[float], relative: bool = True) -> tuple[float, float, float]:
+    """How much ``new`` differs from ``base`` (one value per task, in the same order), with a 95% range.
+
+    The range comes from resampling the tasks (a paired bootstrap): it says how far the result could
+    move with a different draw of tasks like these. Relative changes compare totals, so a task that
+    cost nothing can't blow up the average. The seed is fixed: the same results give the same range.
+    """
+
+    def change(picked: list[int]) -> float:
+        b, n = sum(base[i] for i in picked), sum(new[i] for i in picked)
+        if relative:
+            return (n - b) / b if b else 0.0
+        return (n - b) / len(picked)
+
+    rng = random.Random(0)
+    every = range(len(base))
+    draws = sorted(change(rng.choices(every, k=len(base))) for _ in range(2000))
+    return change(list(every)), draws[49], draws[1949]
+
+
+# What is compared between conditions: label, value of one run, and whether the change is relative
+# (else in percentage points).
+METRICS: dict[str, tuple[str, Callable[["CaseOutcome", RunResult], float | None], bool]] = {
+    "cost_usd": ("cost", lambda _c, r: r.cost_usd, True),
+    "tokens": ("tokens (incl. cache)", lambda _c, r: r.tokens, True),
+    "seconds": ("time", lambda _c, r: r.seconds, True),
+    "tool_calls": ("tool calls", lambda _c, r: r.calls, True),
+    "files_found": ("edited the right files", lambda c, r: len(r.found) / len(c.files) if c.files else None, False),
+    "tests_passed": ("tests passed", lambda _c, r: None if r.tests_passed is None else float(r.tests_passed), False),
+}
+
+
 @dataclass
 class OutcomeReport:
     conditions: list[str]
     options: dict
     cases: list[CaseOutcome]
     results_dir: str = ""
+    tasks: list[Task] = field(default_factory=list)
+    rules: str = ""  # fingerprint of the .context/ the runs used
+    version: str = __version__
+    stopped: str = ""  # why the eval ended early, if it did
 
     def paired(self) -> list[CaseOutcome]:
-        """Tasks every condition finished: averages compare like with like."""
+        """Tasks (and repeats of them) every condition finished: averages compare like with like."""
         return [c for c in self.cases if all(c.runs.get(n) and c.runs[n].ok for n in self.conditions)]
+
+    def per_task(self, name: str, value: Callable[[CaseOutcome, RunResult], float | None]) -> dict[str, float]:
+        """Each finished task's average over its repeats, so every task counts the same."""
+        by_task: dict[str, list[float]] = {}
+        for c in self.paired():
+            v = value(c, c.runs[name])
+            if v is not None:
+                by_task.setdefault(c.hash, []).append(float(v))
+        return {h: statistics.fmean(vs) for h, vs in by_task.items()}
+
+    def comparison(self, name: str) -> dict[str, dict]:
+        """How ``name`` differs from the first condition on each metric, with 95% ranges."""
+        out: dict[str, dict] = {}
+        for key, (label, value, relative) in METRICS.items():
+            base, new = self.per_task(self.conditions[0], value), self.per_task(name, value)
+            shared = [h for h in base if h in new]
+            if len(shared) < MIN_TASKS_FOR_RANGE or (relative and not any(base[h] for h in shared)):
+                continue
+            change, low, high = change_range([base[h] for h in shared], [new[h] for h in shared], relative)
+            out[key] = {
+                "label": label, "relative": relative, "tasks": len(shared),
+                "change": change, "low": low, "high": high, "clear": low > 0 or high < 0,
+            }
+        return out
+
+    def repeat_spread(self, name: str) -> float | None:
+        """How much the cost of one task typically varies between repeats (standard deviation / mean)."""
+        by_task: dict[str, list[float]] = {}
+        for c in self.paired():
+            by_task.setdefault(c.hash, []).append(c.runs[name].cost_usd or 0.0)
+        spreads = [statistics.stdev(v) / statistics.fmean(v) for v in by_task.values() if len(v) > 1 and any(v)]
+        return statistics.fmean(spreads) if spreads else None
+
+    def setups(self) -> list[tuple[str, str]]:
+        """The (model, Claude Code version) pairs the finished runs used: more than one is a warning."""
+        return sorted({(r.model, r.agent_version) for c in self.cases for r in c.runs.values() if r.ok and r.model})
 
     def summary(self, name: str) -> dict:
         runs = [c.runs[name] for c in self.paired()]
         every = [c.runs[name] for c in self.cases if name in c.runs]
         tested = [r for r in runs if r.tests_passed is not None]
-        recalls = [len(r.found) / len(c.files) for c, r in zip(self.paired(), runs) if c.files]
 
-        def mean(values: list[float]) -> float:
-            return sum(values) / len(values) if values else 0.0
+        def mean(value: Callable[[CaseOutcome, RunResult], float | None]) -> float:
+            values = self.per_task(name, value)
+            return statistics.fmean(values.values()) if values else 0.0
 
         return {
             "condition": name,
             "label": CONDITIONS[name].label,
-            "tasks": len(runs),
+            "tasks": len({c.hash for c in self.paired()}),
+            "runs": len(runs),
             "failed_runs": sum(1 for r in every if not r.ok),
-            "cost_usd": mean([r.cost_usd or 0.0 for r in runs]),
-            "tokens": mean([r.tokens for r in runs]),
-            "seconds": mean([r.seconds for r in runs]),
-            "turns": mean([r.turns for r in runs]),
-            "tool_calls": mean([r.calls for r in runs]),
-            "searches": mean([r.searches for r in runs]),
-            "tiffin_calls": mean([r.tiffin_calls for r in runs]),
-            "files_read": mean([len(r.files_read) for r in runs]),
-            "files_found": mean(recalls),
+            "cost_usd": mean(lambda _c, r: r.cost_usd or 0.0),
+            "tokens": mean(lambda _c, r: r.tokens),
+            "seconds": mean(lambda _c, r: r.seconds),
+            "turns": mean(lambda _c, r: r.turns),
+            "tool_calls": mean(lambda _c, r: r.calls),
+            "searches": mean(lambda _c, r: r.searches),
+            "tiffin_calls": mean(lambda _c, r: r.tiffin_calls),
+            "files_read": mean(lambda _c, r: len(r.files_read)),
+            "files_found": mean(METRICS["files_found"][1]),
             "edited_nothing": sum(1 for r in runs if not r.edited),
             "hit_max_turns": sum(1 for r in runs if r.subtype == "error_max_turns"),
             "tests_passed": sum(1 for r in tested if r.tests_passed),
             "tests_run": len(tested),
             "violations": sum(len(r.violations) for r in runs),
         }
+
+    def _comparison_lines(self) -> list[str]:
+        """The changes again, with ranges: which ones are more than noise."""
+        lines: list[str] = []
+        for name in self.conditions[1:]:
+            rows = self.comparison(name)
+            if not rows:
+                continue
+            lines += ["", f"{CONDITIONS[name].label} against {CONDITIONS[self.conditions[0]].label}, with 95% ranges:"]
+            for row in rows.values():
+                unit = "%" if row["relative"] else " pts"
+                change, low, high = (f"{100 * row[k]:+.0f}{unit}" for k in ("change", "low", "high"))
+                verdict = "" if row["clear"] else "   no clear difference"
+                lines.append(f"  {row['label']:26}{change:>9}   ({low} to {high}){verdict}")
+        if len(self.conditions) > 1 and not lines:
+            lines += ["", f"Fewer than {MIN_TASKS_FOR_RANGE} tasks finished in every condition: too few to say how sure the changes are."]
+        return lines
 
     def render(self) -> str:
         sums = [self.summary(n) for n in self.conditions]
@@ -605,12 +828,25 @@ class OutcomeReport:
         header = f"  {'per task':26}" + "".join(f"{s['label']:>{width}}" for s in sums)
         if len(sums) > 1:
             header += "   change"
-        lines = [
-            f"Outcome eval: {len(self.cases)} past changes, each replayed from its parent commit with Claude Code.",
-            f"{len(paired)} finished in every condition; the averages below use those.",
-            "",
-            header,
-        ]
+        repeats = int(self.options.get("repeats") or 1)
+        planned = len(self.tasks) or len({c.hash for c in self.cases})
+        times = f", {repeats} times per condition" if repeats > 1 else ""
+        lines = [f"Outcome eval: {planned} past changes, each replayed from its parent commit with Claude Code{times}."]
+        if repeats > 1:
+            lines.append(
+                f"{len(paired)} of {planned * repeats} repeats, over {sums[0]['tasks']} changes, finished in every "
+                "condition; the averages below use those."
+            )
+        else:
+            lines.append(f"{len(paired)} finished in every condition; the averages below use those.")
+        setups = self.setups()
+        if setups:
+            lines.append("Model: " + "; ".join(f"{m} (Claude Code {v})" if v else m for m, v in setups) + ".")
+        if len(setups) > 1:
+            lines.append("WARNING: the model or Claude Code version changed during the eval, so the runs are not comparable.")
+        if self.stopped:
+            lines.append(f"STOPPED EARLY: {self.stopped}")
+        lines += ["", header]
 
         def row(label: str, key: str, fmt: Callable[[float], str], delta: bool = False) -> None:
             cells = [fmt(s[key]) for s in sums]
@@ -641,6 +877,7 @@ class OutcomeReport:
                 f"  {'tests passed':26}" + "".join(f"{str(s['tests_passed']) + '/' + str(s['tests_run']):>{width}}" for s in sums)
             )
         row("enforced-rule violations", "violations", lambda v: f"{int(v)}")
+        lines += self._comparison_lines()
         failed = [(c, r) for c in self.cases for r in c.runs.values() if not r.ok]
         if failed:
             lines += ["", f"Runs that failed ({len(failed)}), left out of the averages:"]
@@ -649,21 +886,164 @@ class OutcomeReport:
         lines += [
             "",
             "\"Edited the right files\" is the share of each change's files the agent also changed.",
-            "One run per task and condition: agents vary from run to run, so treat small differences as noise.",
         ]
+        spreads = [x for x in (self.repeat_spread(n) for n in self.conditions) if x is not None]
+        if spreads:
+            lines.append(f"Between repeats of the same task, cost typically varied by {statistics.fmean(spreads):.0%}.")
+        elif repeats == 1:
+            lines.append(
+                "One run per task and condition: agents vary from run to run, so treat small differences as noise "
+                "(--repeat 3 measures it)."
+            )
         if self.results_dir:
             lines.append(f"Every run's transcript and results.json: {self.results_dir}")
             lines.append("(`tiffinai report --transcript <file>` shows where one run's tokens went.)")
         return "\n".join(lines)
 
+    def rows(self) -> list[dict]:
+        """One flat row per run, failed ones included: for spreadsheets and the HTML report."""
+        return [
+            {
+                "commit": c.hash[:7], "subject": c.subject, "repeat": c.trial, "condition": r.condition,
+                "ok": r.ok, "error": r.error, "cost_usd": r.cost_usd, "tokens": r.tokens,
+                **{k: r.usage.get(k, 0) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")},
+                "seconds": r.seconds, "turns": r.turns, "tool_calls": r.calls, "searches": r.searches,
+                "tiffin_calls": r.tiffin_calls, "files_in_change": len(c.files), "files_found": len(r.found),
+                "files_edited": len(r.edited), "tests_passed": r.tests_passed, "violations": len(r.violations),
+                "model": r.model, "claude_code": r.agent_version,
+            }
+            for c in self.cases for r in c.runs.values()
+        ]
+
+    def to_csv(self) -> str:
+        out = io.StringIO()
+        rows = self.rows()
+        writer = csv.DictWriter(out, list(rows[0]) if rows else ["commit"], lineterminator="\n")
+        writer.writeheader()
+        for row in rows:
+            # A spreadsheet runs text that starts like a formula, and a commit message can say anything.
+            writer.writerow({k: "'" + v if isinstance(v, str) and v[:1] in ("=", "+", "-", "@") else v for k, v in row.items()})
+        return out.getvalue()
+
+    def to_html(self) -> str:
+        """The report as one page that needs nothing else: the summary, then every run."""
+        columns = {
+            "commit": "Commit", "subject": "Change", "repeat": "Repeat", "condition": "Condition", "ok": "Finished",
+            "cost_usd": "Cost ($)", "tokens": "Tokens", "seconds": "Seconds", "tool_calls": "Tool calls",
+            "files_found": "Right files", "files_in_change": "Files in change", "tests_passed": "Tests passed",
+            "violations": "Rule violations", "error": "Error",
+        }
+
+        def cell(v: object) -> str:
+            if isinstance(v, bool):
+                v = "yes" if v else "no"
+            elif isinstance(v, float):
+                v = f"{v:.3f}"
+            elif isinstance(v, int):
+                v = f"{v:,}"
+            return f"<td>{html.escape('' if v is None else str(v))}</td>"
+
+        head = "".join(f"<th>{label}</th>" for label in columns.values())
+        body = "\n".join("<tr>" + "".join(cell(row[k]) for k in columns) + "</tr>" for row in self.rows())
+        return f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Tiffin AI outcome eval</title><style>
+:root {{ color-scheme: light dark }} body {{ font: 14px/1.5 system-ui, sans-serif; margin: 2rem auto; max-width: 75rem; padding: 0 1rem }}
+pre {{ overflow-x: auto; font: 13px/1.5 ui-monospace, Consolas, monospace }} .wide {{ overflow-x: auto }}
+table {{ border-collapse: collapse; font-variant-numeric: tabular-nums }}
+th, td {{ text-align: left; padding: .3rem .75rem .3rem 0; border-bottom: 1px solid #8884; vertical-align: top }}
+</style></head><body>
+<h1>Tiffin AI outcome eval</h1>
+<pre>{html.escape(self.render())}</pre>
+<h2>Every run</h2>
+<div class="wide"><table><thead><tr>{head}</tr></thead><tbody>
+{body}
+</tbody></table></div>
+</body></html>
+"""
+
     def to_json(self) -> str:
         data = {
             "conditions": self.conditions,
             "options": self.options,
+            "tiffinai_version": self.version,
+            "rules": self.rules,
+            "setups": [{"model": m, "claude_code": v} for m, v in self.setups()],
+            "stopped": self.stopped,
             "summary": [self.summary(n) for n in self.conditions],
+            "comparison": {n: self.comparison(n) for n in self.conditions[1:]},
+            "tasks": [asdict(t) for t in self.tasks],
             "cases": [asdict(c) for c in self.cases],
         }
         return json.dumps(data, indent=2)
+
+
+def rules_fingerprint(project: Project) -> str:
+    """Changes when any file under .context/ does: the rules are part of what an eval tests."""
+    digest = hashlib.sha1()
+    for path in sorted(project.context_dir.rglob("*")) if project.context_dir.is_dir() else []:
+        if path.is_file():
+            digest.update(path.relative_to(project.context_dir).as_posix().encode() + b"\0" + path.read_bytes() + b"\0")
+    return digest.hexdigest()[:12]
+
+
+def _from_dict(cls, data: dict):
+    names = {f.name for f in fields(cls)}
+    return cls(**{k: v for k, v in data.items() if k in names})
+
+
+def load_report(out_dir: Path) -> OutcomeReport:
+    """Read a saved eval back, to resume or show it."""
+    path = out_dir / "results.json"
+    if not path.is_file():
+        raise ValueError(f"No results.json in {out_dir}.")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    cases = []
+    for c in data["cases"]:
+        runs = {name: _from_dict(RunResult, r) for name, r in c["runs"].items()}
+        cases.append(_from_dict(CaseOutcome, {**c, "runs": runs}))
+    return OutcomeReport(
+        conditions=data["conditions"], options=data["options"], cases=cases, results_dir=str(out_dir),
+        tasks=[_from_dict(Task, t) for t in data.get("tasks", [])], rules=data.get("rules", ""),
+        version=data.get("tiffinai_version", ""), stopped=data.get("stopped", ""),
+    )
+
+
+def saved_evals(project: Project) -> list[Path]:
+    """The folders of this project's outcome evals, newest first."""
+    return sorted((p.parent for p in (project.cache_dir / "eval").glob("*/results.json")), key=lambda p: p.name, reverse=True)
+
+
+def typical_cost(project: Project, evals: int = 3) -> float | None:
+    """What one run cost on average in this project's latest evals, to say what a new one may cost."""
+    costs = []
+    for folder in saved_evals(project)[:evals]:
+        try:
+            cases = load_report(folder).cases
+        except (ValueError, KeyError, TypeError):
+            continue
+        costs += [r.cost_usd for c in cases for r in c.runs.values() if r.ok and r.cost_usd]
+    return statistics.fmean(costs) if costs else None
+
+
+def options_of(report: OutcomeReport) -> Options:
+    opts = _from_dict(Options, report.options)
+    opts.conditions = tuple(report.conditions)
+    return opts
+
+
+def check_resumable(project: Project, report: OutcomeReport) -> None:
+    """Refuse to mix runs made with different rules or a different Tiffin AI: that would test two things at once."""
+    if not report.tasks:
+        raise ValueError("That eval was saved by an older version, which didn't record its task list. Start a new one.")
+    if report.version != __version__:
+        raise ValueError(f"That eval ran with Tiffin AI {report.version}; this is {__version__}. Start a new one.")
+    if any(CONDITIONS[n].tiffin for n in report.conditions) and report.rules != rules_fingerprint(project):
+        raise ValueError(".context/ has changed since that eval started, so its runs can't be mixed with new ones. Start a new one.")
+
+
+def runs_left(report: OutcomeReport) -> int:
+    planned = len(report.tasks) * int(report.options.get("repeats") or 1) * len(report.conditions)
+    return planned - sum(len(c.runs) for c in report.cases)
 
 
 def run_outcome(
@@ -673,24 +1053,58 @@ def run_outcome(
     runner: Runner = run_claude,
     out_dir: Path | None = None,
     progress: Callable[[str], None] = lambda _msg: None,
+    resume: OutcomeReport | None = None,
+    stop: Callable[[], bool] = lambda: False,
+    judge: Judge | None = None,
 ) -> OutcomeReport:
-    """Run every task under every condition. Results are saved after each task, so a stopped
-    eval keeps what it finished."""
+    """Run every task under every condition, ``opts.repeats`` times. Results are saved after each
+    task, so a stopped eval keeps what it finished; ``resume`` carries on from one.
+
+    Each repeat goes through all the tasks before the next starts, so an eval that stops early has
+    covered as many tasks as it could. At Claude's usage limit the eval stops: every later run
+    would fail too. The run that hit it is dropped, to be done again on resume. Runs that failed
+    for another reason are results, and are never redone. ``stop`` is asked before each run.
+    """
+    if opts.external and (judge is None or opts.setup_cmd or opts.test_cmd or opts.allow_bash):
+        raise ValueError("This is an external benchmark repo. Use `tiffinai bench`, which runs its code in Docker.")
+    if resume:
+        out_dir, tasks = Path(resume.results_dir), resume.tasks
     out_dir = out_dir or project.cache_dir / "eval" / time.strftime("outcome-%Y%m%d-%H%M%S")
     out_dir.mkdir(parents=True, exist_ok=True)
     options = {k: v for k, v in asdict(opts).items() if k not in ("python", "claude")}
-    report = OutcomeReport(conditions=list(opts.conditions), options=options, cases=[], results_dir=str(out_dir))
+    report = resume or OutcomeReport(
+        conditions=list(opts.conditions), options=options, cases=[], results_dir=str(out_dir), tasks=list(tasks),
+        rules=rules_fingerprint(project),
+    )
+    report.stopped = ""
+    cases = {(c.hash, c.trial): c for c in report.cases}
+    total = len(tasks) * opts.repeats
+    (out_dir / "results.json").write_text(report.to_json(), encoding="utf-8")
     work = Path(tempfile.mkdtemp(prefix="tiffinai-eval-"))
     try:
-        for i, task in enumerate(tasks):
-            case = CaseOutcome(hash=task.hash, subject=task.subject, prompt=task.prompt, files=task.files)
-            report.cases.append(case)
+        for step in range(total):
+            trial, i = step // len(tasks) + 1, step % len(tasks)
+            task = tasks[i]
+            case = cases.get((task.hash, trial))
+            if case is None:
+                case = CaseOutcome(hash=task.hash, subject=task.subject, prompt=task.prompt, files=task.files, trial=trial)
+                report.cases.append(case)
             # Alternate which condition goes first, so caching or drift doesn't favour one.
-            k = i % len(opts.conditions)
+            k = (i + trial - 1) % len(opts.conditions)
             order = list(opts.conditions[k:]) + list(opts.conditions[:k])
             for name in order:
-                progress(f"[{i + 1}/{len(tasks)}] {task.hash[:7]} {task.subject[:50]!r} - {name} ...")
-                run = run_one(project, task, CONDITIONS[name], opts, work, out_dir, runner)
+                if name in case.runs:
+                    continue  # done before the eval was stopped
+                if stop():
+                    report.stopped = "You stopped it."
+                    break
+                progress(f"[{step + 1}/{total}] {task.hash[:7]} {task.subject[:50]!r} - {name} ...")
+                run = run_one(project, task, CONDITIONS[name], opts, work, out_dir, runner, trial, judge)
+                if run.limited:
+                    when = f" It resets at {time.strftime('%H:%M on %d %b', time.localtime(run.limit_resets))}." if run.limit_resets else ""
+                    report.stopped = f"Claude's usage limit was reached.{when}"
+                    progress(f"    stopped: {report.stopped}")
+                    break
                 case.runs[name] = run
                 if run.ok:
                     cost = f"${run.cost_usd:.3f}" if run.cost_usd is not None else "cost unknown"
@@ -700,8 +1114,12 @@ def run_outcome(
                     )
                 else:
                     progress(f"    failed: {run.error[:120]}")
-            case.runs = {n: case.runs[n] for n in opts.conditions}
+            case.runs = {n: case.runs[n] for n in opts.conditions if n in case.runs}
+            if not case.runs:
+                report.cases.remove(case)
             (out_dir / "results.json").write_text(report.to_json(), encoding="utf-8")
+            if report.stopped:
+                break
     finally:
         _remove_tree(work)
     return report

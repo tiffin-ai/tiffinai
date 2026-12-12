@@ -13,14 +13,22 @@ from tiffinai.outcome import (
     CONDITIONS,
     Options,
     RawRun,
+    CaseOutcome,
+    OutcomeReport,
+    RunResult,
+    Task,
+    change_range,
     changes_since,
+    check_resumable,
     claude_command,
     dirty_files,
+    load_report,
     make_copy,
     parse_stream,
     pick_tasks,
     prepare,
     run_outcome,
+    runs_left,
 )
 
 from .conftest import commit, git, write
@@ -208,17 +216,23 @@ def test_parse_stream_reads_tool_calls_and_totals(tmp_path):
 
 
 def test_claude_command_keeps_the_run_contained(tmp_path):
+    def value(flag):
+        return cmd[cmd.index(flag) + 1]
+
     cmd = claude_command("claude", tmp_path / "mcp.json", max_turns=12)
     assert cmd[:2] == ["claude", "-p"] and "stream-json" in cmd and "--verbose" in cmd
-    assert cmd[cmd.index("--max-turns") + 1] == "12"
-    assert cmd[cmd.index("--disallowedTools") + 1] == "WebFetch,WebSearch,Bash"
+    assert value("--max-turns") == "12"
+    # The user's own settings, plugins and skills stay out; the copy's hooks (project settings) stay in.
+    assert value("--setting-sources") == "project"
+    assert value("--tools") == "Read,Edit,Write,Glob,Grep"
+    assert value("--disallowedTools") == "WebFetch,WebSearch,Bash,PowerShell"  # Windows has both shells
     assert "--allowedTools" not in cmd and "--model" not in cmd
     assert cmd[-3:] == ["--strict-mcp-config", "--mcp-config", str(tmp_path / "mcp.json")]
 
     cmd = claude_command("claude", tmp_path / "mcp.json", max_turns=12, model="sonnet", allow_bash=True)
-    assert cmd[cmd.index("--allowedTools") + 1] == "Bash"
-    assert cmd[cmd.index("--disallowedTools") + 1] == "WebFetch,WebSearch"
-    assert cmd[cmd.index("--model") + 1] == "sonnet"
+    assert value("--allowedTools") == "Bash,PowerShell" and value("--tools").endswith("Grep,Bash,PowerShell")
+    assert value("--disallowedTools") == "WebFetch,WebSearch"
+    assert value("--model") == "sonnet"
 
 
 def test_run_outcome_compares_conditions(repo, tmp_path):
@@ -284,6 +298,120 @@ def test_a_failed_run_is_reported_and_left_out(repo, tmp_path):
 
     report = run_outcome(repo, tasks, Options(conditions=("full",)), runner=crash, out_dir=tmp_path / "out2")
     assert "disk full" in report.cases[0].runs["full"].error
+
+
+def limited_after(agent, runs: int):
+    """``agent``, until Claude's usage limit is reached: the messages Claude Code 2.1 then prints."""
+    lines = [
+        {"type": "system", "subtype": "init", "mcp_servers": [], "model": "claude-x", "claude_code_version": "2.1.345"},
+        {"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 1797011400, "rateLimitType": "five_hour"}},
+        {"type": "result", "subtype": "success", "is_error": True, "api_error_status": 429, "num_turns": 1,
+         "total_cost_usd": 0, "usage": {}, "result": "You've hit your 5-hour limit"},
+    ]
+
+    def run(cmd, prompt, cwd, timeout):
+        if len(agent.calls) >= runs:
+            return RawRun(1, "\n".join(json.dumps(line) for line in lines), "", 1.5)
+        return agent(cmd, prompt, cwd, timeout)
+
+    return run
+
+
+def test_repeats_run_every_task_again_and_take_turns_at_going_first(repo, tmp_path):
+    add_context_files(repo.root)
+    tasks = pick_tasks(repo, n=2)
+    agent = fake_agent()
+    report = run_outcome(repo, tasks, Options(repeats=2), runner=agent, out_dir=tmp_path / "out")
+    assert [c["prompt"] for c in agent.calls][::2] == [t.subject for t in tasks] * 2  # all the tasks, then all again
+    assert [c["condition"] for c in agent.calls] == ["full", "tiffin", "tiffin", "full", "tiffin", "full", "full", "tiffin"]
+    assert [c.trial for c in report.cases] == [1, 1, 2, 2]
+    assert len({c.runs["full"].transcript for c in report.cases}) == 4  # no repeat overwrites another
+    summary = report.summary("tiffin")
+    assert summary["tasks"] == 2 and summary["runs"] == 4 and summary["cost_usd"] == 0.25
+    text = report.render()
+    assert "2 times per condition" in text and "4 of 4 repeats, over 2 changes" in text
+    assert "Between repeats of the same task, cost typically varied by 0%" in text
+    assert "Fewer than 5 tasks" in text  # two tasks can't show how sure a change is
+
+
+def test_usage_limit_stops_the_eval_and_resume_finishes_it(repo, tmp_path):
+    add_context_files(repo.root)
+    tasks, out = pick_tasks(repo, n=2), tmp_path / "out"
+    agent = fake_agent()
+    report = run_outcome(repo, tasks, Options(repeats=2), runner=limited_after(agent, 3), out_dir=out)
+    assert len(agent.calls) == 3  # nothing was started after the limit
+    assert "usage limit was reached. It resets at" in report.stopped and "STOPPED EARLY" in report.render()
+    assert [list(c.runs) for c in report.cases] == [["full", "tiffin"], ["tiffin"]]  # the cut-off run isn't a result
+    assert report.summary("full")["failed_runs"] == 0
+
+    saved = load_report(out)
+    assert runs_left(saved) == 5
+    check_resumable(repo, saved)
+    rest = fake_agent()
+    done = run_outcome(repo, [], Options(repeats=2), runner=rest, resume=saved)
+    assert len(rest.calls) == 5 and not done.stopped and runs_left(done) == 0
+    assert len(done.paired()) == 4 and runs_left(load_report(out)) == 0
+
+    write(repo.root, ".context/new-rule.md", "---\nid: new-rule\n---\nA rule the first runs never had.\n")
+    with pytest.raises(ValueError, match="has changed since"):
+        check_resumable(repo, saved)
+
+
+def results(costs: dict[str, list[tuple[float, float]]], model: str = "claude-x") -> OutcomeReport:
+    """A report with made-up costs: task -> (full, tiffin) for each repeat."""
+    cases = [
+        CaseOutcome(task, task, task, ["a.py"], trial=n, runs={
+            name: RunResult(name, ok=True, cost_usd=cost, usage={"input_tokens": 10}, seconds=1, found=["a.py"], model=model)
+            for name, cost in zip(("full", "tiffin"), pair)
+        })
+        for task, pairs in costs.items() for n, pair in enumerate(pairs, 1)
+    ]
+    tasks = [Task(t, t, t, ["a.py"]) for t in costs]
+    return OutcomeReport(["full", "tiffin"], {"repeats": max(map(len, costs.values()))}, cases, tasks=tasks)
+
+
+def test_ranges_tell_a_real_change_from_noise():
+    cheaper = results({f"t{i}": [(1.0 + i / 10, 0.5 + i / 20)] for i in range(8)}).comparison("tiffin")["cost_usd"]
+    assert cheaper["change"] == pytest.approx(-0.5) and cheaper["clear"] and cheaper["high"] < 0
+
+    mixed = results({f"t{i}": [(1.0, 0.5 if i % 2 else 1.4)] for i in range(8)})
+    row = mixed.comparison("tiffin")["cost_usd"]
+    assert row["low"] < 0 < row["high"] and not row["clear"]
+    assert "no clear difference" in mixed.render()
+    assert change_range([1, 2, 3], [2, 3, 4]) == change_range([1, 2, 3], [2, 3, 4])  # the same data, the same range
+
+    # A task with more finished repeats doesn't count for more: t0 is 1.0 -> 2.0 however often it ran.
+    uneven = results({"t0": [(1.0, 2.0)] * 5, **{f"t{i}": [(1.0, 1.0)] for i in range(1, 5)}})
+    assert uneven.summary("tiffin")["cost_usd"] == pytest.approx(1.2)
+    assert uneven.comparison("tiffin")["cost_usd"]["change"] == pytest.approx(0.2)
+
+
+def test_a_model_change_during_the_eval_is_flagged():
+    report = results({"t0": [(1.0, 1.0)], "t1": [(1.0, 1.0)]})
+    assert "Model: claude-x." in report.render() and "WARNING" not in report.render()
+    report.cases[1].runs["tiffin"].model = "claude-y"
+    assert "not comparable" in report.render()
+    assert [s["model"] for s in json.loads(report.to_json())["setups"]] == ["claude-x", "claude-y"]
+
+
+def test_cli_resume(repo, tmp_path, monkeypatch):
+    monkeypatch.chdir(repo.root)
+    add_context_files(repo.root)
+    monkeypatch.setattr(outcome, "find_claude", lambda name: name)
+    monkeypatch.setattr(outcome, "run_claude", limited_after(fake_agent(), 1))
+    r = runner.invoke(app, ["eval", "outcome", "-n", "2", "--yes"])
+    assert r.exit_code == 0 and "STOPPED EARLY" in r.output and "--resume" in r.output
+    folder = next((repo.root / ".tiffinai" / "eval").iterdir())
+
+    r = runner.invoke(app, ["eval", "outcome", "--resume", str(folder), "--dry-run"])
+    assert "3 Claude Code runs are left" in r.output
+    monkeypatch.setattr(outcome, "run_claude", fake_agent())
+    r = runner.invoke(app, ["eval", "outcome", "--resume", str(folder)], input="y\n")
+    assert r.exit_code == 0 and "Start the 3 Claude Code runs" in r.output and "2 finished in every condition" in r.output
+    r = runner.invoke(app, ["eval", "outcome", "--resume", str(folder)])
+    assert "already complete" in r.output
+    r = runner.invoke(app, ["eval", "outcome", "--resume", str(tmp_path / "nope")])
+    assert r.exit_code == 1 and "No results.json" in r.output
 
 
 def test_cli_eval_outcome(repo, monkeypatch):

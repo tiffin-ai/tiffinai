@@ -1,0 +1,10 @@
+# Repos for `tiffinai bench`. See benchmarks/README.md.
+repos:
+  - name: django-rest-framework
+    url: https://github.com/encode/django-rest-framework
+    rev: 4edaac7e2ea55bc57578a2753fc3bd401eea2777
+    kind: Django
+    source: ["rest_framework/**/*.py"]
+    tests: ["tests/**"]
+    runnable: ["tests/**/test_*.py"]
+    run: python -m pytest -q -p no:cacheprovider {tests}
