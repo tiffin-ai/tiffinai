@@ -20,7 +20,7 @@ from .export import TARGETS, export
 from .history import learn as learn_history
 from .history import refresh as refresh_history
 from .history import render_map, task_map
-from .hooks import install_claude_hooks, install_mcp_config, post_edit_hook, prompt_hook
+from .hooks import file_hook, install_claude_hooks, install_mcp_config, prompt_hook
 from .importer import apply_import, expand_sources, plan_import
 from .index import Index
 from .project import Project
@@ -670,8 +670,8 @@ def hook_prompt() -> None:
 
 @hook_app.command("post-edit")
 def hook_post_edit() -> None:
-    """PostToolUse hook for edits."""
-    raise typer.Exit(post_edit_hook(sys.stdin, sys.stderr))
+    """PostToolUse hook for opening and editing files."""
+    raise typer.Exit(file_hook(sys.stdin, sys.stderr, sys.stdout))
 
 
 def main() -> None:

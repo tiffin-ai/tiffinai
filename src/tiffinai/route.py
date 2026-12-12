@@ -11,6 +11,7 @@ from .project import Project
 from .text import any_glob, estimate_tokens, shares_enough
 
 DEFAULT_BUDGET = 1500
+FILE_BUDGET = 1500  # tokens of rules sent when the agent opens one file; the rest come with the next file they match
 MAP_FILES_FOR_RULES = 3  # how many of the map's top files may bring their path rules along
 
 
@@ -105,6 +106,17 @@ def select_rules(
     return picked, overflow[:8]
 
 
+def rules_for_file(chunks: list[Chunk], rel: str) -> list[Chunk]:
+    """The rules whose paths match a file, the most important first. Among equals, a rule about this
+    part of the repo comes before one about every file of a kind (``**/*.py``)."""
+    matching = []
+    for c in chunks:
+        globs = [p for p in c.paths if any_glob(rel, [p])] if not c.enforced else []
+        if globs:
+            matching.append((PRIORITY_RANK.get(c.priority, 1), all(g.startswith("**/*.") for g in globs), c.id, c))
+    return [c for *_, c in sorted(matching, key=lambda m: m[:3])]
+
+
 def build_context(
     project: Project,
     index: Index,
@@ -114,15 +126,17 @@ def build_context(
     with_map: bool = True,
     map_size: int = 8,
     edited: list[str] | None = None,
+    guess_files: bool = True,
 ) -> Context:
     """``edited``: files the agent already edited this session. They steer the map, and rules
-    attached to their paths apply, just like files the task names."""
+    attached to their paths apply, just like files the task names. ``guess_files``: also send the
+    rules for the map's top files. The hooks don't: those rules come once the agent opens the files."""
     edited = [project.rel(f) for f in (edited or [])]
     files = list(dict.fromkeys([project.rel(f) for f in (files or [])] + edited))
     entries = task_map(project, index, task, k=map_size, edited=edited) if with_map else []
     # Only the map's best guesses bring their path rules along: a file ranked 6th is too weak a
     # guess to justify sending the rules attached to it.
-    likely = [e.path for e in entries[:MAP_FILES_FOR_RULES] if e.path not in files]
+    likely = [e.path for e in entries[:MAP_FILES_FOR_RULES] if e.path not in files] if guess_files else []
     core = project.core_text()
     map_tokens = estimate_tokens(render_map(entries))
     rule_budget = max(0, budget - estimate_tokens(core) - map_tokens)

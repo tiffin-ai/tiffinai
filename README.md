@@ -9,7 +9,7 @@
 Agents like Claude Code, Cursor and Codex load a big `CLAUDE.md` / `AGENTS.md` every session, then spend most of their tokens exploring: reading files, searching and reading long command output. Tiffin AI aims to cut that exploration:
 
 - **Task map from git history.** Before the agent starts, it gets the 5-10 files and functions that similar past changes touched, with a reason for each.
-- **Only the rules that apply.** Rules live as small markdown files; each task gets the ones that match its files and text, packed into a token budget.
+- **Rules when they are needed.** Rules live as small markdown files. The agent gets a rule when it first opens a file the rule is about, such as the testing rules with the first test file, and never twice in a session.
 - **Rules as code.** Rules with an `enforce` check are run on every edit instead of being sent as text, so they hold even when the agent forgets them.
 - **Measurement.** `tiffinai report` shows where a session's tokens went. `tiffinai report --all` adds up every session and compares the work before Claude's first edit (turns, searches, tokens) for prompts with and without Tiffin AI's map. Sessions started in a folder above the repo are counted with `--include-parents`.
 
@@ -46,10 +46,11 @@ Files most likely to matter for this task (from git history and code search):
 - `app/auth/login.py` (login_user): changed in 2 similar past changes (e.g. "Fix login redirect after session expiry")
 ```
 
-After `init`, Claude Code gets this context automatically on every prompt (a `UserPromptSubmit` hook), and enforced rules run after every edit (a `PostToolUse` hook). There is nothing to keep up by hand:
+After `init`, Claude Code gets this context automatically: the map with each prompt (a `UserPromptSubmit` hook), and the rules for a file when Claude first opens it (a `PostToolUse` hook), which also runs enforced rules after every edit. If you set up an earlier version, run `tiffinai init` again to update the hook. There is nothing to keep up by hand:
 
 - **New commits are picked up on their own.** The prompt hook, the MCP tools and `map`/`route`/`explain` read any commits added since the last run. A rebase or a switch to an unrelated branch triggers a full relearn. `tiffinai learn` still forces one.
-- **The map follows the agent's edits.** Once the agent has edited files in a session, later prompts favour files that changed alongside them in the past, leave out the files it already has, and apply rules attached to their paths.
+- **The map follows the agent's edits.** Once the agent has edited files in a session, later prompts favour files that changed alongside them in the past, and leave out the files it already has.
+- **Nothing is repeated.** Each rule, and `core.md`, is sent once per session. If Claude Code compacts the conversation, they are sent again when next needed.
 - **Rules are the exception:** run `tiffinai build` after you change `.context/`.
 
 **Describe the change in your prompt.** The map is built from your words, so "the jobs page still shows removed vacancies" gets a good one. "Continue with my Jira tickets" has nothing to go on: Tiffin AI then adds no map, rather than guessing from words like "remaining" or "parts". For ticket-driven work, paste the ticket's title and summary, or tell the agent to call the `get_context` tool with each ticket's summary once it has read it.
@@ -153,13 +154,14 @@ Write reversible migrations. Never edit a migration that is already merged to ma
 
 `enforce` kinds: `grep` (a regex that must not appear), `lint` and `script` (a command; non-zero exit is a violation; `{files}` is replaced with the files to check).
 
-`.context/core.md` is always sent. Keep it under ~300 tokens.
+`.context/core.md` is sent with the first prompt of a session. Keep it under ~300 tokens.
 
-Other rules are sent in three cases:
+Other rules are sent in two cases:
 
-- their `paths` match a file the task names or the agent has edited;
-- their `paths` match one of the map's top three files, which is a guess, so these rank lower;
+- the agent opens or edits a file that matches their `paths`. `must` rules come first, then those about that part of the repo, up to about 1,500 tokens per file; the rest come with the next file they match;
 - the task's words match them: two words shared with the rule, or one in its description, id or tags.
+
+The `get_context` tool, `route` and `explain` have no open files to go by, so they use the files you name and the map's top three instead.
 
 A rule with neither `paths` nor `scope` counts as `global` and is sent on every task. Instruction files (CLAUDE.md, AGENTS.md and similar) never appear on the map, since the agent already has them.
 
@@ -177,7 +179,7 @@ tiffinai import             # write the chunks under .context/imported/
 - One chunk per section. A section over ~300 tokens is split at its sub-headings, then between paragraphs and bullets.
 - In a file with no sections, one chunk per bullet.
 - The opening text and short setup or test notes go into `core.md`, but only while it is still the starter file.
-- Type, priority and `paths` are guessed from the text. A file it names, such as `hooks.py`, becomes a path when the file exists. A nested `packages/api/CLAUDE.md` applies to `packages/api/**`. Cursor `globs` and `alwaysApply` carry over.
+- Type, priority and `paths` are guessed. Headings say most: rules under "Testing" go with the repo's test files, "GraphQL" with its `graphql` folders, "Code style" with its source files. Rules about commits or reviews fit no file, so they get no paths. A file the text names, such as `hooks.py`, becomes a path when the file exists. A nested `packages/api/CLAUDE.md` applies to `packages/api/**`. Cursor `globs` and `alwaysApply` carry over.
 - Duplicate text across files is imported once. Files that `tiffinai export` wrote are skipped, and so are lines that only point to another instruction file ("All guidance lives in AGENTS.md. Read it first."), which would send the agent back to the whole file.
 
 The output is a draft: review each file, then run `tiffinai build`. Running `import` again leaves files you have already reviewed alone (`--force` overwrites them). When the chunks look right, cut the imported text out of `CLAUDE.md`, or the agent reads it twice.

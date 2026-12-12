@@ -2,15 +2,19 @@ import io
 import json
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor
 
+import pytest
 from typer.testing import CliRunner
 
+from tiffinai.chunk import Chunk
 from tiffinai.cli import app
 from tiffinai.evaluate import score_map
 from tiffinai.history import learn, task_map
-from tiffinai.hooks import post_edit_hook, prompt_hook
+from tiffinai.hooks import file_hook, install_claude_hooks, prompt_hook
 from tiffinai.index import Index
-from tiffinai.session import edited_files, record_edit
+from tiffinai.route import rules_for_file
+from tiffinai.session import Sent, edited_files, record_edit
 
 from .conftest import write
 
@@ -63,8 +67,10 @@ def test_hooks_carry_edits_into_the_next_prompt(repo, monkeypatch):
     assert runner.invoke(app, ["init"]).exit_code == 0
 
     edit = {"session_id": "s1", "cwd": str(repo.root), "tool_input": {"file_path": str(repo.root / "app/auth/session.py")}}
-    assert post_edit_hook(io.StringIO(json.dumps(edit)), io.StringIO()) == 0
+    told = io.StringIO()
+    assert file_hook(io.StringIO(json.dumps(edit)), io.StringIO(), told) == 0
     assert edited_files(repo, "s1") == ["app/auth/session.py"]
+    assert "Sessions expire after 30 minutes." in told.getvalue()  # the rule for that file comes right away...
 
     def context(session_id):
         out = io.StringIO()
@@ -74,8 +80,100 @@ def test_hooks_carry_edits_into_the_next_prompt(repo, monkeypatch):
     text = context("s1")
     assert "`app/auth/login.py`" in text and "which you edited" in text
     assert "- `app/auth/session.py`" not in text  # the agent already has it
-    assert "Sessions expire after 30 minutes." in text  # the rule for the edited file's path applies
+    assert "Sessions expire after 30 minutes." not in text  # ...and isn't repeated
     assert "which you edited" not in context("someone-else")
+
+
+@pytest.fixture
+def talk(repo, monkeypatch):
+    """Send events to the hooks, as Claude Code would in one session, and get what Claude would be told."""
+    monkeypatch.chdir(repo.root)
+    write(repo.root, ".context/rules/auth.md", AUTH_RULE)
+    write(repo.root, ".context/rules/python.md", "---\nid: python\npaths: [\"**/*.py\"]\n---\nUse type hints.\n")
+    assert runner.invoke(app, ["init"]).exit_code == 0
+
+    def send(prompt=None, read=None, edit=None, **event):
+        out, err = io.StringIO(), io.StringIO()
+        event = {"session_id": "s1", "cwd": str(repo.root), **event}
+        if prompt:
+            assert prompt_hook(io.StringIO(json.dumps({**event, "prompt": prompt})), out) == 0
+        else:
+            event |= {"tool_name": "Read" if read else "Edit", "tool_input": {"file_path": str(repo.root / (read or edit))}}
+            if file_hook(io.StringIO(json.dumps(event)), err, out) == 2:
+                return err.getvalue()
+        return json.loads(out.getvalue())["hookSpecificOutput"]["additionalContext"] if out.getvalue() else ""
+
+    return send
+
+
+def test_rules_come_when_a_file_they_cover_is_opened(repo, talk):
+    first = talk(prompt="fix the session timeout in login")
+    assert "Project core" in first and "Use type hints" not in first  # no file open yet
+    opened = talk(read="app/auth/login.py")
+    assert "Sessions expire" in opened and opened.index("auth-sessions") < opened.index("[python]")  # the closer rule first
+    assert edited_files(repo, "s1") == []  # reading isn't editing
+    assert talk(read="app/auth/session.py") == talk(edit="app/auth/session.py") == ""  # already told
+    assert talk(read="docs/guide.md") == ""
+    again = talk(prompt="fix the session timeout in login")
+    assert "Files most likely" in again and "Project core" not in again  # the map is for this prompt; the rest was sent
+
+    assert "Use type hints" in talk(read="app/auth/login.py", agent_id="helper")  # a subagent hasn't seen any of it
+    assert "Project core" in talk(prompt="fix the session timeout in login", session_id="s2")
+
+
+def test_a_changed_rule_is_sent_again(repo, talk):
+    assert "Use type hints." in talk(read="app/auth/login.py")
+    write(repo.root, ".context/rules/python.md", "---\nid: python\npaths: [\"**/*.py\"]\n---\nUse type hints everywhere.\n")
+    assert runner.invoke(app, ["build"]).exit_code == 0
+    assert "Use type hints everywhere." in talk(read="app/auth/login.py")
+
+
+def test_everything_is_sent_again_after_compaction(tmp_path, talk):
+    transcript = tmp_path / "t.jsonl"
+    log = {"transcript_path": str(transcript)}
+    transcript.write_text('{"type":"user"}\n')
+    assert "Use type hints" in talk(read="app/auth/login.py", **log)
+    with transcript.open("a") as fh:  # someone talking about compaction is not compaction
+        fh.write(json.dumps({"type": "user", "message": {"content": '"subtype":"compact_boundary"'}}) + "\n")
+    assert talk(read="app/auth/login.py", **log) == ""
+    with transcript.open("a") as fh:
+        fh.write('{"type":"system","subtype":"compact_boundary"}\n')
+    assert "Use type hints" in talk(read="app/auth/login.py", **log)
+    assert talk(read="app/auth/login.py", **log) == ""  # once
+
+
+def test_rules_still_come_along_with_a_violation(repo, talk):
+    write(repo.root, ".context/rules/no-print.md", "---\nid: no-print\nenforce: {kind: grep, pattern: 'print'}\n---\nNo print.\n")
+    assert runner.invoke(app, ["build"]).exit_code == 0
+    write(repo.root, "app/auth/login.py", "print(1)\n")
+    assert talk(read="app/auth/login.py", session_id="reader").count("no-print") == 0  # reading breaks no rule
+    said = talk(edit="app/auth/login.py")
+    assert "app/auth/login.py:1: [no-print]" in said and "Use type hints" in said
+
+
+def test_one_file_sends_a_limited_amount(repo):
+    rules = [Chunk(f"r{n}", "word " * 900, "x", paths=["**/*.py"], priority="must" if n == 2 else "should") for n in range(3)]
+    assert [c.id for c in rules_for_file(rules, "a.py")] == ["r2", "r0", "r1"]
+    assert rules_for_file(rules, "a.md") == []
+
+
+def test_files_opened_side_by_side_get_each_rule_once(repo):
+    with ThreadPoolExecutor(16) as pool:  # Claude Code runs a hook for each, at the same time
+        won = list(pool.map(lambda _: Sent(repo, "s1").claim("rule", "text"), range(64)))
+    assert won.count(True) == 1
+    assert Sent(repo, None).claim("rule", "text") and Sent(repo, None).claim("rule", "text")  # no session to remember
+
+
+def test_init_updates_the_hook_an_older_version_installed(repo):
+    settings = repo.root / ".claude" / "settings.json"
+    old = {"matcher": "Edit|Write|MultiEdit", "hooks": [{"type": "command", "command": "tiffinai hook post-edit", "timeout": 30}]}
+    write(repo.root, ".claude/settings.json", json.dumps({"hooks": {"PostToolUse": [old]}}))
+    assert install_claude_hooks(repo) and not install_claude_hooks(repo)
+    assert [e["matcher"] for e in json.loads(settings.read_text())["hooks"]["PostToolUse"]] == ["Read|Edit|Write|MultiEdit"]
+    old["matcher"] = "Write"  # chosen by the user
+    write(repo.root, ".claude/settings.json", json.dumps({"hooks": {"PostToolUse": [old]}}))
+    install_claude_hooks(repo)
+    assert json.loads(settings.read_text())["hooks"]["PostToolUse"][0]["matcher"] == "Write"
 
 
 def test_eval_scores_the_map_after_a_first_edit(repo):

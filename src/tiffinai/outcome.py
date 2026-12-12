@@ -52,12 +52,14 @@ from .chunk import load_chunks
 from .compile import build_rules
 from .history import file_weight, read_history
 from .history import learn as learn_history
-from .hooks import EDIT_TOOLS, _add_hook, _merge_json
+from .hooks import FILE_TOOLS as HOOKED_TOOLS
+from .hooks import _add_hook, _merge_json
 from .importer import INSTRUCTION_FILES, _rules_dir_at, apply_import, plan_import
 from .index import Index
-from .project import CACHE_DIR, CONTEXT_DIR, Project, run_git
+from .project import CACHE_DIR, CONTEXT_DIR, CONTEXT_HEADER, Project, run_git
 from .report import analyse
 from .route import build_context
+from .text import estimate_tokens
 
 MCP_SERVER = "mcp__tiffinai"  # all of its tools, in a permission rule
 MCP_PREFIX = MCP_SERVER + "__"
@@ -397,7 +399,7 @@ def prepare(
         def add_hooks(data: dict) -> bool:
             hooks = data.setdefault("hooks", {})
             a = _add_hook(hooks, "UserPromptSubmit", hook_command(python, "prompt"))
-            b = _add_hook(hooks, "PostToolUse", hook_command(python, "post-edit"), matcher=EDIT_TOOLS)
+            b = _add_hook(hooks, "PostToolUse", hook_command(python, "post-edit"), matcher=HOOKED_TOOLS)
             return a or b
 
         _merge_json(settings, add_hooks)
@@ -437,7 +439,7 @@ def claude_command(
     would be for someone who uses it: nobody is there to say yes, so anything else is refused.
     """
     shell = SHELL_TOOLS if allow_bash else ()
-    cmd = [claude, "-p", "--output-format", "stream-json", "--verbose", "--max-turns", str(max_turns)]
+    cmd = [claude, "-p", "--output-format", "stream-json", "--verbose", "--include-hook-events", "--max-turns", str(max_turns)]
     cmd += ["--permission-mode", "acceptEdits", "--no-session-persistence"]
     cmd += ["--setting-sources", "project", "--tools", ",".join(FILE_TOOLS + shell)]
     if model:
@@ -479,6 +481,7 @@ class StreamStats:
     limited: bool = False  # Claude's usage limit cut the run short
     limit_resets: float | None = None  # when it ends, if Claude Code said so
     denied: list[str] = field(default_factory=list)  # tools Claude Code refused to let the agent use
+    hook_tokens: int = 0  # what Tiffin AI's hooks told the agent, over the whole run
 
 
 def _rel_to(root: Path, path: str) -> str:
@@ -489,6 +492,14 @@ def _rel_to(root: Path, path: str) -> str:
         except (ValueError, OSError):
             return p.as_posix()
     return PurePosixPath(path.replace("\\", "/")).as_posix()
+
+
+def _hook_tokens(output: str) -> int:
+    try:
+        added = json.loads(output)["hookSpecificOutput"]["additionalContext"]
+    except (ValueError, KeyError, TypeError):
+        return 0
+    return estimate_tokens(added) if CONTEXT_HEADER in added else 0
 
 
 def parse_stream(text: str, root: Path) -> StreamStats:
@@ -510,6 +521,8 @@ def parse_stream(text: str, root: Path) -> StreamStats:
             for server in msg.get("mcp_servers") or []:
                 if isinstance(server, dict) and server.get("name"):
                     stats.mcp[str(server["name"])] = str(server.get("status", ""))
+        elif kind == "system" and msg.get("subtype") == "hook_response":
+            stats.hook_tokens += _hook_tokens(str(msg.get("output") or msg.get("stdout") or ""))
         elif kind == "assistant":
             content = (msg.get("message") or {}).get("content")
             for block in content if isinstance(content, list) else []:
@@ -684,6 +697,7 @@ def run_one(
         )
         result.content_tokens = dict(analyse(transcript).tool_output_tokens)
         result.model, result.agent_version = stats.model, stats.agent_version
+        result.context_tokens = stats.hook_tokens or result.context_tokens
         if stats.limited:
             result.limited, result.limit_resets = True, stats.limit_resets
             result.error = "Claude's usage limit was reached"

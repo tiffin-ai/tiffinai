@@ -6,7 +6,7 @@ import sys
 from typer.testing import CliRunner
 
 from tiffinai.cli import app
-from tiffinai.hooks import install_claude_hooks, install_mcp_config, post_edit_hook, prompt_hook
+from tiffinai.hooks import install_claude_hooks, install_mcp_config, file_hook, prompt_hook
 from tiffinai.project import Project
 from tiffinai.report import analyse, claude_project_dir
 
@@ -91,17 +91,17 @@ def enable_sample(repo) -> None:
     (rules / "no-breakpoints.md").write_text((rules / "_example-no-breakpoints.md").read_text())
 
 
-def test_post_edit_hook_reports_violations(repo, monkeypatch):
+def test_file_hook_reports_violations(repo, monkeypatch):
     run(repo, monkeypatch, "init")
     enable_sample(repo)
     run(repo, monkeypatch, "build")
     write(repo.root, "app/auth/login.py", "def f():\n    breakpoint()\n")
     err = io.StringIO()
     event = {"tool_name": "Edit", "tool_input": {"file_path": str(repo.root / "app/auth/login.py")}, "cwd": str(repo.root)}
-    assert post_edit_hook(io.StringIO(json.dumps(event)), err) == 2
+    assert file_hook(io.StringIO(json.dumps(event)), err) == 2
     assert "example-no-breakpoints" in err.getvalue()
     write(repo.root, "app/auth/login.py", "def f():\n    return 1\n")
-    assert post_edit_hook(io.StringIO(json.dumps(event)), io.StringIO()) == 0
+    assert file_hook(io.StringIO(json.dumps(event)), io.StringIO()) == 0
 
 
 def run_hook(repo, name, event):

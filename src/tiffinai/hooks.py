@@ -1,4 +1,5 @@
-"""Claude Code hooks: inject context on each prompt, run checks after each edit.
+"""Claude Code hooks: inject context on each prompt, send a file's rules when it is first opened, run
+checks after each edit.
 
 Hooks must never block the user because of a Tiffin AI problem, so every error
 is swallowed and the hook exits 0. Only real rule violations exit 2.
@@ -13,12 +14,13 @@ from typing import Any, TextIO
 
 from .index import Index
 from .project import CONTEXT_HEADER, Project
-from .session import edited_files, record_edit
+from .session import Sent, edited_files, record_edit
 
 # Each hook imports the rest of what it needs itself: Claude waits for both, and they need different parts.
 
 MIN_PROMPT_CHARS = 12
-EDIT_TOOLS = "Edit|Write|MultiEdit"
+FILE_TOOLS = "Read|Edit|Write|MultiEdit"
+OLD_FILE_TOOLS = "Edit|Write|MultiEdit"  # what `init` installed before rules were sent on opening a file
 PROMPT_COMMAND = "tiffinai hook prompt"
 POST_EDIT_COMMAND = "tiffinai hook post-edit"
 
@@ -56,7 +58,12 @@ def prompt_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> int:
         with Index(project.db_path) as index:
             _refresh_quietly(project, index)
             edited = edited_files(project, event.get("session_id"))
-            context = build_context(project, index, prompt, edited=edited)
+            context = build_context(project, index, prompt, edited=edited, guess_files=False)
+        sent = Sent(project, event.get("session_id"))
+        sent.forget_if_compacted(event.get("transcript_path"))
+        context.core = context.core if context.core.strip() and sent.claim("core", context.core) else ""
+        context.picked = [p for p in context.picked if sent.claim(p.chunk.id, p.chunk.render())]
+        context.overflow = [p for p in context.overflow if sent.claim("summary of " + p.chunk.id, p.chunk.summary())]
         text = context.render()
         if not text.strip():
             return 0
@@ -72,9 +79,24 @@ def prompt_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> int:
     return 0
 
 
-def post_edit_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr) -> int:
-    """PostToolUse on edits: note the file for later maps, then run the enforced rules on it;
-    exit 2 to show violations."""
+def _rules_to_send(project: Project, chunks: list, event: dict[str, Any], rel: str) -> str:
+    """The rules for a file the agent has just opened or edited, if it hasn't had them yet."""
+    from .route import FILE_BUDGET, rules_for_file
+
+    sent = Sent(project, event.get("session_id"), event.get("agent_id"))
+    if not event.get("agent_id"):  # a subagent's conversation is another transcript
+        sent.forget_if_compacted(event.get("transcript_path"))
+    lines, left = [], FILE_BUDGET
+    for c in rules_for_file(chunks, rel):
+        if (c.tokens <= left or not lines) and sent.claim(c.id, c.render()):
+            lines.append(f"- [{c.id}] {c.render()}")
+            left -= c.tokens
+    return f"{CONTEXT_HEADER}\n\nProject rules for `{rel}` and files like it:\n" + "\n".join(lines) if lines else ""
+
+
+def file_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr, stdout: TextIO = sys.stdout) -> int:
+    """PostToolUse on reading or changing a file: send the rules for such files, once. After a change,
+    also note the file for later maps and run the enforced rules on it; exit 2 to show violations."""
     try:
         event = _read_event(stdin)
         tool_input = event.get("tool_input") or {}
@@ -84,24 +106,36 @@ def post_edit_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr) -> in
         project = Project.find(event.get("cwd") or None)
         if not project.db_path.exists():
             return 0
-        try:
-            record_edit(project, event.get("session_id"), str(file_path))
-        except Exception:  # noqa: BLE001 - the checks still matter if the note fails
-            pass
+        changed = event.get("tool_name") != "Read"
+        if changed:
+            try:
+                record_edit(project, event.get("session_id"), str(file_path))
+            except Exception:  # noqa: BLE001 - the checks still matter if the note fails
+                pass
         with Index(project.db_path) as index:
-            chunks = [c for c in index.all_chunks() if c.enforced]
-        if not chunks:
-            return 0
-        from .checks import run_checks
+            chunks = index.all_chunks()
+        rules = ""
+        if any(c.paths and not c.enforced for c in chunks):
+            try:
+                rules = _rules_to_send(project, chunks, event, project.rel(str(file_path)))
+            except Exception:  # noqa: BLE001 - likewise
+                pass
+        violations = []
+        if changed and any(c.enforced for c in chunks):
+            from .checks import run_checks
 
-        violations = run_checks(project, chunks, [str(file_path)])
+            violations = run_checks(project, [c for c in chunks if c.enforced], [str(file_path)])
+        if not violations:
+            if rules:
+                stdout.write(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": rules}}))
+            return 0
     except Exception:  # noqa: BLE001
-        return 0
-    if not violations:
         return 0
     stderr.write("Tiffin AI found rule violations in your last edit. Fix them before continuing:\n")
     for v in violations:
         stderr.write(f"- {v}\n")
+    if rules:
+        stderr.write(f"\n{rules}\n")  # with exit code 2, Claude sees only this stream
     return 2
 
 
@@ -110,6 +144,9 @@ def _add_hook(hooks: dict, event: str, command: str, matcher: str | None = None)
     for entry in entries:
         for hook in entry.get("hooks", []):
             if hook.get("command") == command:
+                if matcher and entry.get("matcher") == OLD_FILE_TOOLS and len(entry["hooks"]) == 1:
+                    entry["matcher"] = matcher  # ours, from an older version
+                    return True
                 return False
     entry: dict[str, Any] = {"hooks": [{"type": "command", "command": command, "timeout": 30}]}
     if matcher:
@@ -138,7 +175,7 @@ def install_claude_hooks(project: Project) -> bool:
     def update(data: dict) -> bool:
         hooks = data.setdefault("hooks", {})
         a = _add_hook(hooks, "UserPromptSubmit", PROMPT_COMMAND)
-        b = _add_hook(hooks, "PostToolUse", POST_EDIT_COMMAND, matcher=EDIT_TOOLS)
+        b = _add_hook(hooks, "PostToolUse", POST_EDIT_COMMAND, matcher=FILE_TOOLS)
         return a or b
 
     return _merge_json(project.root / ".claude" / "settings.json", update)
