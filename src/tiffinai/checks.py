@@ -63,7 +63,7 @@ def _command(project: Project, chunk: Chunk, files: list[str], timeout: int) -> 
     message = enforce.get("message") or chunk.description or f"`{enforce['cmd']}` failed"
     try:
         proc = subprocess.run(
-            cmd, shell=True, cwd=project.root, capture_output=True, text=True,
+            cmd, shell=True, cwd=project.root, stdin=subprocess.DEVNULL, capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=timeout,
         )
     except subprocess.TimeoutExpired:

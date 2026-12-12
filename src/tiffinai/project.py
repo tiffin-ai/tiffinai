@@ -16,6 +16,7 @@ def run_git(root: Path, *args: str, check: bool = False) -> str:
     proc = subprocess.run(
         ["git", *args],
         cwd=root,
+        stdin=subprocess.DEVNULL,  # never the MCP server's stdin: on Windows, inheriting it can hang the call
         capture_output=True,
         text=True,
         encoding="utf-8",
