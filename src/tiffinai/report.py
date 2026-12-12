@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import re
 from collections import defaultdict
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field, fields, is_dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Callable
@@ -76,6 +76,15 @@ class Day:
 def _add(into: dict[str, int], more: dict[str, int]) -> None:
     for key, n in more.items():
         into[key] += n
+
+
+def _plain(value):
+    """``dataclasses.asdict``, but before Python 3.12 that fails on the defaultdicts used here."""
+    if is_dataclass(value):
+        return {f.name: _plain(getattr(value, f.name)) for f in fields(value)}
+    if isinstance(value, dict):
+        return {k: _plain(v) for k, v in value.items()}
+    return [_plain(v) for v in value] if isinstance(value, list) else value
 
 
 def _local_day(stamp: object) -> str:
@@ -163,7 +172,7 @@ class SessionReport:
         return out
 
     def to_dict(self) -> dict:
-        return {**asdict(self), "transcript": str(self.transcript)}
+        return {**_plain(self), "transcript": str(self.transcript)}
 
     @classmethod
     def from_dict(cls, data: dict) -> "SessionReport":
