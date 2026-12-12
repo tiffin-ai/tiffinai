@@ -20,3 +20,12 @@ repos:
     run: >-
       python tests/runtests.py --parallel 2
       $(printf '%s\n' {tests} | sed -e 's#^tests/##' -e 's#\.py$##' -e 's#/#.#g')
+
+  - name: saleor
+    url: https://github.com/saleor/saleor
+    rev: 7131a970fdf1170822d2a31ff88b7366e0ac6266
+    kind: A large Django shop with detailed instructions for agents
+    source: ["saleor/**/*.py"]
+    tests: ["saleor/**/tests/**", "saleor/tests/**", "saleor/**/conftest.py", "conftest.py"]
+    runnable: ["saleor/**/tests/**/test_*.py"]
+    run: with-postgres python -m pytest -n 0 --reuse-db -q -p no:cacheprovider {tests}

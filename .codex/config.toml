@@ -1,0 +1,3 @@
+[mcp_servers.tiffinai]
+command = "tiffinai"
+args = ["serve"]
