@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import json
 import sys
 from datetime import date, timedelta
@@ -10,8 +11,7 @@ from typing import List, Optional
 
 import typer
 
-from . import __version__
-from . import outcome
+from . import __version__, bench, outcome
 from .checks import run_checks
 from .chunk import load_chunks
 from .compile import BuildResult, build_rules
@@ -38,6 +38,13 @@ hook_app = typer.Typer(help="Entry points for Claude Code hooks (called by Claud
 app.add_typer(hook_app, name="hook", hidden=True)
 eval_app = typer.Typer(help="Measure how well Tiffin AI works on this repo.", no_args_is_help=True)
 app.add_typer(eval_app, name="eval")
+
+
+bench_app = typer.Typer(
+    help="Run the outcome eval on other people's repos, judged by their own tests in Docker.", no_args_is_help=True
+)
+app.add_typer(bench_app, name="bench")
+SUITE_OPTION = typer.Option(bench.DEFAULT_SUITE, "--suite", help="The suite file.")
 
 
 def _project() -> Project:
@@ -468,6 +475,144 @@ def _show_outcome(result: outcome.OutcomeReport, as_json: bool) -> None:
     typer.echo(result.to_json() if as_json else "\n" + result.render())
     if result.stopped:
         _to_stderr(f"\nTo carry on later: tiffinai eval outcome --resume \"{result.results_dir}\"")
+
+
+def _bench_repos(suite: Path, names: Optional[List[str]] = None) -> List[bench.Repo]:
+    repos = bench.load_suite(suite)
+    unknown = set(names or []) - {r.name for r in repos}
+    if unknown:
+        raise bench.BenchError(f"Not in the suite: {', '.join(sorted(unknown))}. It has: {', '.join(r.name for r in repos)}.")
+    return [r for r in repos if not names or r.name in names]
+
+
+def _bench_errors(command):
+    """Print the benchmark's own errors plainly instead of as a traceback."""
+
+    @functools.wraps(command)
+    def wrapped(*args, **kwargs):
+        try:
+            return command(*args, **kwargs)
+        except ValueError as exc:
+            typer.secho(str(exc), fg="red", err=True)
+            raise typer.Exit(1)
+
+    return wrapped
+
+
+@bench_app.command("list")
+@_bench_errors
+def bench_list(suite: Path = SUITE_OPTION) -> None:
+    """Show the suite's repos, and how many tasks each has."""
+    for repo in _bench_repos(suite):
+        n = len(repo.tasks())
+        typer.echo(f"  {repo.name}  ({repo.kind})  {n} verified task{'s' if n != 1 else ''}  {repo.url}")
+
+
+@bench_app.command("verify")
+@_bench_errors
+def bench_verify(
+    repos: List[str] = typer.Argument(..., help="Repos of the suite."),
+    n: int = typer.Option(10, "-n", min=1, help="How many good tasks to find."),
+    suite: Path = SUITE_OPTION,
+) -> None:
+    """Find tasks whose tests fail before the real change and pass after it. Uses Docker, not Claude."""
+    chosen = _bench_repos(suite, repos)
+    bench.check_docker()
+    for repo in chosen:
+        typer.echo(f"{repo.name}: downloading the history and building the test image, if needed ...")
+        project = bench.clone(repo)
+        image = bench.build_image(repo, project)
+        good = [v.task for v in bench.verify(repo, project, image, n, typer.echo) if v.ok]
+        if not good:
+            raise bench.BenchError(f"{repo.name}: no commit made a usable task.")
+        bench.save_tasks(repo, good)
+        typer.secho(f"{repo.name}: {len(good)} tasks saved to {repo.tasks_file}", fg="green")
+
+
+@bench_app.command("run")
+@_bench_errors
+def bench_run(
+    repos: List[str] = typer.Argument(..., help="Repos of the suite."),
+    n: int = typer.Option(5, "-n", min=1, help="Tasks per repo."),
+    repeat: int = typer.Option(3, "--repeat", "-r", min=1, help="Run each task this many times per condition."),
+    condition: List[str] = typer.Option(list(outcome.DEFAULT_CONDITIONS), "--condition", "-c", help="Repeatable: full, tiffin, full+tiffin, none."),
+    model: Optional[str] = typer.Option(None, help="Full model name. Required for a new run, so results can be compared."),
+    max_turns: int = typer.Option(40, help="Stop a run after this many model turns."),
+    timeout: int = typer.Option(20, help="Stop a run after this many minutes."),
+    resume: bool = typer.Option(False, "--resume", help="Finish each repo's newest unfinished benchmark instead."),
+    claude: str = typer.Option("claude", help="The Claude Code command, if it is not on PATH as `claude`."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Show what would run, and run nothing."),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Start without asking first."),
+    suite: Path = SUITE_OPTION,
+) -> None:
+    """Run Claude Code on the verified tasks, with and without Tiffin AI, and test its work in Docker."""
+    chosen = _bench_repos(suite, repos)
+    names = list(dict.fromkeys(condition))
+    unknown = [c for c in names if c not in outcome.CONDITIONS]
+    if unknown:
+        raise bench.BenchError(f"Unknown condition(s): {', '.join(unknown)}. Use: {', '.join(outcome.CONDITIONS)}.")
+    if not resume and not model:
+        raise bench.BenchError("Pass --model with a full model name, such as claude-sonnet-5-5. A benchmark must say what it measured.")
+    if not dry_run:
+        bench.check_docker()
+    plans = []
+    for repo in chosen:
+        project = bench.clone(repo)
+        saved = bench.latest(project, unfinished=True) if resume else None
+        if resume:
+            if not saved:
+                typer.echo(f"{repo.name}: nothing to resume.")
+                continue
+            outcome.check_resumable(project, saved)
+            opts, tasks, runs = outcome.options_of(saved), saved.tasks, outcome.runs_left(saved)
+            if opts.image != bench.image_name(repo):
+                raise bench.BenchError(f"{repo.name}: its Dockerfile or pinned commit changed since that benchmark started. Start a new one.")
+        else:
+            tasks = bench.verified_tasks(repo, project, n)
+            opts = outcome.Options(
+                conditions=tuple(names), repeats=repeat, max_turns=max_turns, model=model, timeout_s=timeout * 60,
+                external=True, image=bench.image_name(repo),
+            )
+            runs = len(tasks) * len(names) * repeat
+        plans.append((repo, project, tasks, opts, saved, runs))
+        typer.echo(f"{repo.name}: {len(tasks)} tasks x {len(opts.conditions)} conditions x {opts.repeats} repeats, {runs} runs to do, {opts.model}")
+        if not bench.has_instructions(repo, project):
+            typer.echo("  It has no CLAUDE.md or AGENTS.md: `full` adds nothing here, and `tiffin` gives the map but no rules.")
+    total = sum(p[-1] for p in plans)
+    if not total or dry_run:
+        typer.echo(f"Dry run: {total} Claude Code runs would start; nothing was run." if dry_run else "Nothing to run.")
+        return
+    found = _ready_to_run(claude, yes, f"Start {total} Claude Code runs?")
+    reports = {}
+    for repo, project, tasks, opts, saved, _runs in plans:
+        image = bench.build_image(repo, project)
+        opts.claude = found
+        report = outcome.run_outcome(
+            project, tasks, opts, runner=outcome.run_claude, progress=_to_stderr, resume=saved, judge=bench.make_judge(repo, project, image)
+        )
+        reports[repo.name] = report
+        if report.stopped:
+            _to_stderr(f"\nStopped: {report.stopped} To carry on later: tiffinai bench run {' '.join(repos)} --resume")
+            break
+    typer.echo("\n" + bench.render_suite(reports))
+
+
+@bench_app.command("report")
+@_bench_errors
+def bench_report(
+    repos: Optional[List[str]] = typer.Argument(None, help="Repos of the suite. Default: every one with results."),
+    suite: Path = SUITE_OPTION,
+) -> None:
+    """Show the newest results of each repo, and all of them together."""
+    reports = {}
+    for repo in _bench_repos(suite, repos):
+        if (bench.home_dir() / "repos" / repo.name / ".git").exists():
+            report = bench.latest(bench.clone(repo))
+            if report:
+                reports[repo.name] = report
+    if not reports:
+        raise bench.BenchError("No benchmark results yet. Start with `tiffinai bench run`.")
+    typer.echo(bench.render_suite(reports))
 
 
 @app.command()

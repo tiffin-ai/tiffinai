@@ -17,6 +17,9 @@ model and Claude Code version of every run are recorded. ``repeats`` runs each t
 so a real difference can be told from an agent's run-to-run variation. An eval stopped by Claude's
 usage limit can be resumed.
 
+`tiffinai bench` runs the same harness on other people's repos (``external``). Those are not trusted:
+see ``prepare``.
+
 The pilot in the design doc compares the full context file (C1) with Tiffin AI's routed rules,
 map and checks (C4): the defaults here.
 """
@@ -49,7 +52,7 @@ from .compile import build_rules
 from .history import file_weight, read_history
 from .history import learn as learn_history
 from .hooks import EDIT_TOOLS, _add_hook, _merge_json
-from .importer import INSTRUCTION_FILES, _rules_dir_at
+from .importer import INSTRUCTION_FILES, _rules_dir_at, apply_import, plan_import
 from .index import Index
 from .project import CACHE_DIR, CONTEXT_DIR, Project, run_git
 from .report import analyse
@@ -213,16 +216,24 @@ def _remove_tree(path: Path) -> None:
         shutil.rmtree(path, onerror=retry)
 
 
-def make_copy(project: Project, rev: str, dest: Path) -> Project:
+# Git LFS would fetch files from the internet while checking out, and install hooks.
+NO_LFS = ("-c", "filter.lfs.smudge=", "-c", "filter.lfs.process=", "-c", "filter.lfs.required=false")
+
+
+def make_copy(project: Project, rev: str, dest: Path, external: bool = False) -> Project:
     """Clone the repo into ``dest`` and check out ``rev``, keeping no later commits reachable.
 
     The clone borrows the repo's objects (``--shared``), so it is quick and small. Every branch,
     tag and remote is removed except one branch at ``rev``, so neither the agent nor Tiffin AI's
-    history learning can see the change being tested.
+    history learning can see the change being tested. An ``external`` repo keeps its own line endings
+    (its tests run on Linux) and gets no Git LFS.
     """
-    run_git(project.root, "clone", "--quiet", "--shared", "--no-checkout", str(project.root), str(dest), check=True)
+    own = ("-c", "core.autocrlf=false") if external else ()
+    run_git(
+        project.root, "clone", "--quiet", "--shared", "--no-checkout", "--template=", *own, str(project.root), str(dest), check=True
+    )
     branch = run_git(dest, "symbolic-ref", "--quiet", "--short", "HEAD").strip() or "main"
-    run_git(dest, "checkout", "--quiet", "-B", branch, rev, check=True)
+    run_git(dest, *(NO_LFS if external else ()), "checkout", "--quiet", "-B", branch, rev, check=True)
     keep = f"refs/heads/{branch}"
     for ref in run_git(dest, "for-each-ref", "--format=%(refname)").splitlines():
         if ref.strip() and ref.strip() != keep:
@@ -313,10 +324,24 @@ class Setup:
 
 
 def prepare(
-    copy: Project, condition: Condition, context_src: Path, task: Task, mcp_config: Path, python: str
+    copy: Project, condition: Condition, context_src: Path, task: Task, mcp_config: Path, python: str, external: bool = False
 ) -> Setup:
-    """Give the copy what ``condition`` gets, and write its MCP config to ``mcp_config``."""
+    """Give the copy what ``condition`` gets, and write its MCP config to ``mcp_config``.
+
+    An ``external`` repo is someone else's code, and Claude Code runs on this computer. Its settings
+    can hold hooks, which are commands, so everything in its .claude/ but the rules is removed, in
+    every condition. A .context/ it may have can hold commands too, so it is removed as well: the
+    Tiffin AI conditions import the repo's own instruction files, as they were at that commit.
+    """
     setup = Setup()
+    if external:
+        _remove_tree(copy.context_dir)
+        for item in (copy.root / ".claude").glob("*"):
+            if item.name != "rules":
+                _remove_tree(item) if item.is_dir() and not item.is_symlink() else item.unlink()
+        if condition.tiffin:
+            copy.context_dir.mkdir()
+            apply_import(copy, plan_import(copy))
     if not condition.instructions:
         for rel in copy.tracked_files():
             if is_instruction_file(rel):
@@ -332,8 +357,9 @@ def prepare(
 
     servers: dict = {}
     if condition.tiffin:
-        _remove_tree(copy.context_dir)
-        shutil.copytree(context_src, copy.context_dir)
+        if not external:
+            _remove_tree(copy.context_dir)
+            shutil.copytree(context_src, copy.context_dir)
         result = build_rules(copy)
         if result.errors:
             setup.error = "the rules did not build: " + "; ".join(str(e) for e in result.errors[:3])
@@ -562,8 +588,14 @@ class Options:
     allow_bash: bool = False
     setup_cmd: str | None = None
     test_cmd: str | None = None
+    external: bool = False  # someone else's repo: see ``prepare``
+    image: str = ""  # the Docker image that judged the runs, for external repos
     claude: str = "claude"
     python: str = sys.executable
+
+
+# Decides whether the agent's change is right, given the copy it worked in: (passed, output if not).
+Judge = Callable[[Project, Task], tuple[bool, str]]
 
 
 def _shell(cmd: str, cwd: Path, timeout: float = 15 * 60) -> tuple[int, str]:
@@ -589,14 +621,15 @@ def run_one(
     out_dir: Path,
     runner: Runner,
     trial: int = 1,
+    judge: Judge | None = None,
 ) -> RunResult:
     result = RunResult(condition=condition.name)
     slug = f"{task.hash[:7]}-{condition.name.replace('+', '-')}" + (f"-{trial}" if trial > 1 else "")
     copy_dir = work / slug
     try:
-        copy = make_copy(project, task.hash + "^", copy_dir)
+        copy = make_copy(project, task.hash + "^", copy_dir, opts.external)
         mcp_config = work / f"{slug}.mcp.json"
-        setup = prepare(copy, condition, project.context_dir, task, mcp_config, opts.python)
+        setup = prepare(copy, condition, project.context_dir, task, mcp_config, opts.python, opts.external)
         result.removed, result.map_files, result.context_tokens = setup.removed, setup.map_files, setup.context_tokens
         if setup.error:
             result.error = setup.error
@@ -638,10 +671,13 @@ def run_one(
         result.edited = changes_since(before, dirty_files(copy.root))
         result.found = [f for f in task.files if f in result.edited]
         existing = [f for f in result.edited if (copy.root / f).exists()]
-        if existing and project.context_dir.exists():
+        if existing and project.context_dir.exists() and not opts.external:
             chunks, _errors = load_chunks(project.context_dir, project.root)
             result.violations = [str(v) for v in run_checks(copy, chunks, existing)]
-        if opts.test_cmd:
+        if judge and not result.error:
+            result.tests_passed, output = judge(copy, task)
+            result.test_output = "" if result.tests_passed else _tail(output)
+        elif opts.test_cmd:
             code, output = _shell(opts.test_cmd, copy.root)
             result.tests_passed = code == 0
             if code != 0:
@@ -1019,6 +1055,7 @@ def run_outcome(
     progress: Callable[[str], None] = lambda _msg: None,
     resume: OutcomeReport | None = None,
     stop: Callable[[], bool] = lambda: False,
+    judge: Judge | None = None,
 ) -> OutcomeReport:
     """Run every task under every condition, ``opts.repeats`` times. Results are saved after each
     task, so a stopped eval keeps what it finished; ``resume`` carries on from one.
@@ -1028,6 +1065,8 @@ def run_outcome(
     would fail too. The run that hit it is dropped, to be done again on resume. Runs that failed
     for another reason are results, and are never redone. ``stop`` is asked before each run.
     """
+    if opts.external and (judge is None or opts.setup_cmd or opts.test_cmd or opts.allow_bash):
+        raise ValueError("This is an external benchmark repo. Use `tiffinai bench`, which runs its code in Docker.")
     if resume:
         out_dir, tasks = Path(resume.results_dir), resume.tasks
     out_dir = out_dir or project.cache_dir / "eval" / time.strftime("outcome-%Y%m%d-%H%M%S")
@@ -1060,7 +1099,7 @@ def run_outcome(
                     report.stopped = "You stopped it."
                     break
                 progress(f"[{step + 1}/{total}] {task.hash[:7]} {task.subject[:50]!r} - {name} ...")
-                run = run_one(project, task, CONDITIONS[name], opts, work, out_dir, runner, trial)
+                run = run_one(project, task, CONDITIONS[name], opts, work, out_dir, runner, trial, judge)
                 if run.limited:
                     when = f" It resets at {time.strftime('%H:%M on %d %b', time.localtime(run.limit_resets))}." if run.limit_resets else ""
                     report.stopped = f"Claude's usage limit was reached.{when}"

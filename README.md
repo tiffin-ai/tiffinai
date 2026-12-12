@@ -104,6 +104,17 @@ Every run starts from the same place: your own Claude Code settings, plugins, sk
 
 Results and each run's transcript are saved under `.tiffinai/eval/` as the eval goes; `tiffinai report --transcript <file>` breaks a run's tokens down by source. Use `--commit <hash>` (repeatable) to pick tasks yourself, for example to skip version bumps.
 
+### Does it hold up on other repos? (benchmark)
+
+`eval outcome` measures your own repo. `tiffinai bench` runs the same comparison on well-known open-source repos, and judges the work by the tests the real change came with:
+
+```bash
+tiffinai bench list
+tiffinai bench run django-rest-framework -n 3 --repeat 1 --model claude-sonnet-5-5 --dry-run
+```
+
+Other people's code never runs on your computer, only in Docker containers with no network and no access to your files. See [benchmarks/README.md](benchmarks/README.md) for how it works and how to add a repo.
+
 ## Dashboard
 
 ```bash
@@ -186,6 +197,7 @@ The output is a draft: review each file, then run `tiffinai build`. Running `imp
 | `tiffinai export -t claude -t cursor -t agents` | Write rules in each tool's native format |
 | `tiffinai eval map` | Score the starting map on this repo's own history |
 | `tiffinai eval outcome` | Replay recent changes with Claude Code, with and without Tiffin AI, and compare cost, time and results |
+| `tiffinai bench list`, `verify`, `run`, `report` | The same comparison on other people's repos, judged by their tests in Docker |
 | `tiffinai report` | Token breakdown of the latest Claude Code session |
 | `tiffinai report --all` | Every session added up, with the work before Claude's first edit compared with and without the map |
 | `tiffinai report --all --days 30 --json` | The same for the last 30 days, as JSON |
