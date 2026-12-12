@@ -208,6 +208,8 @@ The output is a draft: review each file, then run `tiffinai build`. Running `imp
 
 `get_context`, `map_files`, `expand`, `search`, `check`, and the `context://core` resource.
 
+`check` is offered only when the project has enforced rules. Claude is also told not to call `get_context` for a prompt that already came with the map. Both exist because every needless call costs a turn.
+
 ## Security
 
 Everything in `.context/` becomes instructions for every agent working on the repo, and `lint`/`script` rules run commands. Review changes to `.context/` like code (`tiffinai init --codeowner @you` adds a CODEOWNERS entry). `tiffinai build` refuses rules that look like they contain secrets or try to override the agent's instructions.

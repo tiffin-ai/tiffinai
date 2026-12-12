@@ -86,13 +86,28 @@ def client(repo):
 def test_server_starts_and_answers(client):
     started = client.start()
     assert started["serverInfo"]["name"] == "tiffinai"
-    assert "get_context" in started["instructions"]
+    assert '"Context from Tiffin AI" section already has' in started["instructions"]  # so the map isn't fetched twice
     tools = {t["name"] for t in client.request("tools/list")["tools"]}
-    assert tools == {"get_context", "map_files", "expand", "search", "check"}
+    assert tools == {"get_context", "map_files", "expand", "search"}
+    assert "check" not in started["instructions"]  # no enforced rules here, so there is nothing to check
     context = client.call("get_context", task="fix the session timeout in the login flow")
     assert "Project core" in context and "app/auth/session.py" in context
     core = client.request("resources/read", uri="context://core")["contents"][0]["text"]
     assert core == "# Project core\n"
+
+
+def test_check_is_offered_when_there_are_rules_to_enforce(client, repo):
+    write(repo.root, ".context/rules/no-print.md", "---\nid: no-print\nenforce: {kind: grep, pattern: 'print'}\n---\nNo print.\n")
+    write(repo.root, "app/auth/login.py", "print('x')\n")
+    assert not build_rules(repo).errors
+    server = Client(repo.root)
+    try:
+        assert "Call check before you finish" in server.start()["instructions"]
+        assert "check" in {t["name"] for t in server.request("tools/list")["tools"]}
+        assert "app/auth/login.py:1: [no-print]" in server.call("check", files=["app/auth/login.py"])
+    finally:
+        server.proc.kill()
+        server.proc.wait()
 
 
 def run_with_open_stdin(root, code):
