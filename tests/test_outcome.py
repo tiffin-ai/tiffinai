@@ -226,11 +226,12 @@ def test_claude_command_keeps_the_run_contained(tmp_path):
     assert value("--setting-sources") == "project"
     assert value("--tools") == "Read,Edit,Write,Glob,Grep"
     assert value("--disallowedTools") == "WebFetch,WebSearch,Bash,PowerShell"  # Windows has both shells
-    assert "--allowedTools" not in cmd and "--model" not in cmd
+    assert value("--allowedTools") == "mcp__tiffinai"  # nobody is there to approve Tiffin AI's tools
+    assert "--model" not in cmd
     assert cmd[-3:] == ["--strict-mcp-config", "--mcp-config", str(tmp_path / "mcp.json")]
 
     cmd = claude_command("claude", tmp_path / "mcp.json", max_turns=12, model="sonnet", allow_bash=True)
-    assert value("--allowedTools") == "Bash,PowerShell" and value("--tools").endswith("Grep,Bash,PowerShell")
+    assert value("--allowedTools") == "mcp__tiffinai,Bash,PowerShell" and value("--tools").endswith("Grep,Bash,PowerShell")
     assert value("--disallowedTools") == "WebFetch,WebSearch"
     assert value("--model") == "sonnet"
 
@@ -412,6 +413,25 @@ def test_cli_resume(repo, tmp_path, monkeypatch):
     assert "already complete" in r.output
     r = runner.invoke(app, ["eval", "outcome", "--resume", str(tmp_path / "nope")])
     assert r.exit_code == 1 and "No results.json" in r.output
+
+
+def test_a_run_that_was_refused_tiffin_ais_tools_does_not_count(repo, tmp_path):
+    add_context_files(repo.root)
+    agent = fake_agent()
+
+    def refusing(tool):
+        def run(*args):
+            raw = agent(*args)
+            *lines, last = raw.stdout.strip().splitlines()
+            raw.stdout = "\n".join([*lines, json.dumps({**json.loads(last), "permission_denials": [{"tool_name": tool}]})])
+            return raw
+        return run
+
+    tasks, opts = pick_tasks(repo, n=1), Options(conditions=("tiffin",))
+    run = run_outcome(repo, tasks, opts, refusing("mcp__tiffinai__check"), tmp_path / "a").cases[0].runs["tiffin"]
+    assert not run.ok and "refused Tiffin AI's own tools: mcp__tiffinai__check" in run.error
+    run = run_outcome(repo, tasks, opts, refusing("Bash"), tmp_path / "b").cases[0].runs["tiffin"]
+    assert run.ok  # shells are refused on purpose, in every condition
 
 
 def test_cli_eval_outcome(repo, monkeypatch):
