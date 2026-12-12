@@ -8,3 +8,15 @@ repos:
     tests: ["tests/**"]
     runnable: ["tests/**/test_*.py"]
     run: python -m pytest -q -p no:cacheprovider {tests}
+
+  - name: django
+    url: https://github.com/django/django
+    rev: 56b3b1bf02099ec86c6a4ef7ed17dd674689cedd
+    kind: Django itself, a large codebase
+    source: ["django/**/*.py"]
+    tests: ["tests/**"]
+    runnable: ["tests/**/test*.py"]
+    # Django's runner takes module names: tests/lookup/tests.py is lookup.tests.
+    run: >-
+      python tests/runtests.py --parallel 2
+      $(printf '%s\n' {tests} | sed -e 's#^tests/##' -e 's#\.py$##' -e 's#/#.#g')
