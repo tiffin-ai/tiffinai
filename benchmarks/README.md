@@ -21,10 +21,16 @@ You need Docker, set to Linux containers, and Claude Code. Runs use your Claude 
 
 `bench verify` picks the tasks, newest first, and keeps one only if its tests fail on the old code and pass on the real change. The result is `tasks.yaml`, which is committed so that everyone runs the same tasks.
 
+## Are the project's rules followed?
+
+Passing the tests is not the only aim of a rulebook. If a repo has a `rules.yaml` here, each change is also checked against rules from that repo's own instructions: "imports at the top", "use `pk`, not `id`", "given/when/then tests". Only lines the change adds count, and each rule counts once per run. The report shows them as "rules broken".
+
+Only rules a script can check are scored, so this is a sample of the rulebook. `tiffinai bench rules saleor` shows how often the repo's own commits break each one. A rule its authors often break isn't fair to score.
+
 ## What to keep in mind
 
 - **The agent can't run tests**, in any condition. Scores are lower than for an agent that can.
-- **Most repos have no `CLAUDE.md` or `AGENTS.md`.** There, the `full` condition adds nothing, and `tiffin` gives the map but no rules. The command says so.
+- **Some repos have no `CLAUDE.md` or `AGENTS.md`**, such as both Django ones here. There, the `full` condition adds nothing, and `tiffin` gives the map but no rules. The command says so.
 - **Rules are imported, not reviewed.** Where a repo has instructions, `tiffin` gets what `tiffinai import` makes of them as they were at that commit. A person would improve them.
 - **A model may have seen the real change** in its training data. That helps every condition alike. Newer commits are safer.
 
@@ -50,6 +56,6 @@ Add an entry to `suite.yaml`:
 | `runnable` | Globs for test files the command can be given, if not all of `tests` |
 | `run` | The test command. `{tests}` becomes the task's test files |
 
-Then write `<name>/Dockerfile` with the tools and packages the tests need. Its build sees the repo at `rev`. Pin versions, end with a non-root `USER` and a `WORKDIR` that user can write to, and don't copy the code in: it arrives when the tests run. Then run `tiffinai bench verify <name>`.
+Add `<name>/rules.yaml` if the repo has written rules worth scoring. Then write `<name>/Dockerfile` with the tools and packages the tests need. Its build sees the repo at `rev`. Pin versions, end with a non-root `USER` and a `WORKDIR` that user can write to, and don't copy the code in: it arrives when the tests run. Then run `tiffinai bench verify <name>`.
 
 Good repos have a long history, tests that finish within a minute or two, and no need for outside services.

@@ -529,6 +529,27 @@ def bench_verify(
         typer.secho(f"{repo.name}: {len(good)} tasks saved to {repo.tasks_file}", fg="green")
 
 
+@bench_app.command("rules")
+@_bench_errors
+def bench_rules(
+    repo: str = typer.Argument(..., help="A repo of the suite with a rules.yaml."),
+    n: int = typer.Option(50, "-n", min=1, help="How many past commits to look at."),
+    suite: Path = SUITE_OPTION,
+) -> None:
+    """Show how often the repo's own commits break each scored rule. One they often break is not fair to score."""
+    chosen = _bench_repos(suite, [repo])[0]
+    checks = bench.load_rule_checks(chosen)
+    if not checks:
+        raise bench.BenchError(f"{repo} has no rules.yaml in {chosen.folder}.")
+    project = bench.clone(chosen)
+    commits = bench.candidates(chosen, project, n)
+    broken = [bench.broken_rules(checks, bench.change_in_commit(project, t.hash)) for t in commits]
+    typer.echo(f"{len(commits)} past commits of {repo}, by its own authors:")
+    for check in checks:
+        times = sum(any(b.startswith(check.id + " (") for b in found) for found in broken)
+        typer.echo(f"  {check.id:22} broken in {times:3}  ({times / len(commits):.0%})  {check.says}")
+
+
 @bench_app.command("run")
 @_bench_errors
 def bench_run(
@@ -588,7 +609,8 @@ def bench_run(
         image = bench.build_image(repo, project)
         opts.claude = found
         report = outcome.run_outcome(
-            project, tasks, opts, runner=outcome.run_claude, progress=_to_stderr, resume=saved, judge=bench.make_judge(repo, project, image)
+            project, tasks, opts, runner=outcome.run_claude, progress=_to_stderr, resume=saved, judge=bench.make_judge(repo, project, image),
+            review=bench.make_review(repo),
         )
         reports[repo.name] = report
         if report.stopped:

@@ -16,6 +16,7 @@ on the real change. A test that can't tell the two apart can't judge an agent ei
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import io
 import re
@@ -309,6 +310,112 @@ def make_judge(repo: Repo, project: Project, image: str) -> Callable[[Project, T
         return run_tests(repo, image, files, task_tests(repo, project, task))
 
     return judge
+
+
+# --- does the change follow the project's rules? ---------------------------------------------------------
+
+
+@dataclass
+class RuleCheck:
+    """One of the repo's own written rules, in a form a script can check on the lines a change adds."""
+
+    id: str
+    says: str  # the rule, in the words of the repo's instructions
+    files: list[str]  # globs
+    forbid: re.Pattern[str] | None = None  # an added line must not match
+    new_tests_have: list[re.Pattern[str]] = field(default_factory=list)  # every added test must match each
+    needs_new_test: bool = False  # the change must add a test
+
+
+def load_rule_checks(repo: Repo) -> list[RuleCheck]:
+    """The repo's rules.yaml, if it has one. Its patterns are ours, never the repo's: they run here."""
+    path = repo.folder / "rules.yaml"
+    if not path.is_file():
+        return []
+    checks = []
+    for raw in (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("rules") or []:
+        forbid = re.compile(raw["forbid"]) if raw.get("forbid") else None
+        have = [re.compile(p, re.IGNORECASE) for p in raw.get("new_tests_have") or []]
+        check = RuleCheck(raw["id"], raw["says"], list(raw.get("files") or ["**"]), forbid, have, bool(raw.get("needs_new_test")))
+        if not (forbid or have or check.needs_new_test):
+            raise BenchError(f"{path}: rule {check.id} checks nothing.")
+        checks.append(check)
+    return checks
+
+
+@dataclass
+class ChangedFile:
+    text: str  # as the change left it
+    added: set[int]  # numbers of the lines the change added
+
+
+_HUNK = re.compile(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", re.MULTILINE)
+
+
+def added_lines(diff: str) -> set[int]:
+    """Line numbers a `git diff --unified=0` adds."""
+    return {n for m in _HUNK.finditer(diff) for n in range(int(m[1]), int(m[1]) + int(m[2] or 1))}
+
+
+def change_in_copy(copy: Project, edited: list[str]) -> dict[str, ChangedFile]:
+    tracked = set(run_git(copy.root, "ls-files", "-z").split("\0"))
+    out = {}
+    for rel in edited:
+        text = (copy.root / rel).read_text(encoding="utf-8", errors="replace")
+        diff = run_git(copy.root, "diff", "--unified=0", "--no-ext-diff", "--no-textconv", "HEAD", "--", rel) if rel in tracked else None
+        out[rel] = ChangedFile(text, set(range(1, len(text.splitlines()) + 1)) if diff is None else added_lines(diff))
+    return out
+
+
+def change_in_commit(project: Project, commit: str) -> dict[str, ChangedFile]:
+    """The same for a commit in the history, to see how the repo's own authors do."""
+    names = [n for n in run_git(project.root, "show", "--format=", "--name-only", "--diff-filter=d", "-z", commit).split("\0") if n.strip()]
+    return {
+        n.strip(): ChangedFile(
+            run_git(project.root, "show", f"{commit}:{n.strip()}"),
+            added_lines(run_git(project.root, "diff", "--unified=0", "--no-ext-diff", "--no-textconv", commit + "^", commit, "--", n.strip())),
+        )
+        for n in names
+    }
+
+
+def _new_tests(file: ChangedFile) -> list[tuple[int, str]]:
+    """(line, source) of each test function whose definition the change added."""
+    try:
+        tree = ast.parse(file.text)
+    except (SyntaxError, ValueError):
+        return []
+    lines = file.text.splitlines()
+    return [
+        (node.lineno, "\n".join(lines[node.lineno - 1 : node.end_lineno]))
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_") and node.lineno in file.added
+    ]
+
+
+def broken_rules(checks: list[RuleCheck], change: dict[str, ChangedFile]) -> list[str]:
+    """Each rule the change breaks, once, with the first place it does."""
+    broken = []
+    for check in checks:
+        files = {rel: f for rel, f in change.items() if any_glob(rel, check.files)}
+        where = None
+        for rel, f in files.items():
+            if check.forbid:
+                where = next((f"{rel}:{n}" for n, line in enumerate(f.text.splitlines(), 1) if n in f.added and check.forbid.search(line)), None)
+            elif check.new_tests_have:
+                where = next((f"{rel}:{n}" for n, body in _new_tests(f) if not all(p.search(body) for p in check.new_tests_have)), None)
+            if where:
+                break
+        if check.needs_new_test and change and not any(_new_tests(f) for f in files.values()):
+            where = "no test added"
+        if where:
+            broken.append(f"{check.id} ({where})")
+    return broken
+
+
+def make_review(repo: Repo) -> Callable[[Project, list[str]], list[str]] | None:
+    checks = load_rule_checks(repo)
+    return (lambda copy, edited: broken_rules(checks, change_in_copy(copy, edited))) if checks else None
 
 
 # --- checking tasks before any agent runs --------------------------------------------------------------

@@ -246,7 +246,29 @@ def make_copy(project: Project, rev: str, dest: Path, external: bool = False) ->
     exclude.parent.mkdir(parents=True, exist_ok=True)
     with exclude.open("a", encoding="utf-8") as fh:
         fh.write(f"\n{CACHE_DIR}/\n")
-    return Project(dest.resolve())
+    copy = Project(dest.resolve())
+    _restore_links(copy, external)
+    return copy
+
+
+def _restore_links(copy: Project, external: bool) -> None:
+    """Make linked instruction files readable. Git on Windows checks a symbolic link out as a small file
+    holding the target's name, so where CLAUDE.md links to AGENTS.md, which is common, the agent would
+    silently get no instructions. Such a file gets the target's text instead.
+
+    In an ``external`` repo, a real link that leads out of the copy is removed."""
+    for entry in run_git(copy.root, "ls-files", "--stage", "-z").split("\0"):
+        meta, _, rel = entry.partition("\t")
+        path = copy.root / rel
+        if not meta.startswith("120000"):
+            continue
+        if path.is_symlink():
+            if external and not path.resolve().is_relative_to(copy.root):
+                path.unlink()
+        elif is_instruction_file(rel) and path.is_file():
+            target = (path.parent / path.read_text(encoding="utf-8", errors="replace").strip()).resolve()
+            if target.is_relative_to(copy.root) and target.is_file():
+                path.write_bytes(target.read_bytes())
 
 
 def is_instruction_file(rel: str) -> bool:
@@ -600,6 +622,8 @@ class Options:
 
 # Decides whether the agent's change is right, given the copy it worked in: (passed, output if not).
 Judge = Callable[[Project, Task], tuple[bool, str]]
+# Finds the project rules the agent's change breaks, given the copy and the files it edited.
+Review = Callable[[Project, list[str]], list[str]]
 
 
 def _shell(cmd: str, cwd: Path, timeout: float = 15 * 60) -> tuple[int, str]:
@@ -626,6 +650,7 @@ def run_one(
     runner: Runner,
     trial: int = 1,
     judge: Judge | None = None,
+    review: Review | None = None,
 ) -> RunResult:
     result = RunResult(condition=condition.name)
     slug = f"{task.hash[:7]}-{condition.name.replace('+', '-')}" + (f"-{trial}" if trial > 1 else "")
@@ -684,6 +709,8 @@ def run_one(
         if existing and project.context_dir.exists() and not opts.external:
             chunks, _errors = load_chunks(project.context_dir, project.root)
             result.violations = [str(v) for v in run_checks(copy, chunks, existing)]
+        if review:
+            result.violations = review(copy, existing)
         if judge and not result.error:
             result.tests_passed, output = judge(copy, task)
             result.test_output = "" if result.tests_passed else _tail(output)
@@ -729,6 +756,7 @@ METRICS: dict[str, tuple[str, Callable[["CaseOutcome", RunResult], float | None]
     "tool_calls": ("tool calls", lambda _c, r: r.calls, True),
     "files_found": ("edited the right files", lambda c, r: len(r.found) / len(c.files) if c.files else None, False),
     "tests_passed": ("tests passed", lambda _c, r: None if r.tests_passed is None else float(r.tests_passed), False),
+    "violations": ("rules broken", lambda _c, r: len(r.violations), True),
 }
 
 
@@ -886,7 +914,7 @@ class OutcomeReport:
             lines.append(
                 f"  {'tests passed':26}" + "".join(f"{str(s['tests_passed']) + '/' + str(s['tests_run']):>{width}}" for s in sums)
             )
-        row("enforced-rule violations", "violations", lambda v: f"{int(v)}")
+        row("rules broken, all runs", "violations", lambda v: f"{int(v)}")
         lines += self._comparison_lines()
         failed = [(c, r) for c in self.cases for r in c.runs.values() if not r.ok]
         if failed:
@@ -1066,6 +1094,7 @@ def run_outcome(
     resume: OutcomeReport | None = None,
     stop: Callable[[], bool] = lambda: False,
     judge: Judge | None = None,
+    review: Review | None = None,
 ) -> OutcomeReport:
     """Run every task under every condition, ``opts.repeats`` times. Results are saved after each
     task, so a stopped eval keeps what it finished; ``resume`` carries on from one.
@@ -1111,7 +1140,7 @@ def run_outcome(
                     report.stopped = "You stopped it."
                     break
                 progress(f"[{step + 1}/{total}] {task.hash[:7]} {task.subject[:50]!r} - {name} ...")
-                run = run_one(project, task, CONDITIONS[name], opts, work, out_dir, runner, trial, judge)
+                run = run_one(project, task, CONDITIONS[name], opts, work, out_dir, runner, trial, judge, review)
                 if run.limited:
                     when = f" It resets at {time.strftime('%H:%M on %d %b', time.localtime(run.limit_resets))}." if run.limit_resets else ""
                     report.stopped = f"Claude's usage limit was reached.{when}"

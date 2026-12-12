@@ -1,0 +1,59 @@
+# Rules from Saleor's own AGENTS.md that a script can check in the lines a change adds.
+# `tiffinai bench rules saleor` shows how often Saleor's own commits break each one.
+rules:
+  - id: imports-at-top
+    says: Use global import statements. Place all imports at the top of the file.
+    files: ["saleor/**/*.py"]
+    forbid: '^\s+(from\s+\S+\s+import\s|import\s+\w)'
+  - id: pk-not-id
+    says: Don't use the `id` DB field in Django models, instead use `pk`.
+    files: ["saleor/**/*.py"]
+    forbid: '\b(filter|get|exclude|update_or_create|get_or_create)\(\s*id(__in)?\s*='
+  - id: specific-exceptions
+    says: Catch the specific exception, never a bare `Exception`.
+    files: ["saleor/**/*.py"]
+    forbid: '^\s*except(\s+Exception\b.*)?:'
+  - id: no-signals
+    says: Do not use Django signals.
+    files: ["saleor/**/*.py"]
+    forbid: '@receiver\(|\b(post_save|pre_save|post_delete|pre_delete|m2m_changed)\.connect\('
+  - id: no-site-id
+    says: Never rely on `settings.SITE_ID`.
+    files: ["saleor/**/*.py"]
+    forbid: 'settings\.SITE_ID'
+  - id: no-sleep
+    says: Never block a request/worker thread. No `time.sleep()`.
+    files: ["saleor/**/*.py"]
+    forbid: '\btime\.sleep\('
+  - id: narrow-refresh
+    says: Avoid unnecessarily broad `Model.refresh_from_db()`. Select specific DB fields.
+    files: ["saleor/**/*.py"]
+    forbid: '\.refresh_from_db\(\)'
+  - id: narrow-save
+    says: Avoid unnecessarily broad `Model.save()` calls. Pass `update_fields`.
+    files: ["saleor/**/*.py"]
+    forbid: '^\s*[\w.\[\]]+\.save\(\)'
+  - id: exists-not-count
+    says: Use `qs.exists()` over `qs.count() == 0`.
+    files: ["saleor/**/*.py"]
+    forbid: '\.count\(\)\s*(==|!=|>)\s*0\b'
+  - id: exact-asserts
+    says: Assert exact values and counts, never bounds or mere absence.
+    files: ["saleor/**/tests/**"]
+    forbid: '^\s*assert\s+(not\s+\w*errors\b|len\(.+\)\s*(>|>=)\s*\d|.+\.call_count\s*(>|>=)\s*\d)'
+  - id: flat-tests
+    says: Declare test suites flat in file. Do not wrap in classes.
+    files: ["saleor/**/tests/**"]
+    forbid: '^class\s+Test\w*'
+  - id: given-when-then
+    says: Use given/when/then structure for clarity.
+    files: ["saleor/**/tests/**"]
+    new_tests_have: ['#\s*given', '#\s*when', '#\s*then']
+  - id: case-not-ids
+    says: Label each parametrized case with a leading `_case` string rather than `ids=`.
+    files: ["saleor/**/tests/**"]
+    forbid: '^\s*ids\s*='
+  - id: regression-test
+    says: A fix must ship with a regression test.
+    files: ["saleor/**/tests/**"]
+    needs_new_test: true
