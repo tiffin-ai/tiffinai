@@ -1,10 +1,10 @@
 ---
-# Imported from CLAUDE.md, bullet "Every behaviour change needs a test" by `tiffinai import`. Check type, priority and paths.
+# Imported from CLAUDE.md, bullet "Every behaviour change needs a test" by `tiffinai import`, then reviewed.
+# About every change, so it is always sent. The file it names is only an example.
 id: every-behaviour-needs-test
 description: Every behaviour change needs a test
 type: rule
-scope: path
+scope: global
 priority: should
-paths: [tests/conftest.py]
 ---
 Every behaviour change needs a test; `tests/conftest.py` has a small git repo fixture.

@@ -1,3 +1,4 @@
+import pytest
 from typer.testing import CliRunner
 
 from tiffinai.chunk import load_chunks
@@ -87,7 +88,8 @@ def test_flat_file_splits_bullets_and_fills_core(repo):
 
     module_map = by_id["module-map"]
     assert module_map.chunk.type == "concept" and module_map.chunk.priority == "info"
-    assert module_map.chunk.paths == ["app/auth/login.py", "app/billing/invoice.py"]
+    assert module_map.chunk.paths == []  # it names files to say what they are for; it isn't about changing them
+    assert module_map.mentions == ["app/auth/login.py", "app/billing/invoice.py"]
 
 
 def test_written_chunks_load_and_build(repo):
@@ -104,8 +106,10 @@ def test_written_chunks_load_and_build(repo):
     assert "# Imported from CLAUDE.md" in text and "Set scope: global" in text
     # One field per line, even with no list in the frontmatter, so a reviewer can read and edit it.
     assert "{" not in text and "\nid: store-money-integer-cents\n" in text and "\npriority: should\n" in text
+    sessions = (repo.root / ".context/imported/claude-md/sessions-trusted-without-calling-session.md").read_text()
+    assert "\npaths: [app/auth/session.py]\n" in sessions and "It names" not in sessions
     module_map = (repo.root / ".context/imported/claude-md/module-map.md").read_text()
-    assert "\npaths: [app/auth/login.py, app/billing/invoice.py]\n" in module_map
+    assert "\npaths:" not in module_map and "# It names app/auth/login.py, app/billing/invoice.py, but may not be about" in module_map
 
 
 def test_sections_split_and_code_fences_are_not_headings(repo):
@@ -135,6 +139,102 @@ def test_paths_come_from_prose_not_from_one_bullet_in_a_list(repo):
     by_desc = {d.chunk.description: d.chunk for d in plan_import(repo).drafts}
     assert by_desc["Code style"].paths == ["**/*.py"]  # a file named by one rule doesn't scope the others
     assert by_desc["Billing"].paths == ["app/billing/invoice.py"]
+
+
+NAMED = ["shop/auth.py", "shop/api/orders.py", "shop/api/users.py", "shop/money.py", "tests/conftest.py", "tests/factories.py", "pyproject.toml", "CHANGELOG.md", "bench/speed.py"]
+
+
+@pytest.mark.parametrize("text, governs", [
+    # The file is what the sentence is about.
+    ("`auth.py` must never log a password.", ["shop/auth.py"]),
+    ("Sessions (`shop/auth.py`) must expire after 30 minutes.", ["shop/auth.py"]),
+    ("Amounts in `shop/money.py` are integers, never floats.", ["shop/money.py"]),
+    ("The `shop/api/` folder must not import from the web pages.", ["shop/api/**"]),
+    ("`shop/auth.py` and `shop/money.py` must have no dependencies.", ["shop/auth.py", "shop/money.py"]),
+    ("Everything in shop/api/ returns JSON.", ["shop/api/**"]),
+    ("All code under `shop/api/` checks who is asking.", ["shop/api/**"]),
+    ("**Auth (`auth.py`):** hash passwords with the slow function.", ["shop/auth.py"]),
+    ("`pyproject.toml`: keep the dependencies sorted.", ["pyproject.toml"]),
+    # The sentence says when it applies.
+    ("In `shop/api/`, give every list a limit.", ["shop/api/**"]),
+    ("When you change `shop/money.py`, run the slow tests too.", ["shop/money.py"]),
+    ("Run the benchmark `bench/speed.py` before changing `shop/api/orders.py`.", ["shop/api/orders.py"]),
+    ("Update `CHANGELOG.md` whenever you change `shop/api/`.", ["shop/api/**"]),
+    ("When adding an endpoint to `shop/api/`, declare who may call it.", ["shop/api/**"]),
+    # It says to leave the file alone.
+    ("Never edit `shop/money.py` by hand.", ["shop/money.py"]),
+    ("Don't change `shop/auth.py` or `shop/money.py` without asking.", ["shop/auth.py", "shop/money.py"]),
+    ("Sessions (`auth.py`) must expire when the customer signs out.", ["shop/auth.py"]),
+    ("Lines wrap: sessions (`auth.py`)\nmust expire.", ["shop/auth.py"]),
+])
+def test_a_file_a_rule_governs_becomes_its_scope(text, governs):
+    assert PathIndex(NAMED).named(text)[0] == governs
+
+
+@pytest.mark.parametrize("text", [
+    "Every behaviour change needs a test; `tests/conftest.py` has a small git repo fixture.",  # this repository's own rule
+    "Measure it with `uv run python bench/speed.py`, before and after.",
+    "Measure every change with bench/speed.py before you push.",
+    "Build test data with the factories in `tests/factories.py`.",
+    "Format money with the helpers in `shop/money.py`.",
+    "The helpers in `shop/money.py` must be used for every amount.",
+    "`shop/money.py` should be preferred over your own rounding.",
+    "Look in `shop/api/` first: pagination is there already.",
+    "Follow the style of `shop/api/orders.py`.",
+    "Use dependency injection, e.g. `shop/api/orders.py`.",
+    "Keep endpoints small, such as the ones in `shop/api/orders.py`.",
+    "`shop/api/orders.py` is a good example of an endpoint.",
+    "In `shop/api/orders.py`, you can see how paging is done.",
+    "Add a line to `CHANGELOG.md` when customers notice the change.",
+    "Set the version in `pyproject.toml`, commit, and push a tag.",
+    "Module map: `shop/auth.py` sign-in, `shop/money.py` amounts.",
+    "Make sure `shop/auth.py` is never slower than before.",
+    "Use the cache unless `shop/auth.py` is involved.",
+    "When writing tests, `tests/factories.py` has what you need.",
+    "When writing tests use `tests/factories.py`.",
+    "Login helpers live in `shop/auth.py`.",
+    "Don't import from `shop/auth.py`.",
+    "When you add a setting document it in `pyproject.toml`.",
+    "Never change the public API without updating `CHANGELOG.md`.",
+    "Every test that needs a customer takes one from `tests/factories.py`.",
+    "All amounts are rounded by `shop/money.py`.",
+    "Config is in `pyproject.toml`.",
+    "`shop/auth.py` can be used without a session.",
+    "`tests/conftest.py` is where fixtures go.",
+    "Don't repeat what `shop/money.py` does.",
+])
+def test_a_file_a_rule_only_mentions_does_not_become_its_scope(text):
+    governs, mentions = PathIndex(NAMED).named(text)
+    assert governs == [] and mentions
+
+
+def test_governed_and_mentioned_files_in_one_rule_are_told_apart():
+    text = "Sessions (`shop/auth.py`) must expire. Test it with the factories in `tests/factories.py`."
+    assert PathIndex(NAMED).named(text) == (["shop/auth.py"], ["tests/factories.py"])
+    many = " ".join(f"`d/f{n}.py` must be fast." for n in range(9))
+    assert PathIndex([f"d/f{n}.py" for n in range(9)]).named(many)[0] == []  # an overview, not a scoped rule
+
+
+def test_a_heading_that_names_a_file_is_about_it():
+    about = PathIndex(NAMED).about
+    assert about(("Auth (shop/auth.py)",)) == ["shop/auth.py"] and about(("shop/api/",)) == ["shop/api/**"]
+    assert about(("API", "shop/api/orders.py", "Paging")) == ["shop/api/orders.py"]
+    for mentioned in (("Use shop/money.py",), ("How shop/money.py works with floats and others",), ("Example: shop/auth.py",)):
+        assert about(mentioned) == []
+
+
+def test_the_output_says_when_the_scope_is_unsure(repo, monkeypatch):
+    monkeypatch.chdir(repo.root)
+    write(repo.root, "tests/conftest.py", "x = 1\n")
+    write(repo.root, "CLAUDE.md", (
+        "# App\n\nIntro.\n\n- Every change needs a test; `tests/conftest.py` has a fixture.\n- Sessions (`session.py`) must expire.\n- Keep it small.\n"
+    ))
+    for args in (["import", "--dry-run"], ["import"]):
+        lines = runner.invoke(app, args).output.splitlines()
+        test, sessions, small = (next(line for line in lines if word in line) for word in ("needs-test", "sessions", "keep-small"))
+        assert "no paths: names tests/conftest.py, but may not be about it" in test
+        assert "paths: app/auth/session.py" in sessions and "may not be" not in sessions + small
+        assert any("1 rule names files it may not be about" in line and "scope: global" in line for line in lines)
 
 
 def test_headings_say_which_files_a_rule_is_about():

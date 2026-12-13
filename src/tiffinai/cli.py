@@ -24,9 +24,10 @@ from .export import TARGETS, export
 from .history import learn as learn_history
 from .history import refresh as refresh_history
 from .history import render_map, task_map
-from .hooks import file_hook, helper_hook, install_claude_hooks, install_mcp_config, prompt_hook
-from .importer import apply_import, expand_sources, plan_import
+from .hooks import file_hook, helper_hook, prompt_hook
+from .importer import apply_import, expand_sources, names, plan_import
 from .index import Index
+from .install import install_claude_hooks, install_mcp_config
 from .project import CACHE_DIR, Project
 from .replay import ReplayError, find_rule, pattern_rule, replay
 from .report import analyse, analyse_all, claude_folders, claude_projects, latest_transcript
@@ -150,7 +151,14 @@ def import_cmd(
             line += ", always sent"
         elif c.paths:
             line += f", paths: {', '.join(c.paths)}"
+        elif d.mentions:
+            line += f", no paths: names {names(d.mentions)}, but may not be about {'it' if len(d.mentions) == 1 else 'them'}"
         typer.echo(line)
+    if unsure := sum(bool(d.mentions) for d in plan.drafts):
+        typer.secho(
+            f"{unsure} rule{' names' if unsure == 1 else 's name'} files {'it' if unsure == 1 else 'they'} may not be about, so no paths were set. "
+            "Look at them: add paths, or scope: global for a rule that always applies.", fg="yellow",
+        )
     if plan.duplicates:
         typer.secho(f"Skipped {len(plan.duplicates)} duplicate(s):", fg="yellow")
         for dup in plan.duplicates:

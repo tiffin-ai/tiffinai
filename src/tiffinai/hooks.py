@@ -17,7 +17,6 @@ from __future__ import annotations
 import json
 import sys
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any, TextIO
 
 from .index import Index
@@ -28,11 +27,6 @@ from .text import estimate_tokens
 # Each hook imports the rest of what it needs itself: Claude waits for both, and they need different parts.
 
 MIN_PROMPT_CHARS = 12
-FILE_TOOLS = "Read|Edit|Write|MultiEdit"
-OLD_FILE_TOOLS = "Edit|Write|MultiEdit"  # what `init` installed before rules were sent on opening a file
-PROMPT_COMMAND = "tiffinai hook prompt"
-POST_EDIT_COMMAND = "tiffinai hook post-edit"
-HELPER_COMMAND = "tiffinai hook subagent-start"
 # Claude Code gives an agent at most 10,000 characters from a hook. Of anything longer it gets the first
 # 2,000 and the name of a file, so a longer text has not been sent.
 LIMIT = 9_800
@@ -317,59 +311,3 @@ def _rules_to_send(project: Project, index: Index, chunks: list, event: dict[str
     if any(c.paths and not c.enforced for c in chunks) and (text := _file_rules(chunks, rel, sent, room)):
         parts.append(text)
     return "\n\n".join([CONTEXT_HEADER, *parts]) if parts else ""
-
-
-def _add_hook(hooks: dict, event: str, command: str, matcher: str | None = None) -> bool:
-    entries = hooks.setdefault(event, [])
-    for entry in entries:
-        for hook in entry.get("hooks", []):
-            if hook.get("command") == command:
-                if matcher and entry.get("matcher") == OLD_FILE_TOOLS and len(entry["hooks"]) == 1:
-                    entry["matcher"] = matcher  # ours, from an older version
-                    return True
-                return False
-    entry: dict[str, Any] = {"hooks": [{"type": "command", "command": command, "timeout": 30}]}
-    if matcher:
-        entry = {"matcher": matcher, **entry}
-    entries.append(entry)
-    return True
-
-
-def _merge_json(path: Path, update) -> bool:
-    data: dict[str, Any] = {}
-    if path.exists():
-        try:
-            data = json.loads(path.read_text(encoding="utf-8") or "{}")
-        except json.JSONDecodeError as exc:
-            raise RuntimeError(f"{path} is not valid JSON; fix it first ({exc})") from exc
-    changed = update(data)
-    if changed:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    return changed
-
-
-def install_claude_hooks(project: Project) -> bool:
-    """Add Tiffin AI's hooks to .claude/settings.json (keeps everything already there)."""
-
-    def update(data: dict) -> bool:
-        hooks = data.setdefault("hooks", {})
-        a = _add_hook(hooks, "UserPromptSubmit", PROMPT_COMMAND)
-        b = _add_hook(hooks, "PostToolUse", POST_EDIT_COMMAND, matcher=FILE_TOOLS)
-        c = _add_hook(hooks, "SubagentStart", HELPER_COMMAND)
-        return a or b or c
-
-    return _merge_json(project.root / ".claude" / "settings.json", update)
-
-
-def install_mcp_config(project: Project) -> bool:
-    """Register the MCP server for this project in .mcp.json."""
-
-    def update(data: dict) -> bool:
-        servers = data.setdefault("mcpServers", {})
-        if "tiffinai" in servers:
-            return False
-        servers["tiffinai"] = {"command": "tiffinai", "args": ["serve"]}
-        return True
-
-    return _merge_json(project.root / ".mcp.json", update)

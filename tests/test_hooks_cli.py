@@ -10,7 +10,8 @@ from tiffinai.approval import Approvals
 from tiffinai.chunk import load_chunks
 from tiffinai.cli import app
 from tiffinai.compile import build_rules
-from tiffinai.hooks import install_claude_hooks, install_mcp_config, file_hook, prompt_hook
+from tiffinai.hooks import file_hook, prompt_hook
+from tiffinai.install import install_claude_hooks, install_mcp_config
 from tiffinai.project import Project
 from tiffinai.report import analyse, claude_project_dir
 
