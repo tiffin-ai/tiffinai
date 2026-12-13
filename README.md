@@ -17,16 +17,16 @@ Why [use-sign-in]: old_login() skips the rate limit. It only stays until the mob
 1 problem to fix. Checked the new lines of 1 file compared with origin/main, with 1 rule from this folder.
 ```
 
-> **Status: early.** What this page describes will be in the next release, 0.4. Version 0.3 on PyPI doesn't have it yet, so install from GitHub as shown below. Expect changes.
+> **Status: early.** Expect changes. If you used version 0.3, see [what is different](#coming-from-03).
 
 ## Install
 
 ```bash
-uv tool install git+https://github.com/tiffin-ai/tiffinai    # or: pipx install git+https://...
+uv tool install tiffinboxai    # or: pipx install tiffinboxai
 tiffinai --help
 ```
 
-You need Python 3.10 or later and git. After the release, `uv tool install tiffinboxai` will do: the package is called `tiffinboxai`, the command `tiffinai`.
+You need Python 3.10 or later and git. The package is called `tiffinboxai`, the command `tiffinai`.
 
 ## For contributors
 
@@ -39,7 +39,7 @@ tiffinai check
 That compares your work, committed or not, with the project's main branch and checks what you added. It **changes nothing in the repository**: no setup, no config, no files to keep out of your pull request. You can also run it without installing anything:
 
 ```bash
-uvx --from git+https://github.com/tiffin-ai/tiffinai tiffinai check
+uvx --from tiffinboxai tiffinai check
 ```
 
 | Command | Checks |
