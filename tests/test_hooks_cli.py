@@ -60,7 +60,8 @@ def test_init_is_idempotent(repo, monkeypatch):
     install_claude_hooks(repo)
     install_mcp_config(repo)
     settings = json.loads((repo.root / ".claude/settings.json").read_text())
-    assert len(settings["hooks"]["PostToolUse"]) == 1
+    assert len(settings["hooks"]["PostToolUse"]) == len(settings["hooks"]["SubagentStart"]) == 1
+    assert settings["hooks"]["SubagentStart"][0]["hooks"][0]["command"] == "tiffinai hook subagent-start"
 
 
 def test_build_fails_on_secret(repo, monkeypatch):
@@ -79,7 +80,16 @@ def test_prompt_hook_outputs_context(repo, monkeypatch):
     assert prompt_hook(io.StringIO(json.dumps(event)), out) == 0
     payload = json.loads(out.getvalue())["hookSpecificOutput"]
     assert payload["hookEventName"] == "UserPromptSubmit"
-    assert "app/auth/session.py" in payload["additionalContext"]
+    assert "Project core" in payload["additionalContext"]
+    assert "app/auth/session.py" not in payload["additionalContext"]  # the map is off...
+    assert run(repo, monkeypatch, "settings", "map", "on").exit_code == 0
+    out = io.StringIO()
+    assert prompt_hook(io.StringIO(json.dumps(event)), out) == 0
+    assert "app/auth/session.py" in out.getvalue()  # ...until you turn it on
+    run(repo, monkeypatch, "settings", "map", "off")
+    out = io.StringIO()
+    assert prompt_hook(io.StringIO(json.dumps(event)), out) == 0
+    assert "app/auth/session.py" not in out.getvalue()
 
 
 def test_prompt_hook_never_fails(tmp_path):
@@ -195,8 +205,14 @@ def run_hook(repo, name, event):
 def test_hooks_load_only_what_they_need(repo, monkeypatch):
     """Claude Code waits for a hook on every prompt and edit: loading the command line took most of that time."""
     run(repo, monkeypatch, "init")
-    done = run_hook(repo, "prompt", {"prompt": "fix the session timeout in the login flow", "cwd": str(repo.root)})
+    prompt = {"prompt": "fix the session timeout in the login flow", "cwd": str(repo.root)}
+    done = run_hook(repo, "prompt", prompt)
+    assert "Project core" in done.stdout and done.stderr.strip() == "exit 0 []"  # without a map, no history
+    run(repo, monkeypatch, "settings", "map", "on")
+    done = run_hook(repo, "prompt", prompt)
     assert "app/auth/session.py" in done.stdout and done.stderr.strip() == "exit 0 ['tiffinai.history']"
+    done = run_hook(repo, "subagent-start", {"cwd": str(repo.root), "session_id": "s", "agent_id": "a", "agent_type": "general-purpose"})
+    assert "Project core" in done.stdout and done.stderr.strip() == "exit 0 []"
     edit = {"tool_input": {"file_path": str(repo.root / "app/auth/login.py")}, "cwd": str(repo.root), "session_id": "s"}
     done = run_hook(repo, "post-edit", edit)
     assert done.stderr.strip() == "exit 0 []"  # no enforced rules, so there is nothing to check...

@@ -7,6 +7,7 @@ from tiffinai.cli import app
 from tiffinai.history import learn, refresh, task_map
 from tiffinai.hooks import prompt_hook
 from tiffinai.index import Index
+from tiffinai.settings import set_map_with_prompts
 
 from .conftest import commit, git
 
@@ -49,6 +50,7 @@ def git_head(repo) -> str:
 def test_prompt_hook_sees_new_commits_without_learn(repo, monkeypatch):
     monkeypatch.chdir(repo.root)
     assert runner.invoke(app, ["init"]).exit_code == 0
+    set_map_with_prompts(repo, True)
     commit(repo.root, "Add refund handling to billing", REFUND, T + 5 * 86400)
 
     out = io.StringIO()

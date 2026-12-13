@@ -2,15 +2,22 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from .chunk import PRIORITY_RANK, Chunk
-from .history import MapEntry, render_map, task_map
 from .index import Index
 from .project import Project
 from .text import any_glob, estimate_tokens, shares_enough
 
+if TYPE_CHECKING:  # the hooks need it only when the map goes along with the prompts
+    from .history import MapEntry
+
 DEFAULT_BUDGET = 1500
+# The most a map of 8 files took for 40 commit subjects of this repository (215 to 481 tokens). When the map is
+# left out, its share stays unused: if rules grew into it, leaving it out would save nothing.
+MAP_SHARE = 500
 FILE_BUDGET = 1500  # tokens of rules sent when the agent opens one file; the rest come with the next file they match
 MAP_FILES_FOR_RULES = 3  # how many of the map's top files may bring their path rules along
 
@@ -35,9 +42,10 @@ class Context:
         parts: list[str] = []
         if self.core.strip():
             parts.append(self.core.strip())
-        map_text = render_map(self.map)
-        if map_text:
-            parts.append(map_text)
+        if self.map:
+            from .history import render_map
+
+            parts.append(render_map(self.map))
         if self.picked:
             lines = ["Project rules for this task:"]
             by_type: dict[str, list[Pick]] = {}
@@ -66,13 +74,15 @@ def _about_task(chunk: Chunk, task: str) -> bool:
 
 
 def select_rules(
-    chunks: list[Chunk], index: Index, task: str, files: list[str], budget: int, likely: list[str] = ()
+    chunks: list[Chunk], index: Index, task: str, files: list[str], budget: int, likely: list[str] = (),
+    told: Callable[[str, str], bool] = lambda _name, _text: False,
 ) -> tuple[list[Pick], list[Pick]]:
     """Pick the chunks that apply, packed into ``budget``: global ones, then rules whose paths match
     ``files`` (named by the task or edited by the agent), then rules whose paths match ``likely``
-    files (the top of the map: a guess, so they rank lower), then text matches."""
+    files (the top of the map: a guess, so they rank lower), then text matches. Those the agent was
+    ``told`` before are left out first, so they take no room from the others."""
     # Rules with an `enforce` field are checked as code, never sent as text.
-    by_id = {c.id: c for c in chunks if not c.enforced}
+    by_id = {c.id: c for c in chunks if not c.enforced and not told(c.id, c.render())}
     candidates: dict[str, Pick] = {}
 
     for c in by_id.values():
@@ -127,18 +137,31 @@ def build_context(
     map_size: int = 8,
     edited: list[str] | None = None,
     guess_files: bool = True,
+    told: Callable[[str, str], bool] = lambda _name, _text: False,
 ) -> Context:
     """``edited``: files the agent already edited this session. They steer the map, and rules
     attached to their paths apply, just like files the task names. ``guess_files``: also send the
-    rules for the map's top files. The hooks don't: those rules come once the agent opens the files."""
+    rules for the map's top files. The hooks don't: those rules come once the agent opens the files.
+    ``told`` says which texts the agent has already, by name: they are left out.
+
+    Without the map, or once core.md has been sent, the room they would take stays empty."""
     edited = [project.rel(f) for f in (edited or [])]
     files = list(dict.fromkeys([project.rel(f) for f in (files or [])] + edited))
-    entries = task_map(project, index, task, k=map_size, edited=edited) if with_map else []
+    entries, map_tokens = [], MAP_SHARE
+    if with_map:
+        from .history import render_map, task_map
+
+        entries = task_map(project, index, task, k=map_size, edited=edited)
+        map_tokens = estimate_tokens(render_map(entries))
     # Only the map's best guesses bring their path rules along: a file ranked 6th is too weak a
     # guess to justify sending the rules attached to it.
     likely = [e.path for e in entries[:MAP_FILES_FOR_RULES] if e.path not in files] if guess_files else []
     core = project.core_text()
-    map_tokens = estimate_tokens(render_map(entries))
     rule_budget = max(0, budget - estimate_tokens(core) - map_tokens)
-    picked, overflow = select_rules(index.all_chunks(), index, task, files, rule_budget, likely)
-    return Context(task, core, entries, picked, overflow, budget)
+    picked, overflow = select_rules(index.all_chunks(), index, task, files, rule_budget, likely, told)
+    return Context(task, "" if told("core", core) else core, entries, picked, overflow, budget)
+
+
+def essentials(project: Project, index: Index, told: Callable[[str, str], bool]) -> Context:
+    """What applies whatever the task is: core.md and the rules for the whole project."""
+    return build_context(project, index, "", with_map=False, told=told)

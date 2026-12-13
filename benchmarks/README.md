@@ -30,7 +30,7 @@ Only rules a script can check are scored, so this is a sample of the rulebook. `
 ## What to keep in mind
 
 - **The agent can't run tests**, in any condition. Scores are lower than for an agent that can.
-- **Some repos have no `CLAUDE.md` or `AGENTS.md`**, such as both Django ones here. There, the `full` condition adds nothing, and `tiffin` gives the map but no rules. The command says so.
+- **Some repos have no `CLAUDE.md` or `AGENTS.md`**, such as both Django ones here. There, the `full` condition adds nothing, and `tiffin` gives only the MCP tools, or with `--map` also the starting map, but no rules. The command says so.
 - **Rules are imported, not reviewed.** Where a repo has instructions, `tiffin` gets what `tiffinai import` makes of them as they were at that commit. A person would improve them.
 - **A model may have seen the real change** in its training data. That helps every condition alike. Newer commits are safer.
 
@@ -41,6 +41,30 @@ These repos are other people's code.
 - It runs only in Docker, as the image's own user, with no network, no folders or settings of this computer, no extra privileges, and limits on memory, processor and time. Only building the image uses the network.
 - Claude Code itself runs on your computer, so the copy it works in is stripped first: the repo's `.claude/` settings, hooks, skills and agents are deleted (hooks are commands), and so is any `.context/`. Its instruction files and rules stay, in the conditions that use them.
 - The download has no git hooks and no Git LFS, and is never checked out.
+
+## What Tiffin AI adds itself
+
+`context_overhead.py` plays fixed, made-up sessions against the hooks and the MCP server, and counts what they send. It runs no AI, so it is free and gives the same numbers every time. Run it on two versions when you change what is sent:
+
+```bash
+uv run python benchmarks/context_overhead.py --rev 9541f23   # an older version, with the same examples
+uv run python benchmarks/context_overhead.py                 # the code as it is
+```
+
+Estimated tokens, before (`9541f23`) and after the map stopped going along with every prompt:
+
+| Example | Sent before | Sent after | Read again before | Read again after |
+| --- | ---: | ---: | ---: | ---: |
+| One request | 830 | 529 | 2,119 | 1,216 |
+| Five requests | 2,505 | 956 | 30,091 | 14,006 |
+| Five requests, compacted halfway | 3,290 | 1,755 | 18,856 | 11,168 |
+| Two helpers | 1,261 | 1,144 | 2,410 | 1,875 |
+| This repository, ten of its commit subjects as prompts | 4,561 | 366 | 21,296 | 2,330 |
+| MCP instructions and tool names | 119 | 121 | | |
+
+The main conversation got exactly the same rules both times. The general-purpose helper got two more, which it had been missing.
+
+**This is not a saving on your bill.** It is only what Tiffin AI adds, which is a small part of a session. Whether an agent without the map reads more files to find its way is not measured here: that takes `tiffinai eval outcome` with `--map` and `--no-map`.
 
 ## Adding a repo
 

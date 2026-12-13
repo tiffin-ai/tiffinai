@@ -17,6 +17,7 @@ import pytest
 from tiffinai.compile import build_rules
 from tiffinai.history import learn
 from tiffinai.index import Index
+from tiffinai.settings import set_map_with_prompts
 
 from .conftest import write
 
@@ -86,7 +87,7 @@ def client(repo):
 def test_server_starts_and_answers(client):
     started = client.start()
     assert started["serverInfo"]["name"] == "tiffinai"
-    assert '"Context from Tiffin AI" section already has' in started["instructions"]  # so the map isn't fetched twice
+    assert "don't call get_context for them" in started["instructions"]  # the hooks send the rules
     tools = {t["name"] for t in client.request("tools/list")["tools"]}
     assert tools == {"get_context", "map_files", "expand", "search"}
     assert "check" not in started["instructions"]  # no enforced rules here, so there is nothing to check
@@ -94,6 +95,18 @@ def test_server_starts_and_answers(client):
     assert "Project core" in context and "app/auth/session.py" in context
     core = client.request("resources/read", uri="context://core")["contents"][0]["text"]
     assert core == "# Project core\n"
+
+
+def test_with_the_map_on_agents_are_told_that_prompts_have_it(client, repo):
+    set_map_with_prompts(repo, True)
+    server = Client(repo.root)
+    try:
+        assert '"Context from Tiffin AI" section already has' in server.start()["instructions"]  # so it isn't fetched twice
+        assert "app/auth/session.py" in server.call("map_files", task="fix the session timeout in the login flow")
+    finally:
+        server.proc.kill()
+        server.proc.wait()
+    assert "app/auth/session.py" in (client.start() and client.call("map_files", task="fix the session timeout in the login flow"))
 
 
 def test_check_is_offered_when_there_are_rules_to_enforce(client, repo):
@@ -150,4 +163,5 @@ def test_server_works_with_mcp_1(monkeypatch):
     old_sdk.FastMCP = object()
     monkeypatch.setitem(sys.modules, "mcp.server.mcpserver", None)  # importing it raises ImportError
     monkeypatch.setitem(sys.modules, "mcp.server.fastmcp", old_sdk)
+    monkeypatch.delitem(sys.modules, "tiffinai.mcp_server", raising=False)  # another test may have loaded it
     assert runpy.run_module("tiffinai.mcp_server")["FastMCP"] is old_sdk.FastMCP

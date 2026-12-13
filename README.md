@@ -150,9 +150,11 @@ tiffinai export -t claude -t cursor -t agents  # each tool's own rule format, an
 tiffinai check                                 # any agent that can run a command
 ```
 
-With the Claude Code hooks, an edit that breaks a rule is answered right away, and a rule's text is sent when the agent first opens a file it is about. `init` is for people who look after a project: it writes to the repository. Contributors never need it.
+With the Claude Code hooks, an edit that breaks a rule is answered right away, and a rule's text is sent when the agent first opens a file it is about. Each rule is sent once. Helpers (subagents) get the rules for the whole project too, which Claude Code doesn't pass on to them. `init` is for people who look after a project: it writes to the repository. Contributors never need it.
 
-It can also give the agent a starting map of files that similar past changes touched. See [docs/agents.md](docs/agents.md).
+It can also give the agent a starting map of files that similar past changes touched. That is off unless you turn it on with `tiffinai settings map on`. See [docs/agents.md](docs/agents.md).
+
+**Are the rules followed?** `tiffinai rework` shows how often agents got an edit right the first time, which rules they keep breaking, and whether they fixed it in the same request. It keeps counts on your computer, never code, prompts or file names, and you can [look at them, turn them off or delete them](docs/measuring.md#rework).
 
 ## Also in the box
 
@@ -162,6 +164,7 @@ These came first and still work. They are for looking at how you use coding agen
 | --- | --- |
 | `tiffinai map`, `route`, `explain` | Which files and rules fit a task, and why |
 | `tiffinai report`, `savings` | What your Claude Code and Codex sessions spent tokens on |
+| `tiffinai overhead` | How many of those tokens Tiffin AI added itself (estimated) |
 | `tiffinai dashboard` | The same, and your experiments, in a local web page |
 | `tiffinai eval`, `bench` | Whether the map, the rules or another model make a difference, measured on real changes |
 
@@ -179,7 +182,9 @@ All of it runs on your computer. Details and limits are in [docs/measuring.md](d
 | `tiffinai build` | Check the rule files for mistakes, secrets and prompt injection, and index them |
 | `tiffinai export` | Write the rules in each agent's own format |
 | `tiffinai learn`, `map`, `route`, `explain` | Project history, and the context a task would get |
-| `tiffinai eval`, `bench`, `report`, `savings`, `dashboard` | Measuring |
+| `tiffinai rework` | How often agents break the rules, and whether they put it right |
+| `tiffinai settings` | Turn the map with every prompt, or the counting for `rework`, on or off |
+| `tiffinai eval`, `bench`, `report`, `overhead`, `savings`, `dashboard` | Measuring |
 | `tiffinai serve` | Run the MCP server |
 
 `check` ends with exit code 0 when there is nothing to fix, 1 when a rule was broken, and 2 when it could not check.
@@ -191,6 +196,8 @@ All of it runs on your computer. Details and limits are in [docs/measuring.md](d
 - **Replace review.** It is meant to take the repeated comments off a reviewer's hands. We have not measured how much time that saves.
 
 ## Coming from 0.3
+
+**The starting map no longer goes along with every prompt.** It took 200 to 500 tokens each time, and we have not seen it make an agent's work cheaper. `tiffinai map`, the MCP tools and the dashboard are as they were, and `tiffinai settings map on` brings it back for a project. Run `tiffinai init` again to add the new hook for helpers.
 
 Two things `tiffinai check` does have changed on purpose:
 

@@ -13,7 +13,7 @@ from typing import List, Optional
 
 import typer
 
-from . import __version__, bench, contribution, outcome, savings
+from . import __version__, bench, contribution, outcome, rework, savings
 from .approval import Approvals, named_files, visible
 from .chunk import Chunk, load_chunks
 from .codex_usage import read_codex_ledger
@@ -24,7 +24,7 @@ from .export import TARGETS, export
 from .history import learn as learn_history
 from .history import refresh as refresh_history
 from .history import render_map, task_map
-from .hooks import file_hook, install_claude_hooks, install_mcp_config, prompt_hook
+from .hooks import file_hook, helper_hook, install_claude_hooks, install_mcp_config, prompt_hook
 from .importer import apply_import, expand_sources, plan_import
 from .index import Index
 from .project import CACHE_DIR, Project
@@ -32,6 +32,7 @@ from .replay import ReplayError, find_rule, pattern_rule, replay
 from .report import analyse, analyse_all, claude_folders, claude_projects, latest_transcript
 from .route import DEFAULT_BUDGET, build_context
 from .scaffold import init_project
+from .settings import counting, map_with_prompts, own_file, project_file, set_counting, set_map_with_prompts
 from .text import estimate_tokens
 
 app = typer.Typer(
@@ -469,6 +470,76 @@ def savings_cmd(
         typer.echo(f"No Claude Code or Codex requests found on this computer since {since}.")
 
 
+@app.command("rework")
+def rework_cmd(
+    days: int = typer.Option(30, "--days", min=1, help="How many days to look at, today included."),
+    as_json: bool = typer.Option(False, "--json", help="Print the numbers as JSON."),
+    stored: bool = typer.Option(False, "--stored", help="Show everything that is kept for this project, as it is."),
+    delete: bool = typer.Option(False, "--delete", help="Delete everything that is kept for this project."),
+    yes: bool = typer.Option(False, "--yes", "-y", help="With --delete: don't ask first."),
+) -> None:
+    """How often agents break this project's rules, and whether they put it right in the same request."""
+    project = _project()
+    if stored:
+        typer.echo(json.dumps(rework.stored(project), indent=2))
+        return
+    if delete:
+        if not rework.db_path(project).exists():
+            typer.echo("Nothing is kept for this project.")
+            return
+        if not yes:
+            typer.confirm(f"Delete every number in {rework.db_path(project)}?", abort=True)
+        rework.delete(project)
+        typer.echo("Deleted." + (" New edits are still counted. To stop that: tiffinai settings rework off" if counting() else ""))
+        return
+    since = (date.today() - timedelta(days=days - 1)).isoformat()
+    found = rework.load(project, since, counting(), load_chunks(project.context_dir, project.root)[0])
+    typer.echo(json.dumps(found.to_dict(), indent=2) if as_json else found.render())
+
+
+@app.command()
+def overhead(
+    days: int = typer.Option(30, "--days", min=1, help="How many days of sessions to measure, today included."),
+    as_json: bool = typer.Option(False, "--json", help="Print the numbers as JSON."),
+) -> None:
+    """How many tokens Tiffin AI itself adds to your sessions (estimated)."""
+    from . import overhead as own
+
+    project = _project()
+    _index(project, need_chunks=False).close()
+    expect = own.expected(project)
+    folders = claude_folders(project.root)
+    measured = analyse_all(folders, since=(date.today() - timedelta(days=days - 1)).isoformat()) if folders else None
+    if as_json:
+        typer.echo(json.dumps({"expected": expect, "measured": measured.to_dict()["own"] if measured else None}, indent=2))
+    else:
+        typer.echo(own.render(expect, measured))
+
+
+@app.command()
+def settings(
+    name: Optional[str] = typer.Argument(None, help="map or rework. Leave it out to see both."),
+    value: Optional[str] = typer.Argument(None, help="on or off."),
+) -> None:
+    """See or change the two settings: the map with every prompt, and the counting of edits."""
+    project = _project()
+    known = {
+        "map": ("Send the starting map with every prompt", lambda: map_with_prompts(project), lambda on: set_map_with_prompts(project, on), project_file(project), "this project"),
+        "rework": ("Count edits and broken rules for `tiffinai rework`", counting, set_counting, own_file(), "all projects on this computer"),
+    }
+    if name is not None and name not in known or (value is not None and value not in ("on", "off")):
+        raise typer.BadParameter("Use: tiffinai settings map on|off, or: tiffinai settings rework on|off")
+    if name and value:
+        try:
+            known[name][2](value == "on")
+        except (ValueError, OSError) as error:
+            typer.secho(str(error), fg="red", err=True)
+            raise typer.Exit(1) from None
+    for key, (what, read, _set, path, scope) in known.items():
+        if name in (None, key):
+            typer.echo(f"{key:<7} {'on' if read() else 'off':<4} {what} ({scope}; {path})")
+
+
 @eval_app.command("map")
 def eval_map(
     n: int = typer.Option(40, "-n", help="How many recent changes to score."),
@@ -524,6 +595,7 @@ def eval_outcome(
     ),
     setup: Optional[str] = typer.Option(None, help="Command run in each copy before the agent starts, e.g. 'uv sync'."),
     test: Optional[str] = typer.Option(None, help="Command run in each copy after the agent; exit code 0 counts as passed."),
+    with_map: Optional[bool] = typer.Option(None, "--map/--no-map", help="Whether Tiffin AI sends its map with the prompt. Default: as set for this project."),
     claude: str = typer.Option("claude", help="The Claude Code command, if it is not on PATH as `claude`."),
     dry_run: bool = typer.Option(False, "--dry-run", help="List the tasks and what each condition gets, and run nothing."),
     yes: bool = typer.Option(False, "--yes", "-y", help="Start without asking first."),
@@ -542,6 +614,7 @@ def eval_outcome(
         typer.secho(str(exc), fg="red")
         raise typer.Exit(1)
     tasks, conditions, runs = plan.tasks, plan.conditions, plan.runs
+    with_map = map_with_prompts(project) if with_map is None else with_map
 
     say(f"Tasks ({len(tasks)}): each starts from the commit's parent; the agent gets the commit's {'message' if full_message else 'subject'}.")
     for t in tasks:
@@ -551,7 +624,7 @@ def eval_outcome(
     for c in conditions:
         files = "the repo's CLAUDE.md, AGENTS.md and rule folders as they were" if c.instructions else "no CLAUDE.md, AGENTS.md or rule folders"
         extra = (
-            f"; Tiffin AI with your current .context/ ({plan.rules} rules), history up to the parent, hooks and MCP server"
+            f"; Tiffin AI with your current .context/ ({plan.rules} rules), history up to the parent, hooks and MCP server, {'the map with the prompt' if with_map else 'no map with the prompt'}"
             if c.tiffin
             else ""
         )
@@ -576,6 +649,7 @@ def eval_outcome(
         setup_cmd=setup,
         test_cmd=test,
         claude=found,
+        map=with_map,
     )
     _show_outcome(outcome.run_outcome(project, tasks, opts, runner=outcome.run_claude, progress=_to_stderr), as_json)
 
@@ -707,6 +781,7 @@ def bench_run(
     max_turns: int = typer.Option(40, help="Stop a run after this many model turns."),
     timeout: int = typer.Option(20, help="Stop a run after this many minutes."),
     resume: bool = typer.Option(False, "--resume", help="Finish each repo's newest unfinished benchmark instead."),
+    with_map: bool = typer.Option(False, "--map/--no-map", help="Let Tiffin AI send its map with the prompt. It is off unless a project turns it on."),
     claude: str = typer.Option("claude", help="The Claude Code command, if it is not on PATH as `claude`."),
     dry_run: bool = typer.Option(False, "--dry-run", help="Show what would run, and run nothing."),
     yes: bool = typer.Option(False, "--yes", "-y", help="Start without asking first."),
@@ -738,13 +813,14 @@ def bench_run(
             tasks = bench.verified_tasks(repo, project, n)
             opts = outcome.Options(
                 conditions=tuple(names), repeats=repeat, max_turns=max_turns, model=model, timeout_s=timeout * 60,
-                external=True, image=bench.image_name(repo),
+                external=True, image=bench.image_name(repo), map=with_map,
             )
             runs = len(tasks) * len(names) * repeat
         plans.append((repo, project, tasks, opts, saved, runs))
         typer.echo(f"{repo.name}: {len(tasks)} tasks x {len(opts.conditions)} conditions x {opts.repeats} repeats, {runs} runs to do, {opts.model}")
         if not bench.has_instructions(repo, project):
-            typer.echo("  It has no CLAUDE.md or AGENTS.md: `full` adds nothing here, and `tiffin` gives the map but no rules.")
+            gives = "the map but no rules" if opts.map else "only its MCP tools. Add --map to test the map"
+            typer.echo(f"  It has no CLAUDE.md or AGENTS.md: `full` adds nothing here, and `tiffin` gives {gives}.")
     total = sum(p[-1] for p in plans)
     if not total or dry_run:
         typer.echo(f"Dry run: {total} Claude Code runs would start; nothing was run." if dry_run else "Nothing to run.")
@@ -812,6 +888,12 @@ def dashboard(
 def hook_prompt() -> None:
     """UserPromptSubmit hook."""
     raise typer.Exit(prompt_hook(sys.stdin, sys.stdout))
+
+
+@hook_app.command("subagent-start")
+def hook_subagent_start() -> None:
+    """SubagentStart hook."""
+    raise typer.Exit(helper_hook(sys.stdin, sys.stdout))
 
 
 @hook_app.command("post-edit")

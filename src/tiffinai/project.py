@@ -10,8 +10,8 @@ from pathlib import Path
 CONTEXT_DIR = ".context"
 CACHE_DIR = ".tiffinai"
 CORE_FILE = "core.md"
-# The prompt hook starts its text with this; finding it in a transcript means the prompt got a map.
-CONTEXT_HEADER = "Context from Tiffin AI:"
+CONTEXT_HEADER = "Context from Tiffin AI:"  # what the hooks send starts with this
+MAP_HEADER = "Files most likely to matter for this task"  # and finding this in it means that there was a map
 
 
 def run_git(root: Path, *args: str, check: bool = False) -> str:
