@@ -116,6 +116,23 @@ tiffinai bench run django-rest-framework -n 3 --repeat 1 --model claude-sonnet-5
 
 Other people's code never runs on your computer, only in Docker containers with no network and no access to your files. See [benchmarks/README.md](benchmarks/README.md) for how it works and how to add a repo.
 
+## Savings
+
+```
+tiffinai savings
+```
+
+Replays the Claude Code work already on your computer, in every project, as if Claude Code had compacted the conversation at another size, and tells you whether that would have cost less. It reads Claude Code's own transcripts and your user settings, sends nothing anywhere, and adds nothing to Claude's context.
+
+- **What you spent is the yardstick.** Requests, sizes, cache use and prices are real. Two things are estimated: the requests that write summaries, which transcripts leave out, and what follows an added compaction, which is learned from your own compactions on the same model.
+- **It only suggests one change:** going back to "auto", the size Anthropic tunes for each model, if you set a bigger one. And only when every check agrees: the whole 95% range shows a saving, so does a recovery far worse than yours was, and so do the numbers without any one of your sessions. Otherwise it says why not.
+- **With fewer than 5 compactions in 3 separate sessions there is no estimate.** Forked sessions count as one.
+- **It checks itself.** Each run remembers your setting and the forecast in `~/.tiffinai/savings.json`. After you change the setting, later runs show the cost, requests and context per prompt before and after, next to the forecast as it was first made.
+
+**How accurate is it? Rough.** In our own testing the replay missed the accuracy limits we had set for it. Take the suggestion as something to try and check, not as a promise.
+
+It also shows what your sessions start with, and what the same tokens would cost on the next cheaper model. It can't tell whether Claude's work would have been as good.
+
 ## Dashboard
 
 ```bash
@@ -203,6 +220,7 @@ The output is a draft: review each file, then run `tiffinai build`. Running `imp
 | `tiffinai report` | Token breakdown of the latest Claude Code session |
 | `tiffinai report --all` | Every session added up, with the work before Claude's first edit compared with and without the map |
 | `tiffinai report --all --days 30 --json` | The same for the last 30 days, as JSON |
+| `tiffinai savings` | Replay your past Claude Code work under other settings, and show which would have cost less (`--days 30`, `--json`) |
 | `tiffinai dashboard` | Open the local web page: usage, and running and comparing experiments |
 | `tiffinai serve` | Run the MCP server (stdio) |
 

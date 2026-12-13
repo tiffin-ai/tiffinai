@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import functools
 import json
+import os
 import sys
 from datetime import date, timedelta
 from pathlib import Path
@@ -11,9 +12,10 @@ from typing import List, Optional
 
 import typer
 
-from . import __version__, bench, outcome
+from . import __version__, bench, outcome, savings
 from .checks import run_checks
 from .chunk import load_chunks
+from .codex_usage import read_codex_ledger
 from .compile import BuildResult, build_rules
 from .evaluate import score_map
 from .export import TARGETS, export
@@ -23,8 +25,8 @@ from .history import render_map, task_map
 from .hooks import file_hook, install_claude_hooks, install_mcp_config, prompt_hook
 from .importer import apply_import, expand_sources, plan_import
 from .index import Index
-from .project import Project
-from .report import analyse, analyse_all, claude_folders, latest_transcript
+from .project import CACHE_DIR, Project
+from .report import analyse, analyse_all, claude_folders, claude_projects, latest_transcript
 from .route import DEFAULT_BUDGET, build_context
 from .scaffold import init_project
 from .text import estimate_tokens
@@ -321,6 +323,38 @@ def report(
         typer.secho("No Claude Code transcript found for this project. Pass one with --transcript.", fg="red")
         raise typer.Exit(1)
     typer.echo(analyse(path).render())
+
+
+@app.command("savings")
+def savings_cmd(
+    days: int = typer.Option(30, "--days", min=1, help="How many days of work to look at, today included."),
+    as_json: bool = typer.Option(False, "--json", help="Print the numbers as JSON."),
+) -> None:
+    """Where the money for Claude Code and Codex went, and which settings would have cost less."""
+    today = date.today()
+    since = (today - timedelta(days=days - 1)).isoformat()
+    windows = savings.windows_set()
+    ledger = savings.read_ledger(claude_projects(), since)
+    claude = savings.find_savings(ledger, windows, since)
+    claude.from_env = "CLAUDE_CODE_AUTO_COMPACT_WINDOW" in os.environ
+    memory = Path.home() / CACHE_DIR / "savings.json"
+    runs = savings.load_runs(memory)
+    if claude.requests:
+        runs = savings.note_run(runs, today.isoformat(), windows, claude.forecast())
+        try:
+            memory.parent.mkdir(parents=True, exist_ok=True)
+            memory.write_text(json.dumps({"runs": runs}, indent=2), encoding="utf-8")
+        except OSError as error:
+            _to_stderr(f"Could not remember this run, so a later one can't check the forecast: {error}")
+    claude.change = savings.last_change(runs, ledger)
+    codex = savings.find_savings(read_codex_ledger(since=since), {}, since, agent=savings.CODEX)
+    found = [r for r in (claude, codex) if r.requests or r.unknown]
+    if as_json:
+        typer.echo(json.dumps({r.agent: r.to_dict() for r in found}, indent=2))
+    elif found:
+        typer.echo("\n\n".join([*(r.render() for r in found), savings.FOOTER]))
+    else:
+        typer.echo(f"No Claude Code or Codex requests found on this computer since {since}.")
 
 
 @eval_app.command("map")
