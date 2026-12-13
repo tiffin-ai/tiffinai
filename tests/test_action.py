@@ -79,3 +79,9 @@ def test_tiffins_own_rules_work():
     assert errors == [] and {"text-encoding", "hooks-never-raise", "new-dependency", "lockfile-in-step"} <= set(rules)
     assert all(rule_problems(c) == [] and c.why and c.paths for c in rules.values())
     assert rules["new-dependency"].trial and rules["lockfile-in-step"].command == "uv lock --check"
+
+
+def test_the_readme_says_what_a_pull_request_can_still_change():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    paragraph = next(p for p in readme.split("\n\n") if "branch the pull request goes to" in p)
+    assert "can still change the workflow file" in paragraph

@@ -55,6 +55,8 @@ In a fork, the main branch is the original project's if you have a remote called
 
 A line that already broke a rule stays your predecessor's problem when you move it, indent it or edit another part of it. If nothing was checked, because the project has no rules or none is about your files, it says so. It never calls that a pass.
 
+Code you move to a place where a rule newly applies is checked there, all of it, also when you rename a whole file. Moving it within the area a rule covers, or out of it, changes nothing.
+
 **If a rule runs a command,** such as the project's linter, Tiffin AI shows it to you and asks first. See [Commands](#commands-that-rules-run).
 
 ## For maintainers
@@ -126,7 +128,7 @@ jobs:
           trial: "true"                # remove to make problems fail the check
 ```
 
-Problems show up on the changed lines, with a summary page for the run. The rules come from the **branch the pull request goes to**, so nobody can switch off a rule in the same change that breaks it. A rule added in a pull request counts from the moment it is merged. Settings and security notes are in [docs/github-action.md](docs/github-action.md).
+Problems show up on the changed lines, with a summary page for the run. The rules come from the **branch the pull request goes to**, so nobody can switch off a rule in the same change that breaks it. A pull request can still change the workflow file itself, and with it whether the check runs at all, so look at changes to `.github/` yourself. A rule added in a pull request counts from the moment it is merged. Settings and security notes are in [docs/github-action.md](docs/github-action.md).
 
 ## Commands that rules run
 
