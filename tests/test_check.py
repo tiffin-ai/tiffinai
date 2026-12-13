@@ -42,6 +42,7 @@ def fork(repo: Project, tmp_path: Path) -> Project:
     commit(repo.root, "Add the rules", {
         ".context/rules/no-print.md": NO_PRINT,
         "app/old.py": "def old():\n    print('old')\n    return 1\n",
+        "Makefile": "all:\n",
     }, 1_700_500_000)
     root = tmp_path / "clone"
     subprocess.run(["git", "clone", "-q", "-c", "core.autocrlf=false", str(repo.root), str(root)], check=True, capture_output=True)
@@ -512,6 +513,40 @@ def test_a_failure_that_cannot_be_placed_blocks(linted, lines):
     says(linted, *lines, trial=True)
     report, text = linter_run(linted)
     assert not report.failed and not clean(report) and "On trial" in text
+
+
+@pytest.mark.parametrize("line", [
+    "  app/auth/login.py:7:1: E7 bad",  # a file that is there, but not part of this change
+    "\tapp/auth/login.py(7,1): E7 bad",
+    "  app/auth/session.py:7:1: E7 bad",  # deleted by this change
+    "  app/auth/session.py(7) E7 bad",
+    "  app/long_gone.py:7: E7 bad",  # deleted some time ago
+    "  Makefile:7: E7 bad",  # deleted by this change, and without an ending to know it by
+])
+def test_an_indented_error_in_another_file_is_an_error_of_its_own(linted, line):
+    (linted.root / "app/auth/session.py").unlink()
+    git(linted.root, "rm", "-q", "Makefile")
+    says(linted, "app/old.py:2:1: E2 bad", line, "      its_code(1)")
+    report, text = linter_run(linted)
+    assert report.failed and not clean(report)
+    assert [v.message for v in report.result.elsewhere] == ["Lint failed: E2 bad"]
+    assert line.strip() in report.result.blocking[0].message and "its_code(1)" in report.result.blocking[0].message
+
+
+@pytest.mark.parametrize("more", [
+    ["    sleep(5)", "    ^^^^^^^^"],
+    ["    time.sleep(5)", "         ^"],
+    ["    run(5)"],  # there is a file called run
+    ["    if x[1:2]: call(3)", "    url = 'http://example.test:80/a.py'"],
+    ["    expected str, but got int", "    because of line 12:", "    see the docs"],
+    ["    3 | x = app.config(7)", "      | ^"],
+])
+def test_other_indented_lines_stay_with_the_error_above(linted, more):
+    write(linted.root, "run", "#!/bin/sh\n")
+    says(linted, "app/old.py:2:1: E2 bad", *more, "Found 1 error.")
+    report, _ = linter_run(linted)
+    assert not report.failed and report.result.violations == []
+    assert [v.message for v in report.result.elsewhere] == ["\n".join(["Lint failed: E2 bad", *more])]
 
 
 def test_one_failing_group_is_not_hidden_by_another(linted, monkeypatch):

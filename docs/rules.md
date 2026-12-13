@@ -41,7 +41,7 @@ The rule's `why` is shown with the problem, so write it for someone who has neve
 | in a changed file, on a line that was there before or was only moved within the rule's `paths` | It is listed under "On lines you did not change, please look", and doesn't block |
 | anywhere else, or has no place: another file, a crash, no output | It blocks. Nobody can tell that the change didn't cause it |
 
-With `mode: trial` nothing blocks. An error can be placed if its line starts with `file:12: message` or `file(12): message`, so let your linter print that (for ruff: `--output-format concise`). Lines that only count, such as "Found 3 errors", are left out. A wrapper such as `make` or `npm run` adds lines of its own that can't be placed, so name the tool itself in `cmd`.
+With `mode: trial` nothing blocks. An error can be placed if its line starts with `file:12: message` or `file(12): message`, so let your linter print that (for ruff: `--output-format concise`). Indented lines below an error, such as the code it is about, are shown with it, unless they start with a file and a line number of their own. Lines that only count, such as "Found 3 errors", are left out. A wrapper such as `make` or `npm run` adds lines of its own that can't be placed, so name the tool itself in `cmd`.
 
 **Which files.** `paths` are globs with `**`, `*`, `?` and `{a,b}`. A check without `paths` is about every text file except `.context/` itself.
 

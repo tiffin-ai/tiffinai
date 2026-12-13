@@ -192,11 +192,47 @@ def _only_counts(line: str) -> bool:
     return set(words) <= _COUNTING and (not words or any(c.isdigit() for c in line))
 
 
-def read_output(project: Project, output: str, paths: Iterable[str]) -> tuple[list[tuple[str, int, str]], list[str]]:
+_PLACE = re.compile(r"[:(](\d+)(?:[:,]\d+)?\)?:?\s*(.*)")
+_PLACE_IN_BRACKETS = re.compile(r"\(\d+(?:,\d+)?\)\s*:")
+_FILE_AND_LINE = re.compile(r"((?:[A-Za-z]:/)?[^:()\"'<>|]+)([:(]\d+.*)")
+_ANY_FILE = re.compile(r"\S*[^/.\s]\.[A-Za-z][\w+]{0,9}")
+
+
+def _is_place(name: str, after: str) -> bool:
+    """Whether ``name`` with ``after`` is a line of that file. Code can look just like it: ``run(5)`` is a
+    call, also when there is a file called run."""
+    return bool(_PLACE.match(after)) and (after[0] == ":" or "." in name or "/" in name or bool(_PLACE_IN_BRACKETS.match(after)))
+
+
+def _names_a_line(project: Project, line: str, known: list[str]) -> bool:
+    """Whether a line starts with a file and a line number: a file the change touched or deleted, one of
+    the project's, or a name that can only be a file's. The last finds files that are long gone."""
+    if any(line.startswith(name) and _is_place(name, line[len(name) :]) for name in known):
+        return True
+    if not (m := _FILE_AND_LINE.match(line)):
+        return False
+    name, after = m[1], m[2]
+    try:
+        there = (project.root / name).is_file()
+    except (OSError, ValueError):  # no such name is possible: it is code
+        there = False
+    if there:
+        return _is_place(name, after)
+    sure = re.match(r":\d+(?::|\s|$)", after) or re.match(r":\d+:\d+(?::|\s|$)", after) or _PLACE_IN_BRACKETS.match(after)
+    return bool(sure and _ANY_FILE.fullmatch(name))
+
+
+def read_output(
+    project: Project, output: str, paths: Iterable[str], gone: Iterable[str] = ()
+) -> tuple[list[tuple[str, int, str]], list[str]]:
     """What a failing tool said: the (file, line, text) of each error in one of ``paths``, as most print it
-    (``src/app.py:12: message`` or ``src/app.py(12): message``), and every line that can't be placed."""
+    (``src/app.py:12: message`` or ``src/app.py(12): message``), and every line that can't be placed.
+
+    An indented line belongs to the error above it, such as the code it is about, unless it names a file
+    and a line itself. ``gone`` are the files the change deleted."""
     root = project.root.as_posix().lower() + "/"
     paths = list(paths)
+    known = [*paths, *gone]
     placed: list[tuple[str, int, str]] = []
     rest: list[str] = []
     last = rest  # what an indented line belongs to
@@ -206,14 +242,15 @@ def read_output(project: Project, output: str, paths: Iterable[str]) -> tuple[li
             line = line[len(root) :]
         line = line.removeprefix("./")
         for path in paths:
-            if line.startswith(path) and (m := re.match(r"[:(](\d+)(?:[:,]\d+)?\)?:?\s*(.*)", line[len(path) :])):
+            if line.startswith(path) and _is_place(path, line[len(path) :]) and (m := _PLACE.match(line[len(path) :])):
                 placed.append((path, int(m[1]), m[2]))
                 last = placed
                 break
         else:
             if not line:
                 continue
-            if raw[0].isspace() and last is placed:  # the code it is about, or more of the message
+            if raw[0].isspace() and last is placed and not _names_a_line(project, line, known):
+                # the code it is about, or more of the message
                 path, n, text = placed[-1]
                 placed[-1] = (path, n, f"{text}\n{raw.rstrip()}")
             elif placed and _only_counts(line):
@@ -240,7 +277,7 @@ def _batches(chunk: Chunk, files: list[FileChange]) -> list[list[FileChange]]:
 
 
 def _command(
-    project: Project, chunk: Chunk, files: list[FileChange], new: dict[str, set[int]], timeout: int
+    project: Project, chunk: Chunk, files: list[FileChange], new: dict[str, set[int]], gone: list[str], timeout: int
 ) -> tuple[list[Violation], list[Violation]]:
     """Everything the rule's command reports: what is the contribution's to fix, and what it found on lines
     that were there before. ``new`` holds the new lines of every changed file. A failure that can't be
@@ -263,7 +300,7 @@ def _command(
         if proc.returncode == 0:
             continue
         output = f"{proc.stdout}\n{proc.stderr}"
-        placed, rest = read_output(project, output, changed)
+        placed, rest = read_output(project, output, changed, gone)
         for path, n, text in placed:
             (ours if n in new[path] else elsewhere).append(Violation(chunk.id, f"{message}: {text}" if text else message, path, n))
         if rest or not placed:
@@ -294,7 +331,8 @@ def check(
             on_disk = [f for f in about if (project.root / f.path).is_file()]
             # An error can also be in a changed file that the rule is not about.
             lines = {c.path: c.lines for c in changes if c.path} | _new_lines(seen)
-            found, elsewhere = _command(project, chunk, on_disk, lines, timeout) if on_disk else ([], [])
+            gone = [c.before for c in changes if c.before and c.before not in lines]
+            found, elsewhere = _command(project, chunk, on_disk, lines, gone, timeout) if on_disk else ([], [])
             result.elsewhere += elsewhere
         else:
             result.waiting.append(chunk)
