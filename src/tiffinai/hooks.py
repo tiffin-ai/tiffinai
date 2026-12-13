@@ -99,12 +99,12 @@ def _check_edit(project: Project, chunks: list, event: dict[str, Any], rel: str)
     should know: what rules on trial found, and commands that may not run."""
     from .approval import Approvals
     from .changes import changes_since, whole_file
-    from .checks import check
+    from .checks import ELSEWHERE, check
 
     if project.is_git:
         head = "HEAD" if run_git(project.root, "rev-parse", "--verify", "--quiet", "HEAD") else ""
         changes = changes_since(project, head, [rel]) if head else []
-    if not project.is_git or (not changes and not run_git(project.root, "ls-files", "--", rel)):
+    if not project.is_git or (all(c.aside for c in changes) and not run_git(project.root, "ls-files", "--", rel)):
         whole = whole_file(project, rel)  # nothing to compare with: all of it is new
         changes = [whole] if whole else []
     result = check(project, chunks, changes, Approvals(project).allows)
@@ -112,6 +112,8 @@ def _check_edit(project: Project, chunks: list, event: dict[str, Any], rel: str)
     parts = []
     if trial := [v for v in result.violations if v.trial]:
         parts.append("Project rules on trial found this in your last edit. Tell the user; it blocks nothing:\n" + "\n".join(f"- {v}" for v in trial))
+    if old := [v for v in result.elsewhere if sent.claim("elsewhere", str(v))]:
+        parts.append(f"{ELSEWHERE} They block nothing, so tell the user:\n" + "\n".join(f"- {v}" for v in old))
     if waiting := [c for c in result.waiting if sent.claim("waiting " + c.id, c.command)]:
         names = ", ".join(c.id for c in waiting)
         parts.append(f"Not checked: {names}. The user has not allowed the command yet. Only they can, with `tiffinai approve` in a terminal.")

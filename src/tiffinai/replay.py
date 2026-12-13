@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .approval import visible
 from .changes import past_changes, whole_file
-from .checks import new_hits, rule_problems, targets
+from .checks import new_hits, rule_problems, seen_by, targets
 from .chunk import Chunk, ChunkError, parse_chunk
 from .project import Project
 from .text import any_glob
@@ -117,8 +117,7 @@ def replay(project: Project, rule: Chunk, n: int = 200, rev: str = "HEAD") -> Re
         out.commits += 1
         about = targets(rule, past.files)
         out.relevant += bool(about)
-        ours = {id(c) for c in about}
-        hits = [Hit(c.path, line, m.string) for c, line, m in new_hits(pattern, past.files) if id(c) in ours]
+        hits = [Hit(c.path, line, m.string) for c, line, m in new_hits(pattern, seen_by(rule, past.files))] if about else []
         if hits:
             out.flagged.append(Flagged(past.commit, past.day, past.subject, hits))
     for name in project.tracked_files():

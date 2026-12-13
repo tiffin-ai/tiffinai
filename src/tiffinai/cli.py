@@ -310,7 +310,7 @@ def check(
             with open(page, "a", encoding="utf-8") as fh:
                 fh.write(contribution.to_markdown(report))
     else:
-        typer.secho(contribution.to_text(report), fg="red" if report.failed else None if report.nothing else "green")
+        typer.secho(contribution.to_text(report), fg="red" if report.failed else None if report.nothing or report.result.elsewhere else "green")
     if report.failed:
         raise typer.Exit(1)
 

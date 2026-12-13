@@ -13,7 +13,7 @@ from typer.testing import CliRunner
 from tiffinai import cli, contribution
 from tiffinai.approval import Approvals, named_files, visible
 from tiffinai.changes import BaseError, FileChange, Hunk, changes_since, find_base, parse_diff, whole_file
-from tiffinai.checks import _located, _quote, check, new_hits, rule_problems
+from tiffinai.checks import _quote, check, new_hits, read_output, rule_problems
 from tiffinai.chunk import Chunk, load_chunks, load_chunks_at
 from tiffinai.cli import app
 from tiffinai.contribution import CheckError, make_plan, permission, run_plan, summary, to_github, to_markdown, to_text
@@ -89,11 +89,80 @@ def test_an_old_problem_on_a_moved_or_edited_line_is_not_new(fork):
     assert found(fork) == [("no-print", "app/moved.py", 3)]
 
 
-def test_a_line_moved_out_of_a_file_the_rule_is_not_about_is_still_old():
-    rule = Chunk("r", "x", "r.md", paths=["src/**"], enforce={"kind": "grep", "pattern": "print"})
-    out, into = FileChange("docs/a.py", [Hunk(1, [], ["print(1)"])]), FileChange("src/a.py", [Hunk(4, ["  print(1)"])])
-    assert check(Project(Path(".")), [rule], [out, into], lambda c: False).violations == []
-    assert len(check(Project(Path(".")), [rule], [into], lambda c: False).violations) == 1
+# --- code that moves ---
+
+AREA = "---\nid: area\npaths: ['src/**']\nenforce: {kind: grep, pattern: 'print\\('}\n---\nx\n"
+LONG = "def report(rows):\n    total = sum(rows)\n    print(total)\n    return total\n"
+
+
+@pytest.fixture
+def area(fork, repo) -> Project:
+    """A rule about src/ only, with code that breaks it both there and elsewhere."""
+    commit(repo.root, "A rule about src", {
+        ".context/rules/no-print.md": AREA, "src/in.py": LONG, "src/other.py": "x = 1\n", "docs/out.py": LONG.replace("rows", "items"),
+    }, 1_700_600_000)
+    git(fork.root, "pull", "-q", "origin", "master")
+    return fork
+
+
+def test_code_moved_to_where_a_rule_applies_is_checked(area):
+    write(area.root, "docs/out.py", "y = 1\n")
+    write(area.root, "src/other.py", "x = 1\n" + LONG.replace("rows", "items"))
+    assert found(area) == [("area", "src/other.py", 4)]
+    git(area.root, "add", "-A")
+    assert found(area) == [("area", "src/other.py", 4)]
+
+
+@pytest.mark.parametrize("known_to_git", [True, False])
+def test_a_file_renamed_to_where_a_rule_applies_is_checked_whole(area, known_to_git):
+    if known_to_git:
+        git(area.root, "mv", "docs/out.py", "src/out.py")
+    else:
+        (area.root / "docs/out.py").rename(area.root / "src/out.py")
+    assert found(area) == [("area", "src/out.py", 3)]  # git's diff of a rename shows no line at all
+    write(area.root, "src/out.py", LONG.replace("rows", "items") + "z = 1\n")
+    assert found(area) == [("area", "src/out.py", 3)]
+
+
+@pytest.mark.parametrize("known_to_git", [True, False])
+def test_code_moved_or_renamed_inside_or_out_of_a_rules_area_is_not_flagged(area, known_to_git):
+    def rename(old, new):
+        if known_to_git:
+            git(area.root, "mv", old, new)
+        else:
+            (area.root / old).rename(area.root / new)
+
+    rename("src/in.py", "src/inside.py")
+    assert found(area) == []
+    assert found(area, ["src/inside.py"]) == []  # also when asked about the new file alone
+    rename("src/inside.py", "docs/outside.py")
+    assert found(area) == []
+    rename("docs/outside.py", "src/in.py")
+    write(area.root, "src/in.py", "y = 1\n")
+    write(area.root, "src/other.py", "x = 1\n" + LONG)  # a block, from one file of the area to another
+    assert found(area) == [] and found(area, ["src/other.py"]) == []
+    write(area.root, "src/other.py", "x = 1\n")
+    write(area.root, "docs/new.py", LONG)
+    assert found(area) == []
+
+
+def test_a_rule_about_no_files_in_particular_applies_everywhere_before_and_after(fork):
+    write(fork.root, ".context/rules/no-print.md", "---\nid: any\nenforce: {kind: grep, pattern: 'old'}\n---\nx\n")
+    git(fork.root, "mv", "app/old.py", "app/elsewhere.py")
+    assert found(fork) == []
+
+
+def test_replay_sees_a_rename_into_the_area(area):
+    from tiffinai.replay import find_rule, replay
+
+    git(area.root, "mv", "docs/out.py", "src/out.py")
+    commit(area.root, "Rename it in", {}, 1_700_700_000)
+    git(area.root, "mv", "src/out.py", "src/out2.py")
+    commit(area.root, "Rename it inside", {}, 1_700_800_000)
+    git(area.root, "mv", "src/out2.py", "docs/out.py")
+    commit(area.root, "Rename it out", {}, 1_700_900_000)
+    flagged = replay(area, find_rule(area, "area"), n=3).flagged
+    assert [(f.subject, [(h.file, h.line) for h in f.hits]) for f in flagged] == [("Rename it in", [("src/out.py", 3)])]
 
 
 def test_renamed_deleted_and_odd_files(fork):
@@ -382,19 +451,108 @@ def test_ci_never_asks_and_only_the_workflow_allows(fork, monkeypatch):
     assert r.exit_code == 1 and "[lint] Lint failed" in r.output
 
 
-def test_a_linter_is_only_heard_on_new_lines(fork, monkeypatch):
-    says = "import sys; [print(f'{f}:{n}:1: E{n} bad') for f in sys.argv[1:] for n in (2, 4)]; sys.exit(1)"
-    write(fork.root, "tools/lint.py", says)
-    rule = script_rule(fork, f"{PYTHON} tools/lint.py {{files}}")
+def says(project: Project, *lines: str, code: int = 1, trial: bool = False) -> None:
+    """A linter that prints these lines."""
+    write(project.root, "tools/lint.py", f"import sys\nsys.stdout.write({chr(10).join(lines)!r})\nsys.exit({code})\n")
+    text = json.dumps({"kind": "lint", "cmd": f"{PYTHON} tools/lint.py {{files}}", "message": "Lint failed", "mode": "trial" if trial else "block"})
+    write(project.root, ".context/rules/lint.md", f"---\nid: lint\npaths: ['app/**']\nenforce: {text}\n---\nx\n")
+
+
+@pytest.fixture
+def linted(fork) -> Project:
+    """One line added to a file that had three."""
     write(fork.root, "app/old.py", "def old():\n    print('old')\n    return 1\nx = 2\n")
-    report = run_plan(make_plan(fork, ["app/old.py"]), lambda c: True)
-    assert [(v.file, v.line, v.message) for v in report.result.violations] == [("app/old.py", 4, "Lint failed: E4 bad")]
-    assert "[lint] its command also reported 1 problem on lines you did not change." in report.result.notes
-    everything = run_plan(make_plan(fork, ["app/old.py"], whole=True), lambda c: True)
-    assert [v.line for v in everything.result.violations if v.rule_id == "lint"] == [2, 4]
-    rule.enforce["cmd"] = "echo broken setup && exit 2"  # no file named: the command itself failed
-    result = check(fork, [rule], make_plan(fork, ["app/old.py"]).changes, lambda c: True)
-    assert result.violations[0].file is None and "broken setup" in result.violations[0].message
+    return fork
+
+
+def linter_run(project: Project, **kw):
+    report = run_plan(make_plan(project, **kw), lambda c: True)
+    return report, to_text(report)
+
+
+def clean(report) -> bool:
+    """Whether any of the ways to say it reads as a clean pass."""
+    return "No new problems" in to_text(report) + to_github(report) + to_markdown(report)
+
+
+def test_errors_on_changed_lines_block_and_all_are_shown(linted):
+    says(linted, *(f"app/old.py:4:{n}: E{n} bad" for n in range(1, 9)), "app/old.py:2:1: E99 old", "Found 9 errors.")
+    report, text = linter_run(linted)
+    assert report.failed and not clean(report)
+    assert all(f"app/old.py:4: [lint] Lint failed: E{n} bad" in text for n in range(1, 9))  # not only the first few
+    assert "On lines you did not change, please look:" in text and "app/old.py:2: [lint] Lint failed: E99 old" in text
+    assert "8 problems to fix, and 1 on lines you did not change" in text
+
+
+def test_errors_on_unchanged_lines_of_changed_files_are_listed_and_do_not_block(linted, monkeypatch):
+    says(linted, "app/old.py:1:1: E1 bad", "    def old():", "    ^", "app/old.py:2:1: E2 bad", "Found 2 errors in 1 file (checked 1 source file)")
+    report, text = linter_run(linted)
+    assert not report.failed and not clean(report)
+    for shown in (text, to_github(report), to_markdown(report).replace("\\", "")):
+        assert "lines you did not change, please look" in shown and "E1 bad" in shown and "E2 bad" in shown
+    assert "::warning file=app/old.py,line=2," in to_github(report) and "::error" not in to_github(report)
+    data = json.loads(contribution.to_json(report))
+    assert [v["line"] for v in data["on_unchanged_lines"]] == [1, 2] and data["violations"] == []
+    everything, _ = linter_run(linted, paths=["app/old.py"], whole=True)
+    assert everything.failed
+
+
+@pytest.mark.parametrize("lines", [
+    ["config.toml: unknown option"],  # nothing can be placed
+    ["app/old.py:2:1: E2 bad", "lint: internal error, 3 files skipped"],  # an old error beside something worse
+    ["app/old.py:2:1: E2 bad", "app/untouched.py:7:1: E7 bad"],  # in a file this change doesn't touch
+    ["app/old.py:2:1: E2 bad", "Traceback (most recent call last):", '  File "lint.py", line 1', "KeyError: 1"],
+    [""],  # it failed and said nothing
+])
+def test_a_failure_that_cannot_be_placed_blocks(linted, lines):
+    says(linted, *lines)
+    report, text = linter_run(linted)
+    assert report.failed and not clean(report)
+    assert all(line.strip() in text for line in lines if "E2 bad" not in line)
+    says(linted, *lines, trial=True)
+    report, text = linter_run(linted)
+    assert not report.failed and not clean(report) and "On trial" in text
+
+
+def test_one_failing_group_is_not_hidden_by_another(linted, monkeypatch):
+    """With many files the command runs several times, and each run can fail in its own way."""
+    monkeypatch.setattr("tiffinai.checks.COMMAND_LENGTH", 12)
+    write(linted.root, "app/zzz.py", "x = 1\n")
+    says(linted, "")
+    write(linted.root, "tools/lint.py", "import sys\nif 'old' in sys.argv[1]: sys.exit('app/old.py:2: E2 bad')\nsys.exit(3)\n")
+    report, text = linter_run(linted)
+    assert report.failed and "E2 bad" in text and "exit code 3" in text
+
+
+def test_a_linter_that_takes_too_long_blocks_and_keeps_what_was_found(linted, monkeypatch):
+    monkeypatch.setattr("tiffinai.checks.COMMAND_LENGTH", 12)
+    write(linted.root, "app/zzz.py", "x = 1\n")
+    says(linted, "")
+    write(linted.root, "tools/lint.py", "import sys, time\nif 'old' in sys.argv[1]: sys.exit('app/old.py:4: E4 bad')\ntime.sleep(4)\n")
+    plan = make_plan(linted)
+    result = check(linted, plan.chunks, plan.changes, lambda c: True, timeout=2)
+    messages = [v.message for v in result.blocking]
+    assert any("E4 bad" in m for m in messages) and any("timed out after 2s" in m for m in messages)
+
+
+def test_a_linter_on_code_that_moved(area):
+    """In from elsewhere it counts as new. Within the rule's area it was there before."""
+    says(area, "src/other.py:4:1: E4 bad")
+    rule = (area.root / ".context/rules/lint.md").read_text(encoding="utf-8").replace("app/**", "src/**")
+    write(area.root, ".context/rules/lint.md", rule)
+    write(area.root, "src/in.py", "y = 1\n")
+    write(area.root, "src/other.py", "x = 1\n" + LONG)
+    report, text = linter_run(area)
+    assert not report.failed and "lines you did not change, please look" in text
+    write(area.root, "src/in.py", LONG)
+    write(area.root, "docs/out.py", "y = 1\n")
+    write(area.root, "src/other.py", "x = 1\n" + LONG.replace("rows", "items"))
+    assert linter_run(area)[0].failed
+    git(area.root, "checkout", "-q", "--", "docs", "src")
+    git(area.root, "mv", "docs/out.py", "src/out.py")
+    says(area, "src/out.py:2:1: E2 bad")
+    write(area.root, ".context/rules/lint.md", rule)
+    assert linter_run(area)[0].failed
 
 
 def test_output_of_linters_is_understood(fork):
@@ -403,7 +561,16 @@ def test_output_of_linters_is_understood(fork):
         f"{root}{os.sep}app{os.sep}a.py:3: one", "./app/a.py:4:7: two", "app/a.py(5): three", "app/a.py(6,2): four",
         "app/a.pyc:9: not it", "  app/a.py:x: no number", "Found 4 errors.",
     ])
-    assert _located(fork, output, ["app/a.py"]) == [("app/a.py", 3, "one"), ("app/a.py", 4, "two"), ("app/a.py", 5, "three"), ("app/a.py", 6, "four")]
+    placed, rest = read_output(fork, output, ["app/a.py"])
+    assert placed == [("app/a.py", 3, "one"), ("app/a.py", 4, "two"), ("app/a.py", 5, "three"), ("app/a.py", 6, "four")]
+    assert rest == ["app/a.pyc:9: not it", "  app/a.py:x: no number"]  # but not the count
+    for line, harmless in (
+        ("Found 3 errors in 2 files (checked 5 source files)", True), ("\u2716 3 problems (2 errors, 1 warning)", True), ("------", True),
+        ("[*] 2 fixable with the `--fix` option.", True), ("error: 2 files not found.toml", False), ("3 errors, stopped", False),
+        ("fatal error 2", False), ("error in the file", False),
+    ):
+        assert (read_output(fork, f"app/a.py:1: x\n{line}", ["app/a.py"])[1] == []) is harmless, line
+    assert read_output(fork, "Found 3 errors", ["app/a.py"]) == ([], ["Found 3 errors"])  # nothing else to go by
 
 
 def test_a_file_name_cannot_become_a_command(fork):

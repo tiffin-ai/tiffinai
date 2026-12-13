@@ -16,7 +16,7 @@ from pathlib import Path
 
 from .approval import Approvals, named_files, visible
 from .changes import Base, BaseError, FileChange, changes_since, files_under, find_base, whole_file
-from .checks import CheckResult, Violation, check, rule_problems, targets
+from .checks import ELSEWHERE, CheckResult, Violation, check, rule_problems, targets
 from .chunk import Chunk, load_chunks, load_chunks_at
 from .project import CONTEXT_DIR, Project, run_git
 
@@ -137,7 +137,7 @@ class Report:
         plan = self.plan
         if not plan.enforced:
             return f"no rule in {CONTEXT_DIR}/ has a check (rules from {plan.rules_from})"
-        if not plan.changes:
+        if all(c.aside for c in plan.changes):
             return "there are no changes" + (f" compared with {plan.base.name}" if plan.base else "")
         if not self.result.applied:
             n = len(plan.enforced)
@@ -189,8 +189,12 @@ def summary(report: Report) -> str:
         text = f"{blocking} problem{_s(blocking)} to fix" + (f", and {trial} from rules on trial" if trial else "")
     elif trial:
         text = f"{trial} problem{_s(trial)} found, from rules on trial: nothing is blocked"
-    else:
+    elif not report.result.elsewhere:
         text = "No new problems"
+    else:
+        text = "Nothing to fix on your lines"
+    if old := len(report.result.elsewhere):
+        text += f", and {old} on lines you did not change" if blocking or trial else f", but {old} problem{_s(old)} on lines you did not change"
     waiting = len(report.result.waiting)
     rest = f" {waiting} rule{_s(waiting)} could not be checked." if waiting else ""
     return f"{text}. Checked {report.scope}.{rest}"
@@ -199,7 +203,7 @@ def summary(report: Report) -> str:
 def _reasons(report: Report) -> dict[str, str]:
     """Why the broken rules exist, once each."""
     why = {c.id: " ".join(c.why.split()) for c in report.plan.chunks}
-    return {v.rule_id: why[v.rule_id] for v in report.result.violations if why.get(v.rule_id)}
+    return {v.rule_id: why[v.rule_id] for v in (*report.result.violations, *report.result.elsewhere) if why.get(v.rule_id)}
 
 
 def _how_to_allow() -> str:
@@ -212,6 +216,8 @@ def to_text(report: Report) -> str:
     lines = [f"  {visible(str(v))}" for v in report.result.blocking]
     if trial := [v for v in report.result.violations if v.trial]:
         lines += ["On trial (reported, not blocking):", *(f"  {visible(str(v))}" for v in trial)]
+    if report.result.elsewhere:
+        lines += [ELSEWHERE, *(f"  {visible(str(v))}" for v in report.result.elsewhere)]
     lines += [f"Why [{visible(i)}]: {visible(why)}" for i, why in _reasons(report).items()]
     if report.result.waiting:
         lines += ["Not checked:", *(f"  {line}" for line in report.not_checked)]
@@ -230,6 +236,7 @@ def to_json(report: Report) -> str:
         "files": [c.path for c in plan.changes if c.path],
         "rules": [c.id for c in report.result.applied if c not in report.result.waiting],
         "violations": [vars(v) for v in report.result.violations],
+        "on_unchanged_lines": [vars(v) for v in report.result.elsewhere],
         "not_checked": [{"rule_id": c.id, "command": c.command} for c in report.result.waiting],
         "notes": report.result.notes,
     }, indent=2)
@@ -242,9 +249,10 @@ def _escape(text: str, prop: bool = False) -> str:
     return text.replace(":", "%3A").replace(",", "%2C") if prop else text
 
 
-def _annotation(v: Violation) -> str:
+def _annotation(v: Violation, old: bool = False) -> str:
     where = f"file={_escape(v.file, True)}," + (f"line={v.line}," if v.line else "") if v.file else ""
-    return f"::{'warning' if v.trial else 'error'} {where}title={_escape(v.rule_id, True)}::{_escape(visible(v.message))}"
+    text = f"{ELSEWHERE} {v.message}" if old else v.message
+    return f"::{'warning' if v.trial or old else 'error'} {where}title={_escape(v.rule_id, True)}::{_escape(visible(text))}"
 
 
 def github_error(message: str) -> str:
@@ -255,6 +263,7 @@ def to_github(report: Report) -> str:
     """Annotations on the changed lines, then the outcome. Plain lines are indented: a line that starts
     with :: would be taken for a command."""
     lines = [_annotation(v) for v in report.result.violations]
+    lines += [_annotation(v, old=True) for v in report.result.elsewhere]
     lines += [f"::notice title=Not checked::{_escape(line)}" for line in report.not_checked]
     lines += [f"::notice title=Tiffin AI::{_escape(visible(n))}" for n in report.result.notes]
     if report.nothing:
@@ -270,13 +279,15 @@ def _cell(text: str) -> str:
 def to_markdown(report: Report) -> str:
     """The page GitHub shows for the run."""
     lines = ["### Project rules", "", _cell(summary(report))]
-    if report.result.violations:
-        lines += ["", "| Where | Rule | What to do |", "| --- | --- | --- |"]
-        for v in report.result.violations:
+    for title, found in (("", report.result.violations), (ELSEWHERE, report.result.elsewhere)):
+        if not found:
+            continue
+        lines += ["", *([f"**{title}**", ""] if title else []), "| Where | Rule | What to do |", "| --- | --- | --- |"]
+        for v in found:
             where = f"{v.file}:{v.line}" if v.file and v.line else v.file or "the change"
             lines.append(f"| {_cell(where)} | {_cell(v.rule_id)}{' (on trial)' if v.trial else ''} | {_cell(v.message)} |")
-        if why := _reasons(report):
-            lines += ["", "**Why these rules exist**", "", *(f"- {_cell(i)}: {_cell(reason)}" for i, reason in why.items())]
+    if why := _reasons(report):
+        lines += ["", "**Why these rules exist**", "", *(f"- {_cell(i)}: {_cell(reason)}" for i, reason in why.items())]
     waiting = [*report.not_checked, _how_to_allow()] if report.not_checked else []
     for title, items in (("Not checked", waiting), ("Notes", report.result.notes)):
         if items:

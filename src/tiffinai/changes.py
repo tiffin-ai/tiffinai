@@ -7,8 +7,9 @@ lines matter too: they show whether a problem is new, or an old one on a line th
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
+from functools import partial
 
 from .project import CACHE_DIR, Project, git_bytes, run_git
 
@@ -34,9 +35,16 @@ class Hunk:
 
 @dataclass
 class FileChange:
-    path: str
+    path: str  # "" for a deleted file
     hunks: list[Hunk] = field(default_factory=list)
     binary: bool = False  # only checked by rules that name such files: a stray zero byte must not hide code
+    old: str | None = None  # where it was before: "" for a new file, None if it stayed where it is
+    whole: Callable[[], FileChange | None] | None = field(default=None, repr=False, compare=False)  # all of it as it is now
+    aside: bool = False  # not asked about, and only here to show what was moved out of it
+
+    @property
+    def before(self) -> str:
+        return self.path if self.old is None else self.old
 
     def added(self) -> Iterator[tuple[int, str]]:
         for hunk in self.hunks:
@@ -88,6 +96,7 @@ def parse_diff(lines: Iterable[str]) -> Iterator[FileChange]:
     change: FileChange | None = None
     hunk: Hunk | None = None
     out = into = 0
+    old = ""
     for line in lines:
         if hunk and (out or into):
             if line.startswith("-") and out:
@@ -98,18 +107,25 @@ def parse_diff(lines: Iterable[str]) -> Iterator[FileChange]:
                 into -= 1
             continue  # anything else here is "\ No newline at end of file"
         if line.startswith("diff --git "):
-            if change and change.hunks:
+            if change:
                 yield change
-            change, hunk = None, None
-        elif line.startswith("+++ "):
+            change, hunk, old = None, None, ""
+        elif hunk is None and line.startswith("rename from "):
+            old = _unquote(line[len("rename from ") :])
+        elif hunk is None and line.startswith("rename to "):
+            change = FileChange(_unquote(line[len("rename to ") :]), old=old)  # all there is, if nothing else changed
+        elif hunk is None and line.startswith("--- "):
+            name = _unquote(line[4:])
+            old = "" if name == "/dev/null" else name[2:]
+        elif hunk is None and line.startswith("+++ "):
             name = _unquote(line[4:])
             # /dev/null is a deleted file: nothing is added to it, but what it held may have moved.
-            change = FileChange("" if name == "/dev/null" else name[2:])
+            change = FileChange("" if name == "/dev/null" else name[2:], old=old)
         elif change is not None and (m := _HUNK.match(line)):
             out, into = int(m[1] or 1), int(m[3] or 1)
             hunk = Hunk(int(m[2]))
             change.hunks.append(hunk)
-    if change and change.hunks:
+    if change:
         yield change
 
 
@@ -185,20 +201,41 @@ def find_base(project: Project, wanted: str | None = None) -> Base:
 
 def changes_since(project: Project, commit: str, paths: list[str] | None = None) -> list[FileChange]:
     """Everything that differs between ``commit`` and the files as they are now, committed or not, and
-    new files git doesn't know yet. ``paths`` keeps it to those files and folders."""
+    new files git doesn't know yet. ``paths`` keeps it to those files and folders. What was taken out of
+    other files stays in, marked ``aside``: without it, code moved from there would look new."""
     only = ("--", *paths) if paths else ("--",)
     # --text: otherwise a contribution could hide a file from the checks by calling it binary in .gitattributes.
     diff = git_bytes(
-        project.root, "--literal-pathspecs", "-c", "core.quotePath=false", "diff", "--text", *DIFF, commit, *only, check=True
+        project.root, "--literal-pathspecs", "-c", "core.quotePath=false", "diff", "--text", *DIFF, commit, "--", check=True
     )
     found = list(parse_diff(diff.decode("utf-8", "replace").split("\n")))
     for change in found:
         change.binary = any("\0" in line for h in change.hunks for line in h.added)
-    new = git_bytes(project.root, "--literal-pathspecs", "ls-files", "-z", "--others", "--exclude-standard", *only)
+    new = git_bytes(project.root, "--literal-pathspecs", "ls-files", "-z", "--others", "--exclude-standard", *only, check=True)
     for name in new.decode("utf-8", "replace").split("\0"):
         if name and not name.startswith(f"{CACHE_DIR}/") and (change := whole_file(project, name)):
-            found.append(change)
-    return found
+            found.append(_renamed_by_hand(change, found) or change)
+    for change in found:
+        change.whole = partial(whole_file, project, change.path) if change.path else None
+    return [c if not paths or _among(c.path or c.before, paths) else _only_removed(c) for c in found]
+
+
+def _renamed_by_hand(new: FileChange, found: list[FileChange]) -> FileChange | None:
+    """A file git doesn't know yet that holds exactly what a deleted one did: renamed, but not with git."""
+    lines = new.hunks[0].added
+    gone = next((c for c in found if not c.path and len(c.hunks) == 1 and c.hunks[0].removed == lines), None)
+    if not lines or gone is None:
+        return None
+    found.remove(gone)
+    return FileChange(new.path, binary=new.binary, old=gone.before)
+
+
+def _among(path: str, paths: list[str]) -> bool:
+    return any(p in ("", ".") or path == p or path.startswith(p.rstrip("/") + "/") for p in paths)
+
+
+def _only_removed(change: FileChange) -> FileChange:
+    return FileChange("", [Hunk(h.start, [], h.removed) for h in change.hunks], old=change.before, aside=True)
 
 
 def files_under(project: Project, paths: list[str]) -> list[str]:
@@ -237,7 +274,15 @@ def past_changes(project: Project, n: int, rev: str = "HEAD") -> Iterator[PastCh
     for k, at in enumerate(marks):
         _, commit, day, subject = log[at].split(COMMIT_MARK, 3)
         end = marks[k + 1] if k + 1 < len(marks) else len(log)
-        yield PastChange(commit, day, subject, list(parse_diff(log[at + 1 : end])))
+        files = list(parse_diff(log[at + 1 : end]))
+        for change in files:
+            change.whole = partial(_file_at, project, commit, change.path) if change.path else None
+        yield PastChange(commit, day, subject, files)
+
+
+def _file_at(project: Project, commit: str, path: str) -> FileChange:
+    data = git_bytes(project.root, "cat-file", "blob", f"{commit}:{path}")
+    return FileChange(path, [Hunk(1, _text(data))], binary=b"\0" in data)
 
 
 def _commit_lines(log: list[str]) -> list[int]:

@@ -147,6 +147,21 @@ def test_the_edit_hook_runs_no_command_you_have_not_allowed(repo, monkeypatch, t
     assert code == 2 and "bad style" in err and (repo.root / "ran").exists()
 
 
+def test_the_edit_hook_passes_on_errors_on_lines_the_edit_left_alone(repo, monkeypatch, tmp_path):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    for name in ("CI", "GITHUB_ACTIONS"):
+        monkeypatch.delenv(name, raising=False)
+    run(repo, monkeypatch, "init")
+    commit(repo.root, "A linter", {
+        "lint.py": "import sys; sys.exit('app/auth/login.py:1: E1 old')\n", "app/auth/login.py": "a = 1\nb = 2\n",
+        ".context/rules/lint.md": f"---\nid: lint\npaths: ['app/**']\nenforce: {{kind: lint, cmd: '\"{sys.executable}\" lint.py'}}\n---\nx\n",
+    }, 1_700_500_000)
+    run(repo, monkeypatch, "build")
+    Approvals(repo).approve([c for c in load_chunks(repo.context_dir, repo.root)[0] if c.id == "lint"])
+    code, err, context = after_edit(repo, "a = 1\nb = 3\n")
+    assert code == 0 and "did not change, please look" in context and "E1 old" in context
+
+
 def test_a_rule_on_trial_never_blocks_an_edit(repo, monkeypatch):
     run(repo, monkeypatch, "init")
     write(repo.root, ".context/rules/t.md", "---\nid: t\nenforce: {kind: grep, pattern: 'TODO', mode: trial}\n---\nNo TODOs.\n")

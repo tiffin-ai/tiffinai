@@ -31,7 +31,17 @@ With `enforce`, a rule is checked by code instead of being sent to agents as tex
 
 The rule's `why` is shown with the problem, so write it for someone who has never seen the project.
 
-**Only new lines count.** For `grep` rules that covers moved, re-indented and edited lines that matched before. When a command prints where its problems are, as `file:12: message` or `file(12): message`, only those on new lines count, and the number of others is mentioned. When it doesn't, its failure counts as a whole.
+**Only new lines count.** For `grep` rules that covers moved, re-indented and edited lines that matched before. Code that comes from a place the rule is not about is new to it: a block moved in is checked, and a file renamed in is checked as a whole. Moves within the rule's `paths`, or out of them, are not flagged.
+
+**When a command fails,** everything it reported is shown:
+
+| The error is | Then |
+| --- | --- |
+| on a new line | It blocks |
+| in a changed file, on a line that was there before or was only moved within the rule's `paths` | It is listed under "On lines you did not change, please look", and doesn't block |
+| anywhere else, or has no place: another file, a crash, no output | It blocks. Nobody can tell that the change didn't cause it |
+
+With `mode: trial` nothing blocks. An error can be placed if its line starts with `file:12: message` or `file(12): message`, so let your linter print that (for ruff: `--output-format concise`). Lines that only count, such as "Found 3 errors", are left out. A wrapper such as `make` or `npm run` adds lines of its own that can't be placed, so name the tool itself in `cmd`.
 
 **Which files.** `paths` are globs with `**`, `*`, `?` and `{a,b}`. A check without `paths` is about every text file except `.context/` itself.
 
