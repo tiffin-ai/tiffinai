@@ -3,16 +3,18 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
-from .project import CORE_FILE
+from .project import CONTEXT_DIR, CORE_FILE, files_at
 from .text import estimate_tokens
 
 TYPES = ("rule", "concept", "procedure", "reference")
 PRIORITIES = ("must", "should", "info")
 SCOPES = ("path", "global")
 ENFORCE_KINDS = ("grep", "lint", "script")
+COMMAND_KINDS = ("lint", "script")  # these run something on the computer, so they need approval first
+MODES = ("block", "trial")
 PRIORITY_RANK = {"must": 0, "should": 1, "info": 2}
 
 
@@ -40,6 +42,17 @@ class Chunk:
     @property
     def enforced(self) -> bool:
         return bool(self.enforce)
+
+    @property
+    def command(self) -> str:
+        """What the rule's check runs on the computer, or "" for a check that only reads."""
+        enforce = self.enforce or {}
+        return str(enforce.get("cmd") or "") if enforce.get("kind") in COMMAND_KINDS else ""
+
+    @property
+    def trial(self) -> bool:
+        """On trial: it says what it finds, and stops nobody."""
+        return str((self.enforce or {}).get("mode") or "block") == "trial"
 
     def summary(self) -> str:
         first_line = self.body.strip().splitlines()[0][:100] if self.body.strip() else ""
@@ -89,13 +102,16 @@ def split_frontmatter(text: str) -> tuple[dict[str, Any], str]:
 
 
 def parse_chunk(path: Path, root: Path) -> Chunk:
-    meta, body = split_frontmatter(path.read_text(encoding="utf-8"))
-    rel = path.relative_to(root).as_posix()
+    return parse_text(path.read_text(encoding="utf-8"), path.relative_to(root).as_posix())
+
+
+def parse_text(text: str, rel: str) -> Chunk:
+    meta, body = split_frontmatter(text)
     enforce = meta.get("enforce")
     if enforce is not None and not isinstance(enforce, dict):
         raise ChunkError(f"{rel}: enforce must be a mapping")
     return Chunk(
-        id=str(meta.get("id") or path.stem),
+        id=str(meta.get("id") or PurePosixPath(rel).stem),
         body=body,
         source=rel,
         description=str(meta.get("description") or ""),
@@ -129,6 +145,23 @@ def load_chunks(context_dir: Path, root: Path) -> tuple[list[Chunk], list[str]]:
             continue
         try:
             chunks.append(parse_chunk(path, root))
-        except (ChunkError, yaml.YAMLError) as exc:
+        except (ChunkError, yaml.YAMLError, OSError, UnicodeDecodeError) as exc:
             errors.append(f"{path.relative_to(root).as_posix()}: {exc}")
+    return chunks, errors
+
+
+def load_chunks_at(root: Path, rev: str) -> tuple[list[Chunk], list[str]]:
+    """The chunks as they were at ``rev``, whatever the files say now."""
+    import yaml
+
+    chunks: list[Chunk] = []
+    errors: list[str] = []
+    for rel, data in sorted(files_at(root, rev, CONTEXT_DIR).items()):
+        name = PurePosixPath(rel).name
+        if not rel.endswith(".md") or rel == f"{CONTEXT_DIR}/{CORE_FILE}" or name.startswith("_"):
+            continue
+        try:
+            chunks.append(parse_text(data.decode("utf-8").replace("\r\n", "\n"), rel))
+        except (ChunkError, yaml.YAMLError, UnicodeDecodeError) as exc:
+            errors.append(f"{rel}: {exc}")
     return chunks, errors

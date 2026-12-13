@@ -47,7 +47,9 @@ from pathlib import Path, PurePosixPath
 from typing import Callable
 
 from . import __version__
-from .checks import run_checks
+from .approval import Approvals
+from .changes import whole_file
+from .checks import check as check_rules
 from .chunk import load_chunks
 from .compile import build_rules
 from .history import file_weight, read_history
@@ -722,7 +724,8 @@ def run_one(
         existing = [f for f in result.edited if (copy.root / f).exists()]
         if existing and project.context_dir.exists() and not opts.external:
             chunks, _errors = load_chunks(project.context_dir, project.root)
-            result.violations = [str(v) for v in run_checks(copy, chunks, existing)]
+            whole = [f for rel in existing if (f := whole_file(copy, rel))]
+            result.violations = [str(v) for v in check_rules(copy, chunks, whole, Approvals(project).allows).violations]
         if review:
             result.violations = review(copy, existing)
         if judge and not result.error:

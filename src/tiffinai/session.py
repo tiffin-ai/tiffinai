@@ -104,13 +104,13 @@ class Sent:
         mark = self.folder / "read-to"
         try:
             size = os.path.getsize(transcript)
-            start = int(mark.read_text()) if mark.exists() else 0
+            start = int(mark.read_text(encoding="utf-8")) if mark.exists() else 0
             with open(transcript, "rb") as fh:
                 fh.seek(start if start <= size else 0)
                 new = fh.read()
             if COMPACTED in new:
                 for file in self.folder.iterdir():
                     file.unlink(missing_ok=True)
-            mark.write_text(str(size - len(new) + new.rfind(b"\n") + 1))  # a half-written last line is read again
+            mark.write_text(str(size - len(new) + new.rfind(b"\n") + 1), encoding="utf-8")  # a half-written last line is read again
         except (OSError, ValueError):
             pass

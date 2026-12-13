@@ -32,6 +32,35 @@ def run_git(root: Path, *args: str, check: bool = False) -> str:
     return proc.stdout
 
 
+def git_bytes(root: Path, *args: str, check: bool = False, send: bytes = b"") -> bytes:
+    """``run_git`` for output that must arrive exactly as git wrote it, such as the lines of a file."""
+    proc = subprocess.run(["git", *args], cwd=root, input=send, capture_output=True)
+    if proc.returncode != 0:
+        if check:
+            raise RuntimeError(f"git {' '.join(args[:6])} failed: {proc.stderr.decode('utf-8', 'replace').strip()}")
+        return b""
+    return proc.stdout
+
+
+def files_at(root: Path, rev: str, folder: str) -> dict[str, bytes]:
+    """Every file in ``folder`` as it was at ``rev``. Links are left out."""
+    listed = []
+    for entry in git_bytes(root, "ls-tree", "-r", "-z", rev, "--", f"{folder}/").split(b"\0"):
+        meta, _, name = entry.partition(b"\t")
+        mode, _, rest = meta.partition(b" ")
+        if name and mode in (b"100644", b"100755"):
+            listed.append((name.decode("utf-8", "replace"), rest.split()[1]))
+    out: dict[str, bytes] = {}
+    data = git_bytes(root, "cat-file", "--batch", send=b"".join(sha + b"\n" for _, sha in listed)) if listed else b""
+    at = 0
+    for name, _sha in listed:
+        end = data.index(b"\n", at)
+        size = int(data[at:end].split()[2])
+        out[name] = data[end + 1 : end + 1 + size]
+        at = end + 1 + size + 1
+    return out
+
+
 def _has_git(folder: Path) -> bool:
     git = folder / ".git"
     return git.is_file() or (git / "HEAD").is_file()  # a file in a worktree or submodule

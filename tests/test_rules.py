@@ -1,4 +1,5 @@
-from tiffinai.checks import run_checks
+from tiffinai.changes import changes_since, whole_file
+from tiffinai.checks import check
 from tiffinai.chunk import load_chunks
 from tiffinai.compile import validate
 from tiffinai.export import export
@@ -99,19 +100,21 @@ def test_build_context_renders_map_and_rules(repo):
 def test_checks_grep(repo):
     chunks = setup_rules(repo)
     write(repo.root, "app/auth/login.py", "def login_user(name):\n    print(name)\n    return name\n")
-    violations = run_checks(repo, chunks)  # changed files only
+    violations = check(repo, chunks, changes_since(repo, "HEAD"), lambda _rule: False).violations
     assert len(violations) == 1
     v = violations[0]
     assert (v.rule_id, v.file, v.line) == ("no-print", "app/auth/login.py", 2)
-    assert run_checks(repo, chunks, ["app/billing/invoice.py"]) == []
+    assert check(repo, chunks, [whole_file(repo, "app/billing/invoice.py")], lambda _rule: False).violations == []
 
 
 def test_checks_script(repo):
     chunks = setup_rules(repo)
     write(repo.root, ".context/rules/fail.md", "---\nid: always-fails\nenforce: {kind: script, cmd: \"exit 3\"}\n---\nx\n")
     chunks, _ = load_chunks(repo.context_dir, repo.root)
-    violations = run_checks(repo, chunks, ["README.md"])
-    assert [v.rule_id for v in violations] == ["always-fails"]
+    readme = [whole_file(repo, "README.md")]
+    assert [v.rule_id for v in check(repo, chunks, readme, lambda _rule: True).violations] == ["always-fails"]
+    not_allowed = check(repo, chunks, readme, lambda _rule: False)
+    assert not_allowed.violations == [] and [c.id for c in not_allowed.waiting] == ["always-fails"]
 
 
 def test_export_all_targets(repo):

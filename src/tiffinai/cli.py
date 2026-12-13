@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import functools
+import io
 import json
 import os
 import sys
@@ -12,11 +13,12 @@ from typing import List, Optional
 
 import typer
 
-from . import __version__, bench, outcome, savings
-from .checks import run_checks
-from .chunk import load_chunks
+from . import __version__, bench, contribution, outcome, savings
+from .approval import Approvals, named_files, visible
+from .chunk import Chunk, load_chunks
 from .codex_usage import read_codex_ledger
 from .compile import BuildResult, build_rules
+from .contribution import in_ci
 from .evaluate import score_map
 from .export import TARGETS, export
 from .history import learn as learn_history
@@ -26,13 +28,14 @@ from .hooks import file_hook, install_claude_hooks, install_mcp_config, prompt_h
 from .importer import apply_import, expand_sources, plan_import
 from .index import Index
 from .project import CACHE_DIR, Project
+from .replay import ReplayError, find_rule, pattern_rule, replay
 from .report import analyse, analyse_all, claude_folders, claude_projects, latest_transcript
 from .route import DEFAULT_BUDGET, build_context
 from .scaffold import init_project
 from .text import estimate_tokens
 
 app = typer.Typer(
-    help="Tiffin AI: a starting map from git history, only the rules that apply, and checks as it goes.",
+    help="Tiffin AI helps contributors get it right before maintainers have to ask. Start with: tiffinai check",
     no_args_is_help=True,
     add_completion=False,
 )
@@ -247,19 +250,128 @@ def explain(
     typer.echo(f"\nTotal ~{context.tokens} tokens of {budget}.")
 
 
+def _interactive() -> bool:
+    """Whether a person is there to answer a question."""
+    return sys.stdin.isatty() and sys.stdout.isatty() and not in_ci()
+
+
+def _ask_about_commands(approvals: Approvals, rules: List[Chunk]) -> None:
+    """Show each command a project wants to run here, and save the ones you allow."""
+    typer.echo("This project's rules run these commands on your computer. They come from the project, not from Tiffin AI.")
+    allowed = []
+    for rule in rules:
+        again = " (changed since you allowed it)" if approvals.changed(rule) else ""
+        typer.echo(f"\n  [{visible(rule.id)}] {visible(rule.description)}{again}\n    {visible(rule.command)}")
+        if files := named_files(approvals.project, rule):
+            typer.echo(f"    It uses {visible(', '.join(files))}: read {'it' if len(files) == 1 else 'them'} first if you don't know this project.")
+        if typer.confirm("  Allow it?", default=False):
+            allowed.append(rule)
+    if allowed:
+        approvals.approve(allowed)
+        typer.echo("\nSaved. You are asked again if a command, or a file it names, changes.\n")
+
+
 @app.command()
-def check(files: Optional[List[str]] = typer.Argument(None, help="Files to check (default: changed files).")) -> None:
-    """Run the enforced rules (grep, lint, scripts) on changed files."""
+def check(
+    files: Optional[List[str]] = typer.Argument(None, help="Only these files and folders. Default: everything that changed."),
+    whole: bool = typer.Option(False, "--all", help="Check all of each file, not only the lines that are new."),
+    base: Optional[str] = typer.Option(None, "--base", help="Branch or commit to compare with. Default: the project's main branch."),
+    rules_from: str = typer.Option(
+        contribution.HERE, "--rules-from", help="Whose rules: 'here' (this folder), 'base' (what a pull request is checked with), or a branch."
+    ),
+    trial: bool = typer.Option(False, "--trial", help="Report problems, but always succeed."),
+    allow_commands: bool = typer.Option(False, "--allow-commands", help="In CI only: run the rules' commands without asking."),
+    output: str = typer.Option("text", "--format", help="text, github (annotations on a pull request) or json."),
+) -> None:
+    """Check your changes against the project's rules. It changes nothing in the repository."""
+    if output not in ("text", "github", "json"):
+        raise typer.BadParameter("Use text, github or json.", param_hint="--format")
     project = _project()
-    with _index(project, need_chunks=True) as index:
-        violations = run_checks(project, index.all_chunks(), files or None)
-    if not violations:
-        typer.secho("All checks passed.", fg="green")
+    paths = [project.rel(Path.cwd() / f) for f in files or []] or None
+    try:
+        plan = contribution.make_plan(project, paths, whole, base, rules_from, trial)
+        may_run = contribution.permission(plan, allow_commands)
+        if output == "text" and _interactive():
+            approvals = Approvals(project)
+            if waiting := [rule for rule in plan.commands if not approvals.allows(rule)]:
+                _ask_about_commands(approvals, waiting)
+        report = contribution.run_plan(plan, may_run)
+    except (ValueError, RuntimeError, OSError) as error:  # nothing was checked: never the exit code of a broken rule
+        if output == "github":
+            typer.echo(contribution.github_error(f"Nothing was checked. {error}"))
+        else:
+            typer.secho(f"Nothing was checked. {error}", fg="red", err=True)
+        raise typer.Exit(2) from None
+    if output == "json":
+        typer.echo(contribution.to_json(report))
+    elif output == "github":
+        typer.echo(contribution.to_github(report))
+        if page := os.environ.get("GITHUB_STEP_SUMMARY"):
+            with open(page, "a", encoding="utf-8") as fh:
+                fh.write(contribution.to_markdown(report))
+    else:
+        typer.secho(contribution.to_text(report), fg="red" if report.failed else None if report.nothing else "green")
+    if report.failed:
+        raise typer.Exit(1)
+
+
+@app.command()
+def approve(
+    revoke: bool = typer.Option(False, "--revoke", help="Take back every command you allowed for this project."),
+) -> None:
+    """Decide which of the project's commands its rules may run on your computer."""
+    project = _project()
+    approvals = Approvals(project)
+    if revoke:
+        n = approvals.forget()
+        typer.echo(f"Took back {n} command(s)." if n else "No commands were allowed for this project.")
         return
-    for v in violations:
-        typer.secho(f"  {v}", fg="red")
-    typer.secho(f"{len(violations)} violation(s).", fg="red")
-    raise typer.Exit(1)
+    chunks, errors = load_chunks(project.context_dir, project.root)
+    for error in errors:
+        typer.secho(f"  {error}", fg="yellow")
+    rules = [c for c in chunks if c.command]
+    if not rules:
+        typer.echo("None of this project's rules runs a command. There is nothing to allow.")
+        return
+    waiting = [rule for rule in rules if not approvals.allows(rule)]
+    for rule in rules:
+        if rule not in waiting:
+            typer.echo(f"  allowed: [{visible(rule.id)}] {visible(rule.command)}")
+    if not waiting:
+        return
+    if not _interactive():
+        typer.secho("Run this in a terminal of your own: the question is for a person.", fg="red", err=True)
+        for rule in waiting:
+            typer.echo(f"  not allowed: [{visible(rule.id)}] {visible(rule.command)}")
+        raise typer.Exit(2)
+    _ask_about_commands(approvals, waiting)
+
+
+@app.command("replay")
+def replay_cmd(
+    rule: Optional[str] = typer.Argument(None, help="A rule's id, or a rule file. Drafts (_name.md) work too."),
+    pattern: Optional[str] = typer.Option(None, "--pattern", help="Try a pattern that is not in a rule yet."),
+    paths: List[str] = typer.Option([], "--paths", help="With --pattern: which files it is about, e.g. 'src/**/*.py' (repeatable)."),
+    n: int = typer.Option(200, "-n", min=1, help="How many past commits to look at."),
+    branch: str = typer.Option("HEAD", "--branch", help="The branch whose history to look at."),
+    as_json: bool = typer.Option(False, "--json", help="Print every commit as JSON."),
+) -> None:
+    """Show which past commits a rule would have flagged, before it can stop anyone."""
+    project = _project()
+    try:
+        if bool(rule) == bool(pattern):
+            raise ReplayError("Name a rule, or give a --pattern.")
+        if paths and not pattern:
+            raise ReplayError("--paths goes with --pattern. A rule brings its own.")
+        if not project.is_git:
+            raise ReplayError("This folder is not a git repository, so it has no past changes.")
+        if branch.startswith("-"):
+            raise ReplayError(f"{branch!r} is not a branch.")
+        result = replay(project, pattern_rule(pattern, paths) if pattern else find_rule(project, rule or ""), n, branch)
+    except (ReplayError, RuntimeError, OSError) as error:
+        typer.secho(str(error), fg="red", err=True)
+        raise typer.Exit(2) from None
+    typer.echo(result.to_json() if as_json else result.render())
 
 
 @app.command("export")
@@ -709,7 +821,11 @@ def hook_post_edit() -> None:
 
 
 def main() -> None:
-    app()
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):  # a letter the console can't show must not end the command
+            stream.reconfigure(errors="backslashreplace")
+    # On Windows, Click turns src/**/*.py into file names itself, quoted or not. A replay needs the pattern.
+    app(windows_expand_args=sys.argv[1:2] != ["replay"])
 
 
 if __name__ == "__main__":

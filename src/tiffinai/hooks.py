@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from .index import Index
-from .project import CONTEXT_HEADER, Project
+from .project import CONTEXT_HEADER, Project, run_git
 from .session import Sent, edited_files, record_edit
 
 # Each hook imports the rest of what it needs itself: Claude waits for both, and they need different parts.
@@ -94,6 +94,30 @@ def _rules_to_send(project: Project, chunks: list, event: dict[str, Any], rel: s
     return f"{CONTEXT_HEADER}\n\nProject rules for `{rel}` and files like it:\n" + "\n".join(lines) if lines else ""
 
 
+def _check_edit(project: Project, chunks: list, event: dict[str, Any], rel: str) -> tuple[list, str]:
+    """The rules a file now breaks on lines that are new since the last commit, and what else the agent
+    should know: what rules on trial found, and commands that may not run."""
+    from .approval import Approvals
+    from .changes import changes_since, whole_file
+    from .checks import check
+
+    if project.is_git:
+        head = "HEAD" if run_git(project.root, "rev-parse", "--verify", "--quiet", "HEAD") else ""
+        changes = changes_since(project, head, [rel]) if head else []
+    if not project.is_git or (not changes and not run_git(project.root, "ls-files", "--", rel)):
+        whole = whole_file(project, rel)  # nothing to compare with: all of it is new
+        changes = [whole] if whole else []
+    result = check(project, chunks, changes, Approvals(project).allows)
+    sent = Sent(project, event.get("session_id"), event.get("agent_id"))
+    parts = []
+    if trial := [v for v in result.violations if v.trial]:
+        parts.append("Project rules on trial found this in your last edit. Tell the user; it blocks nothing:\n" + "\n".join(f"- {v}" for v in trial))
+    if waiting := [c for c in result.waiting if sent.claim("waiting " + c.id, c.command)]:
+        names = ", ".join(c.id for c in waiting)
+        parts.append(f"Not checked: {names}. The user has not allowed the command yet. Only they can, with `tiffinai approve` in a terminal.")
+    return result.blocking, "\n\n".join(parts)
+
+
 def file_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr, stdout: TextIO = sys.stdout) -> int:
     """PostToolUse on reading or changing a file: send the rules for such files, once. After a change,
     also note the file for later maps and run the enforced rules on it; exit 2 to show violations."""
@@ -122,9 +146,8 @@ def file_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr, stdout: Te
                 pass
         violations = []
         if changed and any(c.enforced for c in chunks):
-            from .checks import run_checks
-
-            violations = run_checks(project, [c for c in chunks if c.enforced], [str(file_path)])
+            violations, said = _check_edit(project, chunks, event, project.rel(str(file_path)))
+            rules = "\n\n".join(part for part in (said, rules) if part)
         if not violations:
             if rules:
                 stdout.write(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": rules}}))
