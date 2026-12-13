@@ -89,8 +89,8 @@ def test_server_starts_and_answers(client):
     assert started["serverInfo"]["name"] == "tiffinai"
     assert "don't call get_context for them" in started["instructions"]  # the hooks send the rules
     tools = {t["name"] for t in client.request("tools/list")["tools"]}
-    assert tools == {"get_context", "map_files", "expand", "search"}
-    assert "check" not in started["instructions"]  # no enforced rules here, so there is nothing to check
+    assert tools == {"get_context", "map_files", "expand", "search", "check"}
+    assert "check" not in started["instructions"]  # recommended only when there's something to enforce
     context = client.call("get_context", task="fix the session timeout in the login flow")
     assert "Project core" in context and "app/auth/session.py" in context
     core = client.request("resources/read", uri="context://core")["contents"][0]["text"]
@@ -120,6 +120,35 @@ def test_check_is_offered_when_there_are_rules_to_enforce(client, repo):
         assert "app/auth/login.py:1: [no-print]" in server.call("check", files=["app/auth/login.py"])
         assert "1 problem to fix" in server.call("check")
         assert "Nothing was checked" in server.call("check", files=["README.md"])
+    finally:
+        server.proc.kill()
+        server.proc.wait()
+
+
+def test_running_server_uses_worktree_rules_and_loads_history_only_for_maps(repo):
+    path = ".context/rules/temperature.md"
+    write(repo.root, path, "Remember the temperature calibration.\n")
+    server = Client(repo.root)
+    try:
+        server.start()
+        assert "calibration" in server.call("search", query="calibration")
+        with Index(repo.db_path) as index:
+            assert index.commit_count() == 0
+        write(repo.root, path, "---\ntags: 5\n---\nShould never be sent.\n")
+        first = server.call("expand", chunk_id="temperature")
+        assert "was not checked" in first and "temperature.md" in first and "Should never" not in first
+        assert "was not checked" not in server.call("expand", chunk_id="temperature")
+
+        write(repo.root, ".context/core.md", "# New core\n")
+        assert server.request("resources/read", uri="context://core")["contents"][0]["text"] == "# New core\n"
+        write(repo.root, path, "---\nenforce: {kind: grep, pattern: 'print'}\n---\nUse logging.\n")
+        write(repo.root, "app/auth/login.py", "print('test')\n")
+        assert "[temperature]" in server.call("check", files=["app/auth/login.py"])
+        (repo.root / path).unlink()
+        assert "Nothing was checked" in server.call("check", files=["app/auth/login.py"])
+        server.call("map_files", task="fix the session timeout in the login flow")
+        with Index(repo.db_path) as index:
+            assert index.commit_count() == 5
     finally:
         server.proc.kill()
         server.proc.wait()

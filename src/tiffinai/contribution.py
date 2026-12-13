@@ -17,7 +17,8 @@ from pathlib import Path
 from .approval import Approvals, named_files, visible
 from .changes import Base, BaseError, FileChange, changes_since, files_under, find_base, whole_file
 from .checks import ELSEWHERE, CheckResult, Violation, check, rule_problems, targets
-from .chunk import Chunk, load_chunks, load_chunks_at
+from .chunk import Chunk
+from .compile import import_notices, inspect_rules, rejected_line, rule_files, rules_at
 from .project import CONTEXT_DIR, Project, run_git
 
 HERE, BASE = "here", "base"
@@ -41,6 +42,7 @@ class Plan:
     whole: bool = False
     trial: bool = False
     notes: list[str] = field(default_factory=list)
+    rejected: dict[str, str] = field(default_factory=dict)
 
     @property
     def enforced(self) -> list[Chunk]:
@@ -78,7 +80,8 @@ def make_plan(
 
     notes = []
     if rules_from == HERE:
-        chunks, errors = load_chunks(project.context_dir, project.root)
+        rules = inspect_rules(rule_files(project))
+        notes.extend(import_notices(project, rules.imports))
         said = "this folder"
         if against and against.branch and _rules_differ(project, against):
             notes.append(
@@ -89,10 +92,9 @@ def make_plan(
         if not git:
             raise CheckError("--rules-from needs a git repository.")
         source = find_base(project, rules_from) if rules_from != BASE else against or find_base(project, base)
-        chunks, errors = load_chunks_at(project.root, source.tip)
+        rules = rules_at(project, source.tip)
         said = source.label if source.label.startswith("commit ") else f"{source.label or source.name} ({source.tip[:7]})"
-    notes += [f"A rule could not be read, so it was not checked: {e}" for e in errors]
-    return Plan(project, changes, chunks, against, said, whole, trial, notes)
+    return Plan(project, changes, rules.chunks, against, said, whole, trial, notes, rules.rejected)
 
 
 def _rules_differ(project: Project, base: Base) -> bool:
@@ -148,7 +150,10 @@ class Report:
 
     @property
     def not_checked(self) -> list[str]:
-        return [f"[{c.id}] runs a command that is not allowed yet: {visible(c.command)}" for c in self.result.waiting]
+        return [
+            *(rejected_line(source, reason) for source, reason in self.plan.rejected.items()),
+            *(f"[{c.id}] runs a command that is not allowed yet: {visible(c.command)}" for c in self.result.waiting),
+        ]
 
     @property
     def scope(self) -> str:
@@ -183,8 +188,10 @@ def run_plan(plan: Plan, may_run: Callable[[Chunk], bool]) -> Report:
 def summary(report: Report) -> str:
     """One line for the outcome."""
     blocking, trial = len(report.result.blocking), len(report.result.violations) - len(report.result.blocking)
+    skipped = len(report.result.waiting) + len(report.plan.rejected)
+    rest = f" {skipped} rule{_s(skipped)} could not be checked." if skipped else ""
     if report.nothing:
-        return f"Nothing was checked: {report.nothing}."
+        return f"Nothing was checked: {report.nothing}.{rest}"
     if blocking:
         text = f"{blocking} problem{_s(blocking)} to fix" + (f", and {trial} from rules on trial" if trial else "")
     elif trial:
@@ -195,8 +202,6 @@ def summary(report: Report) -> str:
         text = "Nothing to fix on your lines"
     if old := len(report.result.elsewhere):
         text += f", and {old} on lines you did not change" if blocking or trial else f", but {old} problem{_s(old)} on lines you did not change"
-    waiting = len(report.result.waiting)
-    rest = f" {waiting} rule{_s(waiting)} could not be checked." if waiting else ""
     return f"{text}. Checked {report.scope}.{rest}"
 
 
@@ -219,8 +224,9 @@ def to_text(report: Report) -> str:
     if report.result.elsewhere:
         lines += [ELSEWHERE, *(f"  {visible(str(v))}" for v in report.result.elsewhere)]
     lines += [f"Why [{visible(i)}]: {visible(why)}" for i, why in _reasons(report).items()]
-    if report.result.waiting:
+    if report.not_checked:
         lines += ["Not checked:", *(f"  {line}" for line in report.not_checked)]
+    if report.result.waiting:
         lines.append(f"  {_how_to_allow()}")
     lines += [f"Note: {visible(n)}" for n in report.result.notes]
     return "\n".join([*lines, summary(report)])
@@ -237,7 +243,10 @@ def to_json(report: Report) -> str:
         "rules": [c.id for c in report.result.applied if c not in report.result.waiting],
         "violations": [vars(v) for v in report.result.violations],
         "on_unchanged_lines": [vars(v) for v in report.result.elsewhere],
-        "not_checked": [{"rule_id": c.id, "command": c.command} for c in report.result.waiting],
+        "not_checked": [
+            *({"source": path, "reason": reason} for path, reason in plan.rejected.items()),
+            *({"rule_id": c.id, "command": c.command} for c in report.result.waiting),
+        ],
         "notes": report.result.notes,
     }, indent=2)
 
@@ -288,7 +297,9 @@ def to_markdown(report: Report) -> str:
             lines.append(f"| {_cell(where)} | {_cell(v.rule_id)}{' (on trial)' if v.trial else ''} | {_cell(v.message)} |")
     if why := _reasons(report):
         lines += ["", "**Why these rules exist**", "", *(f"- {_cell(i)}: {_cell(reason)}" for i, reason in why.items())]
-    waiting = [*report.not_checked, _how_to_allow()] if report.not_checked else []
+    waiting = report.not_checked
+    if report.result.waiting:
+        waiting.append(_how_to_allow())
     for title, items in (("Not checked", waiting), ("Notes", report.result.notes)):
         if items:
             lines += ["", f"**{title}**", "", *(f"- {_cell(item)}" for item in items)]

@@ -2,6 +2,7 @@
 
     uv run python benchmarks/context_overhead.py                  # the code as it is here
     uv run python benchmarks/context_overhead.py --rev 9541f23    # the code at a commit, same examples
+    uv run python benchmarks/context_overhead.py --hook-timing   # wall time in separate hook processes
 
 It plays fixed sessions against the hooks and the MCP server, and adds up what they answer. No AI runs and
 nothing is downloaded, so it costs nothing and gives the same numbers every time. The sessions and the
@@ -20,10 +21,13 @@ import io
 import json
 import os
 import re
+import shutil
+import statistics
 import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[1]
@@ -236,15 +240,62 @@ def source_of(rev: str, into: Path) -> Path:
     return into / "src"
 
 
+def hook_timing(version: Version, work: Path, samples: int = 25) -> None:
+    """Measure a configured checkout and a first read in a checkout with rules but without a cache."""
+    shop = work / "shop"
+    make_shop(shop)
+    assert (done := version.run(shop, "init")).returncode == 0, done.stdout + done.stderr
+    paths = ("shop/payments/refunds.py", ".context/rules/payments-refunds.md")
+    changed = shop / paths[1]
+    original = changed.read_text(encoding="utf-8")
+    scenarios = {
+        "Prompt, unchanged rules": [],
+        "Read, unchanged rules": [],
+        "Read, edited rule": [],
+        "Read, no index": [],
+    }
+
+    def measure(name: str, root: Path, i: int, hook: str, **event) -> None:
+        payload = json.dumps({"cwd": str(root), "session_id": f"{name}-{i}", **event})
+        start = time.perf_counter()
+        done = version.run(root, "hook", hook, stdin=payload)
+        elapsed = (time.perf_counter() - start) * 1000
+        assert done.returncode == 0, done.stderr
+        if i >= 0:
+            scenarios[name].append(elapsed)
+
+    git(shop, "add", "-f", "--", ".context")
+    git(shop, "commit", "-q", "-m", "Add checked-in rules")
+    for i in range(-2, samples):
+        read = {"tool_name": "Read", "tool_input": {"file_path": paths[0]}}
+        measure("Prompt, unchanged rules", shop, i, "prompt", prompt=SHORT[0][1])
+        measure("Read, unchanged rules", shop, i, "post-edit", **read)
+        write(changed, original + f"Timing edit {i}.\n")
+        measure("Read, edited rule", shop, i, "post-edit", **read)
+        clone = work / f"clone-{i}"
+        git(work, "clone", "-q", str(shop), str(clone))
+        measure("Read, no index", clone, i, "post-edit", **read)
+        shutil.rmtree(clone, ignore_errors=True)
+
+    print(f"{'Hook wall time (ms)':27}{'median':>9}{'p95':>9}  ({samples} subprocesses per row)")
+    for name, timings in scenarios.items():
+        p95 = statistics.quantiles(timings, n=20, method="inclusive")[18]
+        print(f"{name:27}{statistics.median(timings):9.1f}{p95:9.1f}")
+
+
 def main() -> None:
     args = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     args.add_argument("--rev", help="Measure the code at this commit of this repository. Default: the code here.")
     args.add_argument("--json", action="store_true", help="Print the numbers as JSON.")
+    args.add_argument("--hook-timing", action="store_true", help="Measure wall time for hooks instead of their output.")
     chosen = args.parse_args()
     results: dict[str, dict] = {}
     with tempfile.TemporaryDirectory(prefix="tiffinai-eval-overhead-", ignore_cleanup_errors=True) as tmp:
         work = Path(tmp).resolve()
         version = Version(source_of(chosen.rev, work / "code") if chosen.rev else HERE / "src")
+        if chosen.hook_timing:
+            hook_timing(version, work)
+            return
         shop = work / "shop"
         make_shop(shop)
         assert (done := version.run(shop, "init")).returncode == 0, done.stdout + done.stderr

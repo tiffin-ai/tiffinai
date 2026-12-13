@@ -156,7 +156,11 @@ def build_context(
     # Only the map's best guesses bring their path rules along: a file ranked 6th is too weak a
     # guess to justify sending the rules attached to it.
     likely = [e.path for e in entries[:MAP_FILES_FOR_RULES] if e.path not in files] if guess_files else []
-    core = project.core_text()
+    from .compile import RULE_CORE
+
+    core = index.get_meta(RULE_CORE)
+    if core is None:  # callers that construct an index directly for replay and evaluation
+        core = project.core_text()
     rule_budget = max(0, budget - estimate_tokens(core) - map_tokens)
     picked, overflow = select_rules(index.all_chunks(), index, task, files, rule_budget, likely, told)
     return Context(task, "" if told("core", core) else core, entries, picked, overflow, budget)

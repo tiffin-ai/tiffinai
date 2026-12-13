@@ -42,15 +42,17 @@ def git_bytes(root: Path, *args: str, check: bool = False, send: bytes = b"") ->
     return proc.stdout
 
 
-def files_at(root: Path, rev: str, folder: str) -> dict[str, bytes]:
-    """Every file in ``folder`` as it was at ``rev``. Links are left out."""
+def files_at(root: Path, rev: str, folder: str, *, include_links: bool = False) -> dict[str, bytes | None]:
+    """Every file in ``folder`` as it was at ``rev``. Included links have no contents."""
     listed = []
-    for entry in git_bytes(root, "ls-tree", "-r", "-z", rev, "--", f"{folder}/").split(b"\0"):
+    out: dict[str, bytes | None] = {}
+    for entry in git_bytes(root, "ls-tree", "-r", "-z", rev, "--", folder).split(b"\0"):
         meta, _, name = entry.partition(b"\t")
         mode, _, rest = meta.partition(b" ")
-        if name and mode in (b"100644", b"100755"):
+        if name and mode in (b"100644", b"100755") and name.startswith(f"{folder}/".encode()):
             listed.append((name.decode("utf-8", "replace"), rest.split()[1]))
-    out: dict[str, bytes] = {}
+        elif name and include_links:
+            out[name.decode("utf-8", "replace")] = None
     data = git_bytes(root, "cat-file", "--batch", send=b"".join(sha + b"\n" for _, sha in listed)) if listed else b""
     at = 0
     for name, _sha in listed:
@@ -102,6 +104,10 @@ class Project:
     @property
     def db_path(self) -> Path:
         return self.cache_dir / "index.db"
+
+    @property
+    def has_rule_inputs(self) -> bool:
+        return self.db_path.exists() or self.context_dir.exists() or self.context_dir.is_symlink()
 
     @property
     def is_git(self) -> bool:

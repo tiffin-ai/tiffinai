@@ -305,7 +305,7 @@ def test_rules_are_read_at_a_commit_as_they_were(fork):
     assert [c.id for c in chunks] == ["no-print"] and chunks[0].why == "Output belongs in the log."
     assert len(errors) == 1 and "broken.md" in errors[0]
     plan = make_plan(fork, rules_from="HEAD")
-    assert any("could not be read, so it was not checked" in n for n in plan.notes)
+    assert list(plan.rejected) == [".context/rules/broken.md"]
 
 
 def test_a_rule_that_cannot_work_is_named_and_the_others_still_run(fork):
@@ -313,7 +313,7 @@ def test_a_rule_that_cannot_work_is_named_and_the_others_still_run(fork):
     write(fork.root, "app/new.py", "print('x')\n")
     report = run_plan(make_plan(fork), lambda c: False)
     assert [v.rule_id for v in report.result.violations] == ["no-print"]
-    assert any(n.startswith("[bad] was not checked: grep pattern is not a valid regex") for n in report.result.notes)
+    assert any("bad.md" in n and "grep pattern is not a valid regex" in n for n in report.not_checked)
     assert rule_problems(Chunk("r", "", "", enforce={"kind": "grep", "pattern": "x", "mode": "trail"})) == ["enforce.mode must be one of block, trial"]
 
 

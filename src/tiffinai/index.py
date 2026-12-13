@@ -40,7 +40,11 @@ class Index:
         path.parent.mkdir(parents=True, exist_ok=True)
         self.path = path
         self.db = sqlite3.connect(path)
-        self.db.executescript(SCHEMA)
+        try:
+            self.db.executescript(SCHEMA)
+        except Exception:
+            self.db.close()
+            raise
 
     def close(self) -> None:
         self.db.close()
@@ -61,7 +65,7 @@ class Index:
         return row[0] if row else None
 
     # --- chunks -----------------------------------------------------------
-    def replace_chunks(self, chunks: list[Chunk]) -> None:
+    def replace_chunks(self, chunks: list[Chunk], meta: dict[str, str] | None = None) -> None:
         with self.db:
             self.db.execute("DELETE FROM chunks")
             self.db.execute("DELETE FROM chunks_fts")
@@ -71,6 +75,8 @@ class Index:
                     "INSERT INTO chunks_fts VALUES (?, ?, ?, ?)",
                     (c.id, c.description, " ".join(c.tags), c.body + "\n" + c.why),
                 )
+            if meta:
+                self.db.executemany("INSERT OR REPLACE INTO meta VALUES (?, ?)", meta.items())
 
     def all_chunks(self) -> list[Chunk]:
         rows = self.db.execute("SELECT data FROM chunks ORDER BY id").fetchall()
