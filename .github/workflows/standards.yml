@@ -1,0 +1,23 @@
+# Tiffin AI checks its own pull requests. Copy this into your project and change `uses: ./` to
+# `uses: tiffin-ai/tiffinai@<release or commit>`: here it is the copy in the pull request, so that a
+# change to the action is tried out before it is merged.
+
+name: Project rules
+
+on:
+  pull_request:
+
+permissions:
+  contents: read  # it needs to read the code, and nothing else
+
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          fetch-depth: 0  # the whole history, to see what the pull request adds
+          persist-credentials: false
+      - uses: ./
+        with:
+          allow-commands: "true"  # one rule runs `uv lock --check`
