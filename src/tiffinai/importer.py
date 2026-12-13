@@ -16,6 +16,7 @@ from pathlib import Path, PurePosixPath
 
 import yaml
 
+from . import scope
 from .chunk import Chunk, ChunkError, _as_list, load_chunks, split_frontmatter
 from .export import END, PREFIX, START
 from .project import CONTEXT_DIR, Project
@@ -550,11 +551,20 @@ class PathIndex:
         if any(ABOUT_TESTS.search(t) for t in titles):
             return list(self.test_globs)
         for title in reversed(titles):
+            if named := self._files_in_title(title):
+                return named
             if ABOUT_PROCESS.search(title):
                 continue
             globs = list(self.code_globs) if ABOUT_CODE.search(title) else self._named_in(title)
             if globs:
                 return globs
+        return []
+
+    def _files_in_title(self, title: str) -> list[str]:
+        for word in title.split():
+            name = word.strip("()[],:;")
+            if ("/" in name or "." in name) and (files := self.resolve(name)) and scope.heading_governs(title, name):
+                return files
         return []
 
     def _named_in(self, title: str) -> list[str]:
@@ -572,14 +582,27 @@ class PathIndex:
     def _as_written(self, name: str) -> str:
         return Counter(p for f in self.files for p in f.split("/")[:-1] if p.lower() == name).most_common(1)[0][0]
 
-    def infer(self, text: str, folder: str = "") -> list[str]:
-        found: list[str] = []
-        for token in CODE_SPAN.findall(text) + BARE_PATH.findall(text):
-            for path in self.resolve(token, folder):
-                name = path.rsplit("/", 1)[-1]
-                if path not in found and name not in INSTRUCTION_FILES and not path.startswith(f"{CONTEXT_DIR}/"):
-                    found.append(path)
-        return found if len(found) <= MAX_INFERRED_PATHS else []
+    def named(self, text: str, folder: str = "") -> tuple[list[str], list[str]]:
+        """The files a text is about, and those it only mentions (see ``scope``)."""
+        files: list[list[str]] = []
+
+        def number(m: re.Match[str]) -> str:
+            token = m[1]
+            found = [
+                path for path in self.resolve(token, folder)
+                if path.rsplit("/", 1)[-1] not in INSTRUCTION_FILES and not path.startswith(f"{CONTEXT_DIR}/")
+            ]
+            if not found:
+                return m[0]
+            files.append(found)
+            rest = "" if m[0].startswith("`") else token[len(token.rstrip(".,;:")) :]  # the end of the sentence, not of the name
+            return f"{scope.START}{len(files) - 1}{scope.END}{rest}"
+
+        about = scope.governed(BARE_PATH.sub(number, CODE_SPAN.sub(number, text)))
+        governs = list(dict.fromkeys(path for n, found in enumerate(files) if n in about for path in found))
+        if len(governs) > MAX_INFERRED_PATHS:
+            governs = []
+        return governs, list(dict.fromkeys(path for found in files for path in found if path not in governs))
 
 
 # --- the plan --------------------------------------------------------------------
@@ -590,6 +613,7 @@ class Draft:
     chunk: Chunk  # chunk.source is the file it will be written to
     origin: str  # e.g. 'CLAUDE.md, bullet "Module map"'
     status: str = "new"  # new | overwrite | exists (left alone)
+    mentions: list[str] = field(default_factory=list)  # files it names and may be about: no paths were set
 
 
 @dataclass
@@ -622,7 +646,7 @@ def is_pointer(text: str) -> bool:
 
 
 def path_text(body: str) -> str:
-    """The text to infer paths from. In a list of separate rules, a file one bullet names says
+    """The text to take paths from. In a list of separate rules, a file one bullet names says
     nothing about the others, so only the section's own prose counts."""
     blocks = split_blocks(body.split("\n"))
     if sum(b.kind == "item" for b in blocks) < 2:
@@ -630,12 +654,14 @@ def path_text(body: str) -> str:
     return "\n\n".join(b.text for b in blocks if b.kind != "item")
 
 
-def _applies_to(paths: PathIndex, unit: Unit, body: str, folder: str) -> list[str]:
-    """Globs for the files a rule is about, from its headings and the files it names."""
+def _applies_to(paths: PathIndex, unit: Unit, body: str, folder: str) -> tuple[list[str], list[str]]:
+    """Globs for the files a rule is about, from its headings and what it says about the files it names.
+    If that gives none, also the files it names without it being clear that it is about them."""
     from_titles = paths.about(unit.titles)
     if from_titles and from_titles in (paths.test_globs, paths.code_globs):
-        return from_titles  # they already cover any file the text mentions as an example
-    return list(dict.fromkeys(paths.infer(path_text(body), folder) + from_titles))
+        return from_titles, []
+    found = list(dict.fromkeys(paths.named(path_text(body), folder)[0] + from_titles))
+    return found, [] if found else [path for files in paths.named(body, folder) for path in files]
 
 
 def _norm(text: str) -> str:
@@ -709,6 +735,7 @@ def plan_import(project: Project, sources: list[str] | None = None, force: bool 
                 continue
 
             body, why = extract_why(unit.body)
+            applies, mentions = (list(src.paths), []) if src.paths or src.always else _applies_to(paths, unit, body, src.folder)
             chunk_type = guess_type(unit.description, body)
             base = make_id(unit.id_hint or unit.description)
             chunk_id, n = base, 2
@@ -724,11 +751,11 @@ def plan_import(project: Project, sources: list[str] | None = None, force: bool 
                 type=chunk_type,
                 scope="global" if src.always else "path",
                 priority=guess_priority(body, chunk_type),
-                paths=list(src.paths) or _applies_to(paths, unit, body, src.folder),
+                paths=applies,
                 why=why,
             )
             status = "new" if not (project.root / target).exists() else ("overwrite" if force else "exists")
-            plan.drafts.append(Draft(chunk, origin, status))
+            plan.drafts.append(Draft(chunk, origin, status, mentions))
 
     if core_units:
         plan.core = _render_core(core_units)
@@ -741,6 +768,10 @@ def _yaml(data: dict, flow_lists: bool = False) -> str:
     return yaml.safe_dump(data, sort_keys=False, allow_unicode=True, default_flow_style=flow, width=1000)
 
 
+def names(files: list[str], limit: int = 3) -> str:
+    return ", ".join(files[:limit]) + (f" and {len(files) - limit} more" if len(files) > limit else "")
+
+
 def render_chunk_file(draft: Draft) -> str:
     c = draft.chunk
     notes = [f"# Imported from {draft.origin} by `tiffinai import`. Check type, priority and paths."]
@@ -748,6 +779,8 @@ def render_chunk_file(draft: Draft) -> str:
         notes.append("# Sent when the agent first opens a file that matches its paths.")
     elif c.scope == "path":
         notes.append("# No paths: sent when the task's words match it. Set scope: global to send it every time.")
+    if draft.mentions:
+        notes.append(f"# It names {names(draft.mentions)}, but may not be about {'it' if len(draft.mentions) == 1 else 'them'}. If it is, add paths.")
     front = _yaml({"id": c.id, "description": c.description, "type": c.type, "scope": c.scope, "priority": c.priority})
     if c.paths:
         front += _yaml({"paths": c.paths}, flow_lists=True)

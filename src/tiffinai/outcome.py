@@ -54,10 +54,10 @@ from .chunk import load_chunks
 from .compile import build_rules
 from .history import file_weight, read_history
 from .history import learn as learn_history
-from .hooks import FILE_TOOLS as HOOKED_TOOLS
-from .hooks import _add_hook, _merge_json
 from .importer import INSTRUCTION_FILES, _rules_dir_at, apply_import, plan_import
 from .index import Index
+from .install import FILE_TOOLS as HOOKED_TOOLS
+from .install import add_hook, merge_json
 from .project import CACHE_DIR, CONTEXT_DIR, CONTEXT_HEADER, Project, run_git
 from .report import analyse
 from .route import build_context
@@ -382,7 +382,7 @@ def prepare(
     settings = copy.root / ".claude" / "settings.json"
     if settings.exists():
         try:
-            _merge_json(settings, _strip_tiffinai_hooks)
+            merge_json(settings, _strip_tiffinai_hooks)
         except RuntimeError:
             pass  # not JSON: Claude Code ignores it too
 
@@ -404,12 +404,12 @@ def prepare(
 
         def add_hooks(data: dict) -> bool:
             hooks = data.setdefault("hooks", {})
-            a = _add_hook(hooks, "UserPromptSubmit", hook_command(python, "prompt"))
-            b = _add_hook(hooks, "PostToolUse", hook_command(python, "post-edit"), matcher=HOOKED_TOOLS)
-            c = _add_hook(hooks, "SubagentStart", hook_command(python, "subagent-start"))
+            a = add_hook(hooks, "UserPromptSubmit", hook_command(python, "prompt"))
+            b = add_hook(hooks, "PostToolUse", hook_command(python, "post-edit"), matcher=HOOKED_TOOLS)
+            c = add_hook(hooks, "SubagentStart", hook_command(python, "subagent-start"))
             return a or b or c
 
-        _merge_json(settings, add_hooks)
+        merge_json(settings, add_hooks)
         servers["tiffinai"] = {"command": python, "args": ["-m", "tiffinai", "serve"]}
     mcp_config.write_text(json.dumps({"mcpServers": servers}, indent=2), encoding="utf-8")
     return setup

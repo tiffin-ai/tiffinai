@@ -11,8 +11,9 @@ from tiffinai.chunk import Chunk
 from tiffinai.cli import app
 from tiffinai.evaluate import score_map
 from tiffinai.history import learn, task_map
-from tiffinai.hooks import file_hook, install_claude_hooks, prompt_hook
+from tiffinai.hooks import file_hook, prompt_hook
 from tiffinai.index import Index
+from tiffinai.install import install_claude_hooks
 from tiffinai.route import rules_for_file
 from tiffinai.session import Sent, edited_files, record_edit
 from tiffinai.settings import set_map_with_prompts

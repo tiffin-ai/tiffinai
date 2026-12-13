@@ -1,10 +1,15 @@
 ---
-# Imported from CLAUDE.md, bullet "Module map" by `tiffinai import`. Check type, priority and paths.
-# No paths: sent when the task's words match it. Set scope: global to send it every time.
+# Imported from CLAUDE.md, bullet "Module map" by `tiffinai import`, then shortened. A test checks that it names every module.
+# No paths: sent when the task's words match it.
 id: module-map
 description: Module map
 type: concept
 scope: path
 priority: info
 ---
-Module map: `history.py` task map and learning/refresh, `evaluate.py` map scoring, `session.py` per-session edits, `route.py` context assembly, `checks.py` rules as code, `compile.py` rule build, `importer.py` import, `index.py` SQLite, `cli.py` commands.
+Module map of `src/tiffinai/`:
+- Rules: `chunk.py` rule files, `compile.py` build, `importer.py` import, `scope.py` which files a rule's text is about, `export.py` other tools' formats, `index.py` SQLite.
+- Checks: `contribution.py` the `check` command, `changes.py` what was added, `checks.py` rules as code, `approval.py` allowed commands, `replay.py` past commits.
+- Agents: `hooks.py` the hooks, `install.py` setting them up, `route.py` what is sent, `session.py` what was sent, `mcp_server.py` MCP tools, `history.py` starting map, `settings.py` switches.
+- Measuring: `rework.py` broken rules, `overhead.py` our own tokens, `report.py` and `codex_usage.py` transcripts, `savings.py` and `prices.py` cost, `evaluate.py` map score, `outcome.py` agent evals, `bench.py` other repos, `dashboard.py` web page.
+- Base: `cli.py` commands, `main.py` entry point, `project.py` folders and git, `text.py` tokens and globs, `scaffold.py` starter files.
