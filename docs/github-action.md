@@ -59,7 +59,7 @@ Any CI system can run the same check:
 
 ```bash
 git fetch origin main
-uvx --from git+https://github.com/tiffin-ai/tiffinai tiffinai check --base origin/main --rules-from base
+uvx --from tiffinboxai tiffinai check --base origin/main --rules-from base
 ```
 
 `--format json` prints the result for other tools. `--allow-commands` works only where the `CI` environment variable is set.
