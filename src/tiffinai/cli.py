@@ -484,7 +484,7 @@ def rework_cmd(
         typer.echo(json.dumps(rework.stored(project), indent=2))
         return
     if delete:
-        if not rework.db_path(project).exists():
+        if not rework.db_path(project).exists() and not rework.skipped_path(project).exists():
             typer.echo("Nothing is kept for this project.")
             return
         if not yes:

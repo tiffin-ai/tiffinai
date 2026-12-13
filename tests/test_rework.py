@@ -4,6 +4,7 @@ import io
 import json
 import sqlite3
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from pathlib import Path
@@ -175,9 +176,9 @@ def test_a_helpers_problem_fixed_by_another_stays_the_helpers(ruled):
 # --- not checked ----------------------------------------------------------------------------------------
 
 
-def command_rule(repo, script):
+def command_rule(repo, script, files=""):
     write(repo.root, "lint.py", script)
-    write(repo.root, ".context/rules/lint.md", f"---\nid: lint\npaths: ['app/**']\nenforce: {{kind: lint, cmd: '\"{sys.executable}\" lint.py'}}\n---\nx\n")
+    write(repo.root, ".context/rules/lint.md", f"---\nid: lint\npaths: ['app/**']\nenforce: {{kind: lint, cmd: '\"{sys.executable}\" lint.py{files}'}}\n---\nx\n")
     assert not build_rules(repo).errors
     return [c for c in load_chunks(repo.context_dir, repo.root)[0] if c.id == "lint"]
 
@@ -205,11 +206,35 @@ def test_a_command_that_may_not_run_is_never_a_pass(repo, monkeypatch):
     assert numbers(repo, "lint", **want) == want
 
 
-def test_an_edit_is_right_for_the_rules_that_ran_and_says_that_others_did_not(ruled):
-    command_rule(ruled, "pass\n")
+def test_a_partly_checked_edit_is_not_called_right(ruled):
+    command_rule(ruled, "pass\n")  # nobody allowed it
     edit(ruled, GOOD)
+    report = rework.load(ruled)
+    total = report.total("block")
+    assert {k: total[k] for k in ("edits", "checked", "partial", "unchecked", "first", "passed")} == {
+        "edits": 1, "checked": 0, "partial": 1, "unchecked": 0, "first": 0, "passed": 0,
+    }
+    want = dict(edits=1, checked=1, first=1, passed=1, unchecked=0)
+    assert numbers(ruled, **want) == want  # the rule that did run keeps its own numbers
+    want = dict(edits=1, checked=0, first=0, passed=0, unchecked=1)
+    assert numbers(ruled, "lint", **want) == want
+    assert "only some rules ran" in report.render()
+
+
+def test_wholly_partly_and_not_checked_edits_add_up(ruled):
+    chunks = command_rule(ruled, "pass\n")
+    rule(ruled, "docs-only", "FIXME", paths='["docs/**"]')
+    edit(ruled, BAD)  # partly: a problem in it still counts as one
+    edit(ruled, "Text\n", "docs/guide.md")  # wholly: only one rule is about it
+    write(ruled.root, ".context/rules/no-old-login.md", "---\nid: no-old-login\npaths: ['docs/**']\nenforce: {kind: grep, pattern: 'old_login'}\n---\nx\n")
+    assert not build_rules(ruled).errors
+    edit(ruled, GOOD, "app/other.py")  # not at all: the only rule about it may not run
+    Approvals(ruled).approve(chunks)
+    edit(ruled, GOOD, "app/third.py")  # wholly
     total = rework.load(ruled).total("block")
-    assert (total["edits"], total["checked"], total["passed"], total["unchecked"]) == (1, 1, 1, 1)
+    assert {k: total[k] for k in ("edits", "checked", "partial", "unchecked", "first", "passed", "problems")} == {
+        "edits": 4, "checked": 2, "partial": 1, "unchecked": 1, "first": 2, "passed": 2, "problems": 1,
+    }
 
 
 def test_a_command_that_did_not_finish_is_not_checked(repo, monkeypatch):
@@ -237,6 +262,52 @@ def test_a_problem_without_a_place_is_closed_only_when_the_command_is_content(ru
     edit(ruled, "b = 2\n", "app/other.py")
     want = dict(problems=1, same_request=1)
     assert numbers(ruled, "lint", **want) == want
+
+
+PER_FILE = "import sys; sys.exit('something is wrong' if 'wrong' in open(sys.argv[1]).read() else 0)\n"  # names no place
+
+
+def test_a_problem_without_a_place_belongs_to_the_file_the_command_was_given(ruled):
+    Approvals(ruled).approve(command_rule(ruled, PER_FILE, files=" {files}"))
+    edit(ruled, "wrong = 1\n", "app/a.py")
+    edit(ruled, "right = 1\n", "app/b.py")  # passing here says nothing about a.py
+    want = dict(edits=2, first=2, passed=1, problems=1, same_request=0, later=0, no_fix_seen=1)
+    assert numbers(ruled, "lint", **want) == want
+    edit(ruled, "wrong = 2\n", "app/b.py")  # a problem of its own
+    want = dict(problems=2, no_fix_seen=2)
+    assert numbers(ruled, "lint", **want) == want
+    edit(ruled, "right = 1\n", "app/a.py")
+    want = dict(problems=2, same_request=1, no_fix_seen=1)
+    assert numbers(ruled, "lint", **want) == want
+
+
+def removed(repo, file):
+    """The hook for an edit of a file that is gone by the time it looks."""
+    (repo.root / file).unlink()
+    return edit(repo, None, file)
+
+
+@pytest.mark.parametrize("known", [True, False])
+def test_deleting_a_file_fixes_nothing(ruled, known):
+    """``known``: whether git has the file. One it doesn't know leaves no trace in the diff."""
+    Approvals(ruled).approve(command_rule(ruled, PER_FILE, files=" {files}"))
+    file = FILE if known else "app/new.py"
+    edit(ruled, "old_login(1)\nwrong = 1\n", file)
+    before = rework.load(ruled).rows
+    assert removed(ruled, file) == 0
+    assert rework.load(ruled).rows == before  # neither a fix nor an edit that was right
+    edit(ruled, GOOD, "app/other.py")
+    for name in ("no-old-login", "lint"):
+        want = dict(problems=1, same_request=0, later=0, no_fix_seen=1)
+        assert numbers(ruled, name, **want) == want
+
+
+def test_writing_a_deleted_file_anew_does_not_fix_the_old_one(ruled):
+    edit(ruled, BAD, "app/new.py")
+    (ruled.root / "app/new.py").unlink()  # by a shell command, which no hook sees
+    edit(ruled, GOOD, "app/new.py", tool_name="Write", tool_response={"type": "create", "structuredPatch": []})
+    want = dict(problems=1, same_request=0, later=0, no_fix_seen=1)
+    assert numbers(ruled, **want) == want
 
 
 def test_rules_without_a_check_are_named(ruled):
@@ -334,22 +405,64 @@ def test_counting_problems_never_reach_the_agent(ruled, monkeypatch):
     assert edit(ruled, BAD) == 2
 
 
-def test_a_busy_database_only_costs_the_count(ruled, monkeypatch):
+@pytest.mark.parametrize("busy", ["writing", "reading"])
+def test_a_busy_database_is_not_waited_for(ruled, monkeypatch, busy):
+    """Another hook may be writing when this one starts, or a report reading when it wants to finish."""
     edit(ruled, GOOD)
-    monkeypatch.setattr(rework, "BUSY_SECONDS", 0.1)
+    took = []
+
+    def timed(*args, real=rework.record):
+        start = time.perf_counter()
+        try:
+            real(*args)
+        finally:
+            took.append(time.perf_counter() - start)
+
+    monkeypatch.setattr(rework, "record", timed)
     other = sqlite3.connect(rework.db_path(ruled), isolation_level=None)
-    other.execute("BEGIN IMMEDIATE")
+    other.execute("BEGIN IMMEDIATE" if busy == "writing" else "BEGIN")
+    other.execute("SELECT * FROM counts").fetchall()
     assert edit(ruled, BAD) == 2
     other.execute("ROLLBACK")
     other.close()
+    assert took[0] < 0.25  # 50 ms of waiting, and room for a slow computer
     assert numbers(ruled, edits=1, problems=0) == {"edits": 1, "problems": 0}
+    report = rework.load(ruled)
+    assert report.skipped == report.to_dict()["skipped"] == 1
+    assert "1 edit was not counted" in report.render()
+    edit(ruled, BAD)
+    assert numbers(ruled, edits=2, problems=1) == {"edits": 2, "problems": 1}
 
 
-def test_edits_side_by_side_are_all_counted(ruled):
+def test_noting_a_skipped_edit_waits_for_nothing_and_may_fail(ruled, monkeypatch):
+    edit(ruled, GOOD)
+    rework.skipped_path(ruled).mkdir()  # so it can't be written
+    other = sqlite3.connect(rework.db_path(ruled), isolation_level=None)
+    other.execute("BEGIN IMMEDIATE")
+    assert edit(ruled, BAD) == 2
+    other.close()
+    assert rework.load(ruled).skipped == 0
+
+
+def test_skipped_edits_are_shown_and_deleted_with_the_rest(ruled, monkeypatch):
+    edit(ruled, GOOD)
+    long_ago = (date.today() - timedelta(days=40)).isoformat()
+    rework.skipped_path(ruled).write_text(f"{long_ago}\n{date.today().isoformat()}\n", encoding="utf-8")
+    assert rework.load(ruled).skipped == 2 and rework.load(ruled, since=date.today().isoformat()).skipped == 1
+    assert rework.stored(ruled)["skipped"] == [long_ago, date.today().isoformat()]
+    rework.db_path(ruled).unlink()  # also when there is nothing else
+    monkeypatch.chdir(ruled.root)
+    assert runner.invoke(app, ["rework", "--delete", "--yes"]).output.startswith("Deleted.")
+    assert not rework.skipped_path(ruled).exists() and not rework.delete(ruled)
+
+
+def test_edits_side_by_side_are_counted_whole_or_not_at_all(ruled):
     with ThreadPoolExecutor(8) as pool:
         codes = list(pool.map(lambda n: edit(ruled, BAD, f"app/side{n}.py"), range(16)))
-    want = dict(edits=16, problems=16, requests=1)
-    assert codes == [2] * 16 and numbers(ruled, **want) == want
+    got = numbers(ruled, edits=0, problems=0, requests=0)
+    assert codes == [2] * 16  # whatever happens to the numbers
+    assert 1 <= got["edits"] == got["problems"] <= 16 and got["requests"] == 1
+    assert got["edits"] == 16 or rework.load(ruled).skipped
 
 
 # --- the command ----------------------------------------------------------------------------------------
@@ -365,7 +478,7 @@ def test_the_report_by_days_and_as_json(ruled, monkeypatch):
     edit(ruled, GOOD, "app/other.py")
     data = json.loads(runner.invoke(app, ["rework", "--json"]).output)
     assert data["block"]["total"] == {
-        "edits": 1, "checked": 1, "first": 1, "passed": 1, "unchecked": 0, "problems": 0, "same_request": 0, "later": 0, "no_fix_seen": 0,
+        "edits": 1, "checked": 1, "partial": 0, "first": 1, "passed": 1, "unchecked": 0, "problems": 0, "same_request": 0, "later": 0, "no_fix_seen": 0,
     }
     data = json.loads(runner.invoke(app, ["rework", "--json", "--days", "60"]).output)
     assert data["block"]["total"]["problems"] == 1 and data["first_day"] == long_ago

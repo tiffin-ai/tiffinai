@@ -329,7 +329,9 @@ def _command(
             about = "This part of its output names no line of a changed file" if placed else "It names no line of a changed file"
             said = "\n".join(rest) or "(no output)"
             ours.append(Violation(chunk.id, f"{message} (exit code {proc.returncode}). {about}:\n{said}"))
-            problems["", ""] = 1  # what it says can't be told apart, so it is one problem until the command is content
+            # What it says can't be told apart, so it is one problem until the command is content: with this file
+            # if that is what it was given, and otherwise with the whole project.
+            problems[batch[0].path if "{files}" in chunk.command and len(batch) == 1 else "", ""] = 1
     return ours, elsewhere, problems, finished
 
 
@@ -357,7 +359,7 @@ def check(
             lines = {c.path: c.lines for c in changes if c.path} | _new_lines(seen)
             gone = [c.before for c in changes if c.before and c.before not in lines]
             found, elsewhere, tally, finished = (
-                _command(project, chunk, on_disk, lines, gone, timeout) if on_disk else ([], [], Counter(), True)
+                _command(project, chunk, on_disk, lines, gone, timeout) if on_disk else ([], [], Counter(), False)
             )
             result.elsewhere += elsewhere
             if not finished:

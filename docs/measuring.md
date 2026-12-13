@@ -15,21 +15,24 @@ Shows how Claude Code's edits in this project did against the rules that have a 
 | Number | Meaning |
 | --- | --- |
 | Edits | Edits that left new lines in a file a rule is about. Three rules about one edit still make one edit |
-| Right straight away | Of the first attempts, how many broke nothing. An edit that follows up on an open problem is not a first attempt |
+| Checked | Every rule about the edit ran. Where only some ran, the edit is listed apart and is neither right nor wrong as a whole. Each rule still keeps its own result |
+| Right straight away | Of the first attempts among the checked edits, how many broke nothing. An edit that follows up on an open problem is not a first attempt |
 | Problems | Each one counts once for as long as it stays, also when it moves, its line is edited or a later session finds it again |
 | Fixed in the same request | A later edit was checked and no longer had it, before your next prompt |
-| No fix seen | Everything else: still there, committed, or fixed in a way Tiffin AI didn't see |
+| No fix seen | Everything else: still there, committed, gone with its file, or fixed in a way Tiffin AI didn't see |
 | Broken in more than one request | What the same kind of agent keeps doing: the main conversation, or each type of helper |
 
 **Rules on trial are shown apart.** They block nothing and the agent isn't told to fix them, so their fixes say nothing about the rules that block.
 
 **Not checked is never a pass.** A rule whose command you haven't allowed, that can't be started or that timed out is listed under "not checked". Rules without a check are only named.
 
-**What it can't see.** These are counts, not savings: they don't say what a correction would have cost you. Only edits made with Claude Code's edit tools count, from the day the hooks are there. A fix made by a shell command or by you shows up at the agent's next edit of that file. If a problem is replaced by another of exactly the same kind in one edit, that looks like the same one. For a `grep` rule, what was in the file before the edit isn't counted as the agent's; for a command that can't be told. On Windows a command that doesn't exist looks like one that found a problem.
+**What it can't see.** These are counts, not savings: they don't say what a correction would have cost you. Only edits made with Claude Code's edit tools count, from the day the hooks are there. A fix made by a shell command or by you shows up at the agent's next edit of that file. If a problem is replaced by another of exactly the same kind in one edit, that looks like the same one. For a `grep` rule, what was in the file before the edit isn't counted as the agent's; for a command that can't be told. If a command doesn't say where a problem is, it belongs to the file the command was given with `{files}`, or else to the whole project until the command passes. On Windows a command that doesn't exist looks like one that found a problem.
 
 ### What is kept
 
 Numbers per day, rule and kind of agent, in `.tiffinai/rework.db` in the project. The names in it are your rules' ids and the types of helpers. Never code, file names, prompts or messages. To count a problem once, those still open are remembered as hashes made with a random key, until they are gone or for a week. The numbers stay until you delete them. Nothing is sent anywhere.
+
+An agent doesn't wait for the counting. If the numbers are in use for more than about 50 milliseconds, the edit is not counted. Its day is added to `.tiffinai/rework.skipped`, so that the report can say how many it missed.
 
 ```bash
 tiffinai rework --stored          # everything that is kept, as it is

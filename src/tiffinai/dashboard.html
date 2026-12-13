@@ -371,9 +371,9 @@ function modeCard(title, what, part) {
   const t = part.total;
   return card(title, what, part.rules.length ? [
     h("div", { class: "tiles" },
-      tile("Right first time", firstTime(t), `of ${plural(t.first, "first attempt")}`), tile("Problems", full(t.problems), "each counted once"),
+      tile("Right first time", firstTime(t), `of ${plural(t.first, "first attempt")} checked by every rule`), tile("Problems", full(t.problems), "each counted once"),
       tile("Fixed in the same request", full(t.same_request), `${full(t.later)} later, ${full(t.no_fix_seen)} with no fix seen`),
-      tile("Edits", full(t.edits), `${full(t.checked)} checked; on ${full(t.unchecked)} a rule didn't run`)),
+      tile("Edits", full(t.edits), `${full(t.checked)} checked by every rule, ${full(t.partial)} by some, ${full(t.unchecked)} by none`)),
     table(RULE_COLUMNS, part.rules),
   ] : h("p", { class: "quiet" }, "No edits counted in this period."));
 }
@@ -392,6 +392,7 @@ pages.rework = async (id) => {
     h("div", { class: "filters" }, select(range, ranges, (v) => { range = v; show(); }, "Period"),
       select(d.project, d.projects.map((p) => [p.id, p.name + (p.has_numbers ? "" : " (no numbers)")]), (v) => { location.hash = `#rework/${v}`; }, "Project")),
     !d.counting && h("p", { class: "note warn" }, "Counting is off, so nothing new is added."),
+    r.skipped > 0 && h("p", { class: "note" }, `At least ${plural(r.skipped, "edit")} not counted, because the numbers were in use at that moment.`),
     modeCard("Rules that block", "The agent is told to fix these before it goes on.", r.block),
     modeCard("Rules on trial", "These block nothing and the agent is not told to fix them, so don't compare their fixes with the ones above.", r.trial),
     h("div", { class: "grid" },

@@ -10,13 +10,17 @@ with a random key of that database. They go when the problem does, or after a we
 What the numbers mean:
 
 - An edit counts for a rule if it left new lines in a file the rule is about. If the rule couldn't run, the
-  edit is "not checked", which is never a pass.
+  edit is "not checked", which is never a pass. If only some of the rules about an edit ran, it is "partly
+  checked": each rule keeps its own result, and the edit as a whole is not called right or wrong.
 - A first attempt is a checked edit of a file in which the rule had nothing open. An edit that follows up on
   a problem is not one.
 - A problem is the agent's if its own edit brought it in, as far as that can be told. What was already
   in the file is not counted.
 - "Fixed" means a later edit of the file was checked and no longer had it. What went in between two commits
-  can't be told apart from a fix, so it counts as "no fix seen".
+  can't be told apart from a fix, and what went with its file was not fixed: both count as "no fix seen".
+
+An agent never waits for this. If the database is busy for longer than a moment, the edit is not counted, and
+its day is noted in `.tiffinai/rework.skipped`.
 """
 
 from __future__ import annotations
@@ -38,7 +42,9 @@ from .project import Project
 
 DB = "rework.db"
 KEEP_DAYS = 7  # how long an open problem is followed
-BUSY_SECONDS = 2  # how long a hook waits for another that is writing; after that, this edit isn't counted
+SKIPPED = "rework.skipped"  # a line with the day for each edit that wasn't counted because the database was busy
+HOOK_SECONDS = 0.05  # how long a hook waits for the database in all; after that, this edit isn't counted
+READ_SECONDS = 2  # how long a command waits that you started yourself: no agent is held up by it
 MODES = ("block", "trial")
 NUMBERS = (
     "edits", "checked", "first", "passed", "unchecked",  # edits
@@ -63,9 +69,13 @@ def db_path(project: Project) -> Path:
     return project.cache_dir / DB
 
 
-def _connect(path: Path) -> sqlite3.Connection:
+def skipped_path(project: Project) -> Path:
+    return project.cache_dir / SKIPPED
+
+
+def _connect(path: Path, wait: float) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(path, timeout=BUSY_SECONDS, isolation_level=None)
+    db = sqlite3.connect(path, timeout=wait, isolation_level=None)
     db.execute("PRAGMA synchronous = OFF")  # losing the last numbers in a power cut beats making the agent wait
     return db
 
@@ -89,13 +99,44 @@ def record(project: Project, event: dict, rel: str, result: CheckResult, rules: 
         return  # the copies `eval outcome` makes are tests, not work
     if not about and not path.exists():
         return
+    if not (project.root / rel).is_file():
+        return  # it is gone, and its problems with it: nothing was got right, and nothing was fixed
     unchecked = {c.id for c in result.unchecked}
-    with closing(_connect(path)) as db:
-        db.execute("BEGIN IMMEDIATE")  # hooks run side by side: one edit is counted as a whole, or not at all
-        for statement in SCHEMA.split(";"):
+    until = time.perf_counter() + HOOK_SECONDS
+    try:
+        with closing(_connect(path, 0)) as db:
+            _run_before(until, db, "BEGIN IMMEDIATE")  # hooks run side by side: one edit is counted as a whole, or not at all
+            for statement in SCHEMA.split(";"):
+                db.execute(statement)
+            _count(db, event, rel, result, about, unchecked, {c.id for c in rules}, head, clean)
+            _run_before(until, db, "COMMIT")  # a report may be reading
+    except sqlite3.OperationalError as error:
+        if "locked" not in str(error):
+            raise
+        if about:
+            _note_skipped(project)
+
+
+def _run_before(until: float, db: sqlite3.Connection, statement: str) -> None:
+    """Try until then. SQLite can wait by itself, but on Windows that took twice as long as asked."""
+    while True:
+        try:
             db.execute(statement)
-        _count(db, event, rel, result, about, unchecked, {c.id for c in rules}, head, clean)
-        db.execute("COMMIT")
+            return
+        except sqlite3.OperationalError as error:
+            left = until - time.perf_counter()
+            if "locked" not in str(error) or left <= 0:
+                raise
+            time.sleep(min(left, 0.005))
+
+
+def _note_skipped(project: Project) -> None:
+    """Adding a line takes no lock. Two at the very same moment may become one, so it is "at least" so many."""
+    try:
+        with open(skipped_path(project), "a", encoding="utf-8") as fh:
+            fh.write(f"{date.today().isoformat()}\n")
+    except OSError:
+        pass
 
 
 def _count(
@@ -123,6 +164,9 @@ def _count(
     session, prompt = str(event.get("session_id") or ""), str(event.get("prompt_id") or "")
     request = ("" if prompt else "?") + hashed("request", session, prompt)
     lines = edited_lines(event)
+    answer = event.get("tool_response")
+    # The file was not there, so what was open in it went with the old one.
+    anew = isinstance(answer, dict) and answer.get("type") == "create"
 
     # What each rule finds now, what it had open before, and so what is gone. "" stands for problems that name no file.
     files = {name: hashed("file", name) for name in (rel, "")}
@@ -147,7 +191,7 @@ def _count(
             continue  # nobody looked, so nothing is known
         fixed = min(n, gone[rule, problem])
         gone[rule, problem] -= fixed
-        if fixed and commit == head and rule in known:
+        if fixed and commit == head and rule in known and not (anew and file == files[rel]):
             add(day, mode, rule, who, **{"same_request" if prompt and when == request else "later": fixed})
         if fixed == n:
             db.execute("DELETE FROM open WHERE rowid = ?", (rowid,))
@@ -180,7 +224,7 @@ def _count(
         mine = {rule for rule, chunk in about.items() if chunk.trial == (mode == "trial")}
         for name, group in [(rule, {rule}) for rule in sorted(mine)] + ([(ALL, mine)] if mine else []):
             ran = group - unchecked
-            first = bool(ran) and not ran & had_open
+            first = ran == group and not ran & had_open  # partly checked is not enough to call an edit right
             add(
                 today, mode, name, agent, edits=1, checked=int(bool(ran)), first=int(first),
                 passed=int(first and not ran & broke), unchecked=int(bool(group & unchecked)),
@@ -199,15 +243,24 @@ class Report:
     since: str = ""
     first_day: str = ""
     text_only: list[str] = field(default_factory=list)  # rules without a check
+    skipped: int = 0  # edits that were not counted because the database was busy
 
     def total(self, mode: str) -> dict[str, int]:
-        """Edits from the rows for all rules, where each counts once. Problems from the rows per rule."""
+        """Edits from the rows for all rules, where each counts once. Problems from the rows per rule.
+
+        Here an edit is ``checked`` if every rule about it ran, ``partial`` if only some did, and ``unchecked``
+        if none did. The rows hold how many had a rule that ran, and how many one that didn't."""
         out = dict.fromkeys(NUMBERS, 0)
         for row in self.rows:
             if row["mode"] == mode:
                 for name in ("edits", "checked", "first", "passed", "unchecked") if row["rule"] == ALL else ("problems", "same_request", "later"):
                     out[name] += row[name]
         del out["requests"]  # one request can break two rules, so these can't be added up
+        some_ran, some_did_not = out["checked"], out["unchecked"]
+        out |= {
+            "checked": out["edits"] - some_did_not, "partial": some_ran + some_did_not - out["edits"],
+            "unchecked": out["edits"] - some_ran,
+        }
         return {**out, "no_fix_seen": out["problems"] - out["same_request"] - out["later"]}
 
     def per_rule(self, mode: str) -> list[dict]:
@@ -229,7 +282,7 @@ class Report:
         return {
             "counting": self.counting, "since": self.since, "first_day": self.first_day,
             **{mode: {"total": self.total(mode), "rules": self.per_rule(mode)} for mode in MODES},
-            "recurring": self.recurring, "unchecked": self.unchecked, "text_only": self.text_only,
+            "recurring": self.recurring, "unchecked": self.unchecked, "text_only": self.text_only, "skipped": self.skipped,
         }
 
     def render(self) -> str:
@@ -244,8 +297,9 @@ class Report:
                 continue
             t = self.total(mode)
             lines += [
-                "", title, f"  edits they are about       {t['edits']:>6,}", f"    checked                  {t['checked']:>6,}",
-                f"    a rule did not run       {t['unchecked']:>6,}", f"  first attempts             {t['first']:>6,}",
+                "", title, f"  edits they are about       {t['edits']:>6,}", f"    checked by all of them   {t['checked']:>6,}",
+                f"    only some rules ran      {t['partial']:>6,}", f"    not checked              {t['unchecked']:>6,}",
+                f"  first attempts             {t['first']:>6,}  (of the edits checked by all)",
                 f"    right straight away      {t['passed']:>6,}{share(t['passed'], t['first'])}", f"  problems                   {t['problems']:>6,}",
                 f"    fixed in the same request{t['same_request']:>6,}", f"    fixed later              {t['later']:>6,}",
                 f"    no fix seen              {t['no_fix_seen']:>6,}", "",
@@ -264,6 +318,9 @@ class Report:
         if self.unchecked:
             lines += ["", "Not checked, and not counted as right. `tiffinai check` says why:"]
             lines += [f"  {r['rule']}, {r['agent']}: {r['unchecked']} of {r['edits']} edits" for r in self.unchecked]
+        if self.skipped:
+            were = "edit was" if self.skipped == 1 else "edits were"
+            lines += ["", f"At least {self.skipped} {were} not counted, because the numbers were in use at that moment."]
         return "\n".join([*lines, *self._text_only(), "", NOTE])
 
     def _text_only(self) -> list[str]:
@@ -283,11 +340,19 @@ def share(part: int, whole: int) -> str:
 
 
 def _open_to_read(path: Path) -> sqlite3.Connection:
-    return sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=BUSY_SECONDS)
+    return sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=READ_SECONDS)
+
+
+def _skipped_days(project: Project) -> list[str]:
+    try:
+        return skipped_path(project).read_text(encoding="utf-8").split()
+    except OSError:
+        return []
 
 
 def load(project: Project, since: str = "", counting: bool = True, rules: Iterable[Chunk] = ()) -> Report:
     report = Report([], counting, since, text_only=sorted(c.id for c in rules if not c.enforced))
+    report.skipped = sum(day >= since for day in _skipped_days(project))
     if not db_path(project).exists():
         return report
     sums = ", ".join(f"SUM({n})" for n in NUMBERS)
@@ -308,18 +373,22 @@ def stored(project: Project) -> dict:
                 rows = db.execute(f"SELECT * FROM {name}")
                 columns = [c[0] for c in rows.description]
                 tables[name] = [{k: v.hex() if isinstance(v, bytes) else v for k, v in zip(columns, row)} for row in rows]
-    return {"file": str(path), "tables": tables}
+    return {"file": str(path), "tables": tables, "skipped": _skipped_days(project)}
 
 
 def delete(project: Project) -> bool:
     """Remove all of it. Returns whether there was anything."""
     path = db_path(project)
-    if not path.exists():
+    if not path.exists() and not skipped_path(project).exists():
         return False
     try:
-        path.unlink()
+        skipped_path(project).unlink(missing_ok=True)
+    except OSError:
+        pass
+    try:
+        path.unlink(missing_ok=True)
     except PermissionError:  # Windows, while a hook has it open: empty it instead
-        with closing(_connect(path)) as db:
+        with closing(_connect(path, READ_SECONDS)) as db:
             for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall():
                 db.execute(f"DELETE FROM {name}")
             db.execute("VACUUM")
