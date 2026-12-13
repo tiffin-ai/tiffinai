@@ -18,6 +18,10 @@ def main() -> None:
         from .hooks import file_hook
 
         sys.exit(file_hook())
+    if sys.argv[1:] == ["hook", "subagent-start"]:
+        from .hooks import helper_hook
+
+        sys.exit(helper_hook())
 
     from .cli import main as command_line
 

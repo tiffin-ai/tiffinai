@@ -61,6 +61,7 @@ from .index import Index
 from .project import CACHE_DIR, CONTEXT_DIR, CONTEXT_HEADER, Project, run_git
 from .report import analyse
 from .route import build_context
+from .settings import set_map_with_prompts
 from .text import estimate_tokens
 
 MCP_SERVER = "mcp__tiffinai"  # all of its tools, in a permission rule
@@ -352,9 +353,11 @@ class Setup:
 
 
 def prepare(
-    copy: Project, condition: Condition, context_src: Path, task: Task, mcp_config: Path, python: str, external: bool = False
+    copy: Project, condition: Condition, context_src: Path, task: Task, mcp_config: Path, python: str, external: bool = False,
+    with_map: bool = False,
 ) -> Setup:
-    """Give the copy what ``condition`` gets, and write its MCP config to ``mcp_config``.
+    """Give the copy what ``condition`` gets, and write its MCP config to ``mcp_config``. ``with_map``: the
+    Tiffin AI conditions get the starting map with the prompt.
 
     An ``external`` repo is someone else's code, and Claude Code runs on this computer. Its settings
     can hold hooks, which are commands, so everything in its .claude/ but the rules is removed, in
@@ -388,13 +391,14 @@ def prepare(
         if not external:
             _remove_tree(copy.context_dir)
             shutil.copytree(context_src, copy.context_dir)
+        set_map_with_prompts(copy, with_map)
         result = build_rules(copy)
         if result.errors:
             setup.error = "the rules did not build: " + "; ".join(str(e) for e in result.errors[:3])
             return setup
         with Index(copy.db_path) as index:
             learn_history(copy, index)
-            context = build_context(copy, index, task.prompt)
+            context = build_context(copy, index, task.prompt, with_map=with_map)
         setup.map_files = [e.path for e in context.map]
         setup.context_tokens = context.tokens
 
@@ -402,7 +406,8 @@ def prepare(
             hooks = data.setdefault("hooks", {})
             a = _add_hook(hooks, "UserPromptSubmit", hook_command(python, "prompt"))
             b = _add_hook(hooks, "PostToolUse", hook_command(python, "post-edit"), matcher=HOOKED_TOOLS)
-            return a or b
+            c = _add_hook(hooks, "SubagentStart", hook_command(python, "subagent-start"))
+            return a or b or c
 
         _merge_json(settings, add_hooks)
         servers["tiffinai"] = {"command": python, "args": ["-m", "tiffinai", "serve"]}
@@ -631,6 +636,7 @@ class Options:
     test_cmd: str | None = None
     external: bool = False  # someone else's repo: see ``prepare``
     image: str = ""  # the Docker image that judged the runs, for external repos
+    map: bool = False  # Tiffin AI sends its starting map with the prompt
     claude: str = "claude"
     python: str = sys.executable
 
@@ -673,7 +679,7 @@ def run_one(
     try:
         copy = make_copy(project, task.hash + "^", copy_dir, opts.external)
         mcp_config = work / f"{slug}.mcp.json"
-        setup = prepare(copy, condition, project.context_dir, task, mcp_config, opts.python, opts.external)
+        setup = prepare(copy, condition, project.context_dir, task, mcp_config, opts.python, opts.external, opts.map)
         result.removed, result.map_files, result.context_tokens = setup.removed, setup.map_files, setup.context_tokens
         if setup.error:
             result.error = setup.error
@@ -1081,7 +1087,7 @@ def typical_cost(project: Project, evals: int = 3) -> float | None:
 
 
 def options_of(report: OutcomeReport) -> Options:
-    opts = _from_dict(Options, report.options)
+    opts = _from_dict(Options, {"map": True, **report.options})  # before there was a choice, the map was always sent
     opts.conditions = tuple(report.conditions)
     return opts
 

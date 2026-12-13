@@ -132,7 +132,7 @@ def clone(repo: Repo, home: Path | None = None) -> Project:
 
 def has_instructions(repo: Repo, project: Project) -> bool:
     """Whether the repo has a CLAUDE.md, AGENTS.md or rules of its own. Without any, the ``full`` condition adds
-    nothing, and the Tiffin AI one gets the map but no rules."""
+    nothing, and the Tiffin AI one gets no rules: only the map, if that is on, and the MCP tools."""
     return any(is_importable(n) for n in run_git(project.root, "ls-tree", "-r", "-z", "--name-only", repo.rev).split("\0") if n)
 
 

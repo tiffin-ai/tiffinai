@@ -31,6 +31,7 @@ from tiffinai.outcome import (
     run_outcome,
     runs_left,
 )
+from tiffinai.settings import map_with_prompts
 
 from .conftest import commit, git, write
 
@@ -184,7 +185,13 @@ def test_conditions_get_what_they_should(repo, tmp_path):
     assert hooks["PostToolUse"][0]["hooks"][0]["command"].endswith("-m tiffinai hook post-edit")
     server = json.loads((tmp_path / "tiffin.json").read_text())["mcpServers"]["tiffinai"]
     assert server["args"] == ["-m", "tiffinai", "serve"]
-    assert "app/auth/session.py" in setup.map_files and setup.context_tokens > 0
+    assert hooks["SubagentStart"][0]["hooks"][0]["command"].endswith("-m tiffinai hook subagent-start")
+    assert setup.map_files == [] and setup.context_tokens > 0  # the agent gets what a user would: no map...
+    assert not map_with_prompts(tiffin)
+    mapped = make_copy(repo, task.hash + "^", tmp_path / "mapped")
+    setup = prepare(mapped, CONDITIONS["tiffin"], repo.context_dir, task, tmp_path / "mapped.json", sys.executable, with_map=True)
+    assert "app/auth/session.py" in setup.map_files and map_with_prompts(mapped)  # ...unless the eval is about the map
+    assert not map_with_prompts(repo)
 
     # Only what the agent does counts as its change, not the setup.
     before = dirty_files(tiffin.root)
@@ -192,6 +199,13 @@ def test_conditions_get_what_they_should(repo, tmp_path):
     (tiffin.root / "app" / "auth" / "session.py").write_text("changed\n")
     write(tiffin.root, "app/auth/tokens.py", "new\n")
     assert changes_since(before, dirty_files(tiffin.root)) == ["app/auth/session.py", "app/auth/tokens.py"]
+
+
+def test_an_eval_from_before_the_map_was_a_choice_goes_on_with_it(tmp_path):
+    saved = outcome.OutcomeReport(conditions=["tiffin"], options={"repeats": 2}, cases=[], results_dir=str(tmp_path))
+    assert outcome.options_of(saved).map and not Options().map
+    saved.options["map"] = False
+    assert not outcome.options_of(saved).map
 
 
 def test_parse_stream_reads_tool_calls_and_totals(tmp_path):
@@ -251,7 +265,7 @@ def test_run_outcome_compares_conditions(repo, tmp_path):
     before = snapshot(repo.root)
     agent = fake_agent()
     report = run_outcome(
-        repo, tasks, Options(test_cmd=f'"{sys.executable}" "{check}"'), runner=agent, out_dir=tmp_path / "out"
+        repo, tasks, Options(test_cmd=f'"{sys.executable}" "{check}"', map=True), runner=agent, out_dir=tmp_path / "out"
     )
 
     # Every task ran under both conditions, taking turns at going first.

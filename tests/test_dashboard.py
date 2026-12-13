@@ -9,12 +9,18 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 from typer.testing import CliRunner
 
-from tiffinai import dashboard, outcome
+from tiffinai import dashboard, outcome, rework
+from tiffinai.chunk import load_chunks
 from tiffinai.cli import app
+from tiffinai.compile import build_rules
 from tiffinai.dashboard import ApiError, Observatory, UsageCache, make_server, project_id
+from tiffinai.overhead import expected
 from tiffinai.report import analyse_all, claude_projects
+from tiffinai.settings import counting
 
+from .conftest import write
 from .test_outcome import add_context_files, fake_agent, limited_after
+from .test_rework import edit
 
 TOKEN = "test-token"
 
@@ -26,7 +32,7 @@ def stamp(days_ago: int) -> str:
 
 def session(cwd, days_ago: int, tokens: int, message: str, with_map: bool = False) -> list[dict]:
     """One prompt that led to a search and an edit, answered in one model turn."""
-    hook = [{"type": "attachment", "timestamp": stamp(days_ago), "content": "Context from Tiffin AI:\n..."}] if with_map else []
+    hook = [{"type": "attachment", "timestamp": stamp(days_ago), "content": "Context from Tiffin AI:\n\nFiles most likely to matter for this task: app.py"}] if with_map else []
     return [
         {"type": "user", "cwd": str(cwd), "timestamp": stamp(days_ago), "message": {"content": "please fix the login"}},
         *hook,
@@ -149,6 +155,30 @@ def test_transcripts_are_read_once_until_they_change(home, tmp_path, monkeypatch
     assert b"please fix the login" not in stored  # counts only: never what you typed
     monkeypatch.setattr(dashboard, "FORMAT", 999)
     UsageCache(tmp_path / "cache.db").read(path)  # an older format is read again, not misread
+
+
+def test_the_rules_at_work_from_the_page(client, repo, home):
+    write(repo.root, ".context/core.md", "Use pytest.\n")
+    write(repo.root, ".context/rules/old.md", "---\nid: no-old-login\npaths: ['app/**']\nenforce: {kind: grep, pattern: 'old_login'}\n---\nx\n")
+    write(repo.root, ".context/rules/taste.md", "---\nid: taste\n---\nKeep it clean.\n")
+    assert not build_rules(repo).errors
+    key = project_id(repo.root)
+    empty = client.json("/api/rework")
+    assert empty["project"] == key and empty["report"]["block"]["rules"] == [] and not empty["projects"][0]["has_numbers"]
+    edit(repo, "old_login()\n")
+    shown = client.json(f"/api/rework?project={key}&days=7")
+    assert shown["report"] == rework.load(repo, shown["report"]["since"], True, load_chunks(repo.context_dir, repo.root)[0]).to_dict()
+    assert shown["report"]["block"]["total"]["problems"] == 1 and shown["report"]["text_only"] == ["taste"]
+    assert client.json(f"/api/rework/stored?project={key}") == json.loads(json.dumps(rework.stored(repo)))
+    assert client.json(f"/api/overhead?project={key}") == json.loads(json.dumps(expected(repo)))
+
+    assert client.json("/api/rework/counting", {"on": False}) == {"counting": False}
+    assert not counting(home) and client.json("/api/rework")["counting"] is False
+    client.json("/api/rework/counting", {"on": "no"}, status=400)
+    client.json("/api/rework/delete", {"project": "nope"}, status=404)
+    assert client.send("/api/rework/delete", {"project": key}, token="wrong")[0].status == 401
+    assert rework.db_path(repo).exists()
+    assert client.json("/api/rework/delete", {"project": key}) == {"deleted": True} and not rework.db_path(repo).exists()
 
 
 def test_run_an_experiment_from_the_page(client, repo):

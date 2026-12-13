@@ -27,6 +27,15 @@ def commit(root: Path, message: str, files: dict[str, str], ts: int) -> None:
     git(root, "commit", "-q", "-m", message, ts=ts)
 
 
+@pytest.fixture(autouse=True)
+def own_home(tmp_path_factory, monkeypatch) -> Path:
+    """A home folder of its own for every test: yours holds your settings, and must not be written to."""
+    home = tmp_path_factory.mktemp("home")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    return home
+
+
 @pytest.fixture
 def repo(tmp_path: Path) -> Project:
     """A small git repo with a history of auth, billing and docs changes."""

@@ -7,6 +7,8 @@ tokens each tool's output added to the context.
 typed: the turns and searches before Claude's first edit are the agent finding its way around,
 which is the part Tiffin AI's starting map is meant to cut. Prompts that got the map are counted
 apart from prompts that didn't, so the two can be compared once the hooks have been on a while.
+
+Both know what Tiffin AI itself put in the context, and how often the model read that again.
 """
 
 from __future__ import annotations
@@ -19,10 +21,12 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
-from .project import CONTEXT_HEADER
+from .checks import ELSEWHERE
+from .hooks import BROKEN, TRIAL, UNALLOWED
+from .project import CONTEXT_HEADER, MAP_HEADER
 from .text import estimate_tokens
 
-FORMAT = 1  # raise it when what is read from a transcript changes: the dashboard keeps what it read
+FORMAT = 2  # raise it when what is read from a transcript changes: the dashboard keeps what it read
 USAGE_KEYS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
 EDIT_TOOLS = frozenset({"Edit", "Write", "MultiEdit", "NotebookEdit"})
 SEARCH_TOOLS = frozenset({"Grep", "Glob", "LS"})
@@ -37,6 +41,36 @@ _NOT_PROMPTS = (
     "<command-", "<local-command", "<bash-", "<system-reminder>", "<user-prompt-submit-hook>",
     "[Request interrupted", "Caveat:",
 )
+
+# What Tiffin AI adds to the context, by how it gets there, and what that costs on every later turn.
+OWN = {
+    "prompts": "with your prompts", "files": "with files and edits", "helpers": "to helpers as they start",
+    "mcp": "MCP instructions and tool names", "answers": "answers of its MCP tools",
+}
+AGAIN = "again"
+OWN_TEXTS = (CONTEXT_HEADER, BROKEN, TRIAL, ELSEWHERE, UNALLOWED)
+OWN_EVENTS = {"PostToolUse": "files", "SubagentStart": "helpers"}
+OWN_TOOLS = "mcp__tiffinai__"
+
+
+def _strings(value) -> list[str]:
+    if isinstance(value, dict):
+        value = list(value.values())
+    return [s for v in value for s in _strings(v)] if isinstance(value, list) else [value] if isinstance(value, str) else []
+
+
+def _own_text(attachment: dict) -> tuple[str, str]:
+    """What an attachment of Claude Code's holds from Tiffin AI, and how it got there."""
+    kind = str(attachment.get("type") or "")
+    if kind in ("hook_additional_context", "hook_blocking_error"):
+        said = [s for s in _strings(attachment) if any(text in s for text in OWN_TEXTS)]
+        return OWN_EVENTS.get(str(attachment.get("hookEvent")), "files" if kind == "hook_blocking_error" else "prompts"), "\n".join(said)
+    if kind == "mcp_instructions_delta":
+        blocks = zip(attachment.get("addedNames") or [], attachment.get("addedBlocks") or [])
+        return "mcp", "\n".join(str(block) for name, block in blocks if name == "tiffinai")
+    if kind == "deferred_tools_delta":
+        return "mcp", "\n".join(str(line) for line in attachment.get("addedLines") or [] if str(line).startswith(OWN_TOOLS))
+    return "", ""
 
 
 def is_search(name: str, tool_input: dict) -> bool:
@@ -70,6 +104,7 @@ class Day:
     tool_calls: dict[str, int] = field(default_factory=lambda: defaultdict(int))
     tool_output_tokens: dict[str, int] = field(default_factory=lambda: defaultdict(int))
     user_prompt_tokens: int = 0
+    own: dict[str, int] = field(default_factory=lambda: defaultdict(int))  # what Tiffin AI added: see OWN and AGAIN
 
 
 def _add(into: dict[str, int], more: dict[str, int]) -> None:
@@ -154,6 +189,7 @@ class SessionReport:
     last_seen: str = ""
     models: dict[str, int] = field(default_factory=lambda: defaultdict(int))  # model -> tokens
     days: dict[str, Day] = field(default_factory=dict)  # the same numbers, by day
+    own: dict[str, int] = field(default_factory=lambda: defaultdict(int))  # estimated tokens Tiffin AI added
 
     def since(self, day: str) -> "SessionReport":
         """Only what happened on ``day`` (YYYY-MM-DD) or later."""
@@ -164,6 +200,7 @@ class SessionReport:
             _add(out.models, v.models)
             _add(out.tool_calls, v.tool_calls)
             _add(out.tool_output_tokens, v.tool_output_tokens)
+            _add(out.own, v.own)
             out.turns += v.turns
             out.user_prompt_tokens += v.user_prompt_tokens
         if kept:
@@ -189,7 +226,22 @@ class SessionReport:
         lines += _usage_lines(self.usage, self.turns)
         lines += ["", "Content added to the context, by source (estimated tokens):"]
         lines += _content_lines(self.tool_output_tokens, self.tool_calls, self.user_prompt_tokens)
+        lines += own_lines(self.own, sum(self.usage.values()))
         return "\n".join(lines)
+
+
+def own_lines(own: dict[str, int], all_tokens: int) -> list[str]:
+    """What Tiffin AI itself cost, as far as a transcript shows it."""
+    added = sum(own.get(k, 0) for k in OWN)
+    if not added:
+        return []
+    again = own.get(AGAIN, 0)
+    lines = ["", "Of these, added by Tiffin AI itself (estimated tokens):"]
+    lines += [f"  {label:<32} {own[k]:>10,}" for k, label in OWN.items() if own.get(k)]
+    lines += [f"  {'in all':<32} {added:>10,}", f"  {'read again on later turns':<32} {again:>10,}"]
+    if all_tokens:
+        lines.append(f"  {'share of all tokens':<32} {100 * (added + again) / all_tokens:>9.1f}%")
+    return lines
 
 
 def _text_size(content) -> str:
@@ -230,6 +282,7 @@ def analyse(transcript: Path) -> SessionReport:
     map_pending = False  # hook text seen before the prompt it belongs to
     seen: dict[str, tuple[str, str]] = {}  # message -> its model and day
     day = ""
+    kept = fresh = 0  # what Tiffin AI added that the model has read before, and that it has yet to read
 
     for raw in transcript.read_text(encoding="utf-8", errors="replace").splitlines():
         try:
@@ -246,9 +299,19 @@ def analyse(transcript: Path) -> SessionReport:
         today = report.days.setdefault(day, Day())
         message = entry.get("message") if isinstance(entry.get("message"), dict) else {}
         content = message.get("content")
+        if entry.get("subtype") == "compact_boundary":
+            kept = fresh = 0  # summed up, and no longer read as it was
+        if isinstance(entry.get("attachment"), dict):
+            kind, text = _own_text(entry["attachment"])
+            if text:
+                today.own[kind] += estimate_tokens(text)
+                fresh += estimate_tokens(text)
 
         if entry.get("type") == "assistant":
             msg_id = message.get("id") or entry.get("uuid")
+            if isinstance(message.get("usage"), dict) and msg_id not in usage_by_message:
+                today.own[AGAIN] += kept
+                kept, fresh = kept + fresh, 0
             if isinstance(message.get("usage"), dict):
                 usage_by_message[msg_id] = message["usage"]  # streamed parts repeat usage: keep one
                 seen[msg_id] = (str(message.get("model") or ""), day)
@@ -282,6 +345,9 @@ def analyse(transcript: Path) -> SessionReport:
                     added = estimate_tokens(_text_size(block.get("content")))
                     report.tool_output_tokens[name] += added
                     today.tool_output_tokens[name] += added
+                    if name.startswith(OWN_TOOLS):
+                        today.own["answers"] += added
+                        fresh += added
                 elif block.get("type") == "text":
                     report.user_prompt_tokens += estimate_tokens(block.get("text", ""))
                     today.user_prompt_tokens += estimate_tokens(block.get("text", ""))
@@ -289,13 +355,15 @@ def analyse(transcript: Path) -> SessionReport:
                 current, answered, map_pending = Prompt(with_map=map_pending, day=day), False, False
                 report.prompts.append(current)
         # The hook's text, wherever Claude Code put it (never in a tool result: that could be a
-        # command that printed it).
-        if not has_result and CONTEXT_HEADER in raw:
+        # command that printed it; nor in its notes of whole requests, which repeat older prompts).
+        if not has_result and entry.get("type") != "api-request-blob" and CONTEXT_HEADER in raw and MAP_HEADER in raw:
             if current is not None and not answered:
                 current.with_map = True
             else:
                 map_pending = True
 
+    for d in report.days.values():
+        _add(report.own, d.own)
     report.turns = len(usage_by_message)
     for msg_id, usage in usage_by_message.items():
         tokens = 0
@@ -421,6 +489,7 @@ class ProjectReport:
     prompts_with_map: int = 0  # whether or not they led to an edit
     models: dict[str, int] = field(default_factory=lambda: defaultdict(int))
     days: dict[str, dict[str, int]] = field(default_factory=dict)  # day -> tokens, turns and prompts
+    own: dict[str, int] = field(default_factory=lambda: defaultdict(int))  # estimated tokens Tiffin AI added
 
     @property
     def total_tokens(self) -> int:
@@ -439,6 +508,7 @@ class ProjectReport:
         for name, n in s.tool_output_tokens.items():
             self.tool_output_tokens[name] += n
         _add(self.models, s.models)
+        _add(self.own, s.own)
         for day, d in s.days.items():
             if day and d.turns:
                 total = self.days.setdefault(day, {"tokens": 0, "turns": 0})
@@ -475,6 +545,7 @@ class ProjectReport:
             "turns": self.turns, "total_tokens": self.total_tokens, "usage": {k: self.usage[k] for k in USAGE_KEYS},
             "cache_hit_share": self.usage["cache_read_input_tokens"] / total_input if total_input else 0.0,
             "prompt_tokens": self.user_prompt_tokens,
+            "own": {k: self.own.get(k, 0) for k in (*OWN, AGAIN)},
             "models": [{"model": m or "unknown", "tokens": n} for m, n in sorted(self.models.items(), key=lambda kv: -kv[1])],
             "tools": [
                 {"tool": tool_label(name), "calls": self.tool_calls.get(name, 0), "tokens": self.tool_output_tokens.get(name, 0)}
@@ -504,6 +575,7 @@ class ProjectReport:
             lines.append(f"  context per turn, avg {context:>13,.0f}")
         lines += ["", "Content added to the context, by source (estimated tokens):"]
         lines += _content_lines(self.tool_output_tokens, self.tool_calls, self.user_prompt_tokens, limit=12)
+        lines += own_lines(self.own, total)
 
         groups = (("with Tiffin AI's map", self.with_map), ("without", self.without_map))
         width = 22
@@ -534,7 +606,7 @@ class ProjectReport:
         ]
         if not self.with_map.prompts:
             lines.append(
-                "No prompt has had Tiffin AI's map yet. With the hooks on, compare the two columns after a few weeks."
+                "No prompt has had Tiffin AI's map yet. It is off unless you turn it on: tiffinai settings map on"
             )
         for f in self.left_out:
             lines.append(

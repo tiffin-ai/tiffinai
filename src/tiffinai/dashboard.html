@@ -28,8 +28,8 @@ header { background: var(--surface); border-bottom: 1px solid var(--ring); }
 .bar { max-width: 1180px; margin: 0 auto; padding: 0 20px; display: flex; align-items: center; gap: 28px; flex-wrap: wrap; }
 .brand { font-weight: 650; padding: 14px 0; }
 .brand span { color: var(--ink-2); font-weight: 400; }
-nav { display: flex; gap: 4px; flex: 1; }
-nav a { color: var(--ink-2); text-decoration: none; padding: 14px 10px 12px; border-bottom: 2px solid transparent; }
+nav { display: flex; gap: 0 4px; flex: 1; flex-wrap: wrap; }
+nav a { color: var(--ink-2); text-decoration: none; white-space: nowrap; padding: 14px 10px 12px; border-bottom: 2px solid transparent; }
 nav a:hover { color: var(--ink); }
 nav a[aria-current] { color: var(--ink); border-color: var(--s1); font-weight: 600; }
 .live { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); text-decoration: none; }
@@ -328,14 +328,92 @@ pages.usage = async (id) => {
       card("What filled the context", "Estimated tokens each tool's output added, the first time it was read.", toolRows.length ? bars(toolRows) : h("p", { class: "quiet" }, "No tool output in this period."),
         u.tools.length > 0 && h("details", {}, h("summary", {}, "Show every tool as a table"), table([["Tool", (x) => x.tool], ["Calls", (x) => full(x.calls), 1], ["Tokens", (x) => full(x.tokens), 1]], u.tools))),
       card("Models", null, u.models.length ? table([["Model", (m) => m.model], ["Tokens", (m) => compact(m.tokens), 1], ["Share", (m) => pct(m.tokens / total, 1), 1]], u.models) : h("p", { class: "quiet" }, "No model turns in this period."))),
-    mapEffect(u),
+    h("div", { class: "grid" }, ownCard(u, projects.find((p) => p.id === project)), mapEffect(u)),
+  ];
+};
+
+// --- what Tiffin AI adds itself ---
+const OWN = { prompts: "With your prompts", files: "With files and edits", helpers: "To helpers as they start", mcp: "MCP instructions and tool names", answers: "Answers of its MCP tools" };
+function ownCard(u, p) {
+  const rows = Object.entries(OWN).map(([k, name]) => [name, u.own[k]]).filter((r) => r[1]), added = rows.reduce((a, r) => a + r[1], 0);
+  const start = h("div"), wanted = p && p.uses_tiffin;
+  const load = async (e) => {
+    if (!e.target.open || start.childElementCount) return;
+    try {
+      const x = await api(`/api/overhead?project=${p.id}`), all = Object.values(x.mcp.definitions).reduce((a, b) => a + b, 0);
+      start.replaceChildren(table([["What a session gets", (r) => r[0]], ["Tokens", (r) => full(r[1]), 1], ["When", (r) => r[2]]], [
+        ["Core notes and rules for the whole project", x.core + x.project_rules, "Once, and once for each helper but Explore, Plan and forks"],
+        [`${plural(x.rules_by_file.rules, "rule")} about certain files`, x.rules_by_file.tokens, "At most: each once, when such a file is opened"],
+        [`${plural(x.rules_by_task.rules, "rule")} about certain subjects`, x.rules_by_task.tokens, "At most: each once, with a prompt about it"],
+        ["Starting map", x.map_with_prompts ? x.map_up_to : 0, x.map_with_prompts ? "At most, with every prompt" : "Off. The agent can ask for it"],
+        ["MCP instructions and tool names", x.mcp.instructions + x.mcp.names, "From the start"],
+        [`Definitions of ${plural(Object.keys(x.mcp.definitions).length, "MCP tool")}`, all, "When looked up, or all at the start without Claude Code's tool search"],
+      ]));
+    } catch (err) { start.replaceChildren(h("p", { class: "note bad" }, err.message)); }
+  };
+  return card("What Tiffin AI adds itself", "Estimated at 4 characters per token. Each later turn reads it again, mostly from the cache.",
+    added ? table([["Added", (r) => r[0]], ["Tokens", (r) => r[1], 1]], [
+      ...rows.map(([name, n]) => [name, full(n)]), ["In all", full(added)], ["Read again on later turns", full(u.own.again)],
+      ["Share of all tokens", pct((added + u.own.again) / (u.total_tokens || 1), 1)],
+    ])
+      : h("p", { class: "quiet" }, "Nothing in this period."),
+    wanted && h("details", { ontoggle: load }, h("summary", {}, "What a new session would get"), start));
+}
+
+// --- the rules at work ---
+const RULE_COLUMNS = [
+  ["Rule", (r) => r.rule], ["Agent", (r) => r.agent], ["Edits it is about", (r) => full(r.edits), 1], ["Not checked", (r) => full(r.unchecked), 1],
+  ["Right first time", (r) => (r.first ? `${full(r.passed)} of ${full(r.first)}` : "–"), 1], ["Problems", (r) => full(r.problems), 1],
+  ["Fixed in the same request", (r) => full(r.same_request), 1], ["Fixed later", (r) => full(r.later), 1], ["No fix seen", (r) => full(r.no_fix_seen), 1],
+];
+const firstTime = (t) => (t.first ? (t.first < ENOUGH ? `${full(t.passed)} of ${full(t.first)}` : pct(t.passed / t.first)) : "–");
+function modeCard(title, what, part) {
+  const t = part.total;
+  return card(title, what, part.rules.length ? [
+    h("div", { class: "tiles" },
+      tile("Right first time", firstTime(t), `of ${plural(t.first, "first attempt")} checked by every rule`), tile("Problems", full(t.problems), "each counted once"),
+      tile("Fixed in the same request", full(t.same_request), `${full(t.later)} later, ${full(t.no_fix_seen)} with no fix seen`),
+      tile("Edits", full(t.edits), `${full(t.checked)} checked by every rule, ${full(t.partial)} by some, ${full(t.unchecked)} by none`)),
+    table(RULE_COLUMNS, part.rules),
+  ] : h("p", { class: "quiet" }, "No edits counted in this period."));
+}
+pages.rework = async (id) => {
+  const d = await api(`/api/rework?project=${encodeURIComponent(id || "")}&days=${range}`), r = d.report;
+  if (!r) return [h("p", {}, "No project here has rules yet. Set one up with: tiffinai init")];
+  const kept = h("div"), where = encodeURIComponent(d.project);
+  const look = act(async () => { kept.replaceChildren(h("pre", {}, JSON.stringify(await api(`/api/rework/stored?project=${where}`), null, 2))); });
+  const toggle = act(async () => { await api("/api/rework/counting", { on: !d.counting }); await show(); });
+  const remove = act(async () => {
+    if (!confirm("Delete every number kept for this project?")) return;
+    await api("/api/rework/delete", { project: d.project });
+    await show();
+  });
+  return [
+    h("div", { class: "filters" }, select(range, ranges, (v) => { range = v; show(); }, "Period"),
+      select(d.project, d.projects.map((p) => [p.id, p.name + (p.has_numbers ? "" : " (no numbers)")]), (v) => { location.hash = `#rework/${v}`; }, "Project")),
+    !d.counting && h("p", { class: "note warn" }, "Counting is off, so nothing new is added."),
+    r.skipped > 0 && h("p", { class: "note" }, `At least ${plural(r.skipped, "edit")} not counted, because the numbers were in use at that moment.`),
+    modeCard("Rules that block", "The agent is told to fix these before it goes on.", r.block),
+    modeCard("Rules on trial", "These block nothing and the agent is not told to fix them, so don't compare their fixes with the ones above.", r.trial),
+    h("div", { class: "grid" },
+      card("Broken in more than one request", "What you may be correcting again and again.", r.recurring.length ? table([
+        ["Rule", (x) => x.rule + (x.mode === "trial" ? " (on trial)" : "")], ["Agent", (x) => x.agent], ["Requests", (x) => full(x.requests), 1], ["Problems", (x) => full(x.problems), 1],
+      ], r.recurring) : h("p", { class: "quiet" }, "None.")),
+      card("Not checked", "Never counted as right. tiffinai check says why.", r.unchecked.length ? table([
+        ["Rule", (x) => x.rule], ["Agent", (x) => x.agent], ["Edits", (x) => `${full(x.unchecked)} of ${full(x.edits)}`, 1],
+      ], r.unchecked) : h("p", { class: "quiet" }, "None."),
+        r.text_only.length > 0 && h("p", { class: "small quiet" }, `Nothing is known about ${plural(r.text_only.length, "rule")} without a check: ${r.text_only.join(", ")}.`))),
+    card("What is kept", "Numbers for each day, rule and kind of agent, in the project's .tiffinai folder on this computer. No code, file names, prompts or messages. Problems that are still open are remembered as hashes, for a week at most.",
+      h("div", { class: "row" }, h("button", { onclick: look }, "Show everything that is kept"), h("button", { onclick: remove }, "Delete it"),
+        h("button", { onclick: toggle }, d.counting ? "Stop counting, in all projects" : "Start counting again")), kept),
+    h("p", { class: "note small quiet" }, "These are counts, not savings. Only edits made with Claude Code's edit tools are seen. A fix by a shell command or by you shows up at the agent's next edit of that file, and a problem that was committed counts as “no fix seen”."),
   ];
 };
 
 // --- the lab ---
 const CONDITIONS = {
   full: ["Full context", "The repo's own CLAUDE.md, AGENTS.md and rules: the baseline."],
-  tiffin: ["Tiffin AI", "Those files taken away. Tiffin AI's map, rules and checks instead."],
+  tiffin: ["Tiffin AI", "Those files taken away. Tiffin AI's rules and checks instead, and its map if the project sends that with prompts."],
   "full+tiffin": ["Both", "The repo's own files, with Tiffin AI added."],
   none: ["Neither", "No instruction files and no Tiffin AI."],
 };
@@ -520,7 +598,7 @@ function act(fn) {  // a button's action: one at a time, with its error shown
 async function show() {
   const mine = ++turn, [page, ...rest] = location.hash.slice(1).split("/");
   const name = pages[page] ? page : "overview";
-  document.querySelector("nav").replaceChildren(...[["overview", "Overview"], ["usage", "Usage"], ["lab", "Experiment Lab"]].map(([k, text]) => h("a", { href: `#${k}`, "aria-current": k === name ? "page" : null }, text)));
+  document.querySelector("nav").replaceChildren(...[["overview", "Overview"], ["usage", "Usage"], ["rework", "Rules at work"], ["lab", "Experiment Lab"]].map(([k, text]) => h("a", { href: `#${k}`, "aria-current": k === name ? "page" : null }, text)));
   hideTip();
   main.classList.add("stale");
   if (!main.childElementCount) main.append(h("p", { class: "quiet" }, "Reading your Claude Code sessions. The first time can take a minute."));

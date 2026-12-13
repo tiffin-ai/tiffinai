@@ -15,6 +15,7 @@ from tiffinai.hooks import file_hook, install_claude_hooks, prompt_hook
 from tiffinai.index import Index
 from tiffinai.route import rules_for_file
 from tiffinai.session import Sent, edited_files, record_edit
+from tiffinai.settings import set_map_with_prompts
 
 from .conftest import write
 
@@ -66,6 +67,7 @@ def test_hooks_carry_edits_into_the_next_prompt(repo, monkeypatch):
     write(repo.root, ".context/rules/auth.md", AUTH_RULE)
     assert runner.invoke(app, ["init"]).exit_code == 0
 
+    assert runner.invoke(app, ["settings", "map", "on"]).exit_code == 0
     edit = {"session_id": "s1", "cwd": str(repo.root), "tool_input": {"file_path": str(repo.root / "app/auth/session.py")}}
     told = io.StringIO()
     assert file_hook(io.StringIO(json.dumps(edit)), io.StringIO(), told) == 0
@@ -114,6 +116,8 @@ def test_rules_come_when_a_file_they_cover_is_opened(repo, talk):
     assert edited_files(repo, "s1") == []  # reading isn't editing
     assert talk(read="app/auth/session.py") == talk(edit="app/auth/session.py") == ""  # already told
     assert talk(read="docs/guide.md") == ""
+    assert talk(prompt="fix the session timeout in login") == ""  # all of it was sent
+    set_map_with_prompts(repo, True)
     again = talk(prompt="fix the session timeout in login")
     assert "Files most likely" in again and "Project core" not in again  # the map is for this prompt; the rest was sent
 

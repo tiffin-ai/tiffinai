@@ -26,9 +26,11 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlsplit
 
-from . import __version__, outcome
+from . import __version__, outcome, rework
+from .chunk import load_chunks
 from .project import CACHE_DIR, Project
 from .report import FORMAT, ClaudeFolder, ProjectReport, SessionReport, analyse, analyse_all, claude_projects
+from .settings import counting, map_with_prompts, set_counting
 
 DEFAULT_PORT = 7717
 MAX_BODY = 64 * 1024
@@ -191,6 +193,52 @@ class Observatory:
         rows.sort(key=lambda r: -r["total_tokens"])
         return {"totals": self.usage(entries, days).to_dict(), "projects": rows, "experiments": self.experiments()[:5]}
 
+    # --- the rules at work ------------------------------------------------------------------
+
+    def rework(self, key: str, days: int | None) -> dict:
+        """How the rules did in one project, or in the one with the most edits counted."""
+        here = [e for e in self._roots() if rework.db_path(Project(e.root)).is_file() or e.uses_tiffin]
+        reports = {e.id: self._rework_report(e, days) for e in here}
+        chosen = key if key in reports else max(reports, key=lambda k: sum(r["edits"] for r in reports[k].rows), default="")
+        return {
+            "projects": [{**e.to_dict(), "has_numbers": bool(reports[e.id].rows)} for e in here], "project": chosen,
+            "report": reports[chosen].to_dict() if chosen else None, "counting": counting(self.home),
+        }
+
+    def _rework_report(self, e: Entry, days: int | None) -> rework.Report:
+        project = Project(e.root)
+        since = (date.today() - timedelta(days=days - 1)).isoformat() if days else ""
+        return rework.load(project, since, counting(self.home), load_chunks(project.context_dir, project.root)[0])
+
+    def _roots(self) -> list[Entry]:
+        """The projects by their top folder, each once: a session may have started in a subfolder."""
+        found = {}
+        for e in self.entries():
+            project = Project.find(e.root)
+            found.setdefault(project.root, self._entry_for(e, project))
+        return list(found.values())
+
+    def rework_stored(self, key: str) -> dict:
+        return rework.stored(Project(self._root_entry(key).root))
+
+    def rework_delete(self, data: dict) -> dict:
+        return {"deleted": rework.delete(Project(self._root_entry(str(data.get("project"))).root))}
+
+    def rework_counting(self, data: dict) -> dict:
+        if not isinstance(data.get("on"), bool):
+            raise ApiError("on must be true or false.")
+        set_counting(data["on"], self.home)
+        return {"counting": counting(self.home)}
+
+    def overhead(self, key: str) -> dict:
+        """What Tiffin AI would add to a session of one project."""
+        from .overhead import expected  # it loads the MCP SDK, which takes a moment
+
+        project = Project(self._root_entry(key).root)
+        if not project.db_path.exists():
+            raise ApiError("Tiffin AI is not set up in this project.", 404)
+        return expected(project)
+
     # --- experiments --------------------------------------------------------------------------
 
     def experiments(self) -> list[dict]:
@@ -285,6 +333,7 @@ class Observatory:
         e = self._root_entry(str(data.get("project")))
         project = Project.find(e.root)
         opts, n = self._options(data)
+        opts.map = map_with_prompts(project)
         plan = outcome.plan_outcome(project, list(opts.conditions), n=n, repeats=opts.repeats)
         out_dir = project.cache_dir / "eval" / time.strftime("outcome-%Y%m%d-%H%M%S")
         return self._launch(e, project, out_dir, plan.runs, plan.tasks, opts, None)
@@ -457,6 +506,9 @@ GET_ROUTES: dict[str, Callable[[Observatory, dict], Any]] = {
     "/api/status": lambda o, _q: {"read": o.cache.new, "job": o.job.to_dict() if o.job else None},
     "/api/overview": lambda o, q: o.overview(_days(q)),
     "/api/usage": _usage_route,
+    "/api/overhead": lambda o, q: o.overhead(_one(q, "project")),
+    "/api/rework": lambda o, q: o.rework(_one(q, "project"), _days(q)),
+    "/api/rework/stored": lambda o, q: o.rework_stored(_one(q, "project")),
     "/api/experiments": lambda o, _q: {"experiments": o.experiments()},
     "/api/experiment": lambda o, q: o.experiment(_one(q, "project"), _one(q, "id")),
     "/api/export": lambda o, q: o.export(_one(q, "project"), _one(q, "id"), _one(q, "format")),
@@ -466,6 +518,8 @@ POST_ROUTES: dict[str, Callable[[Observatory, dict], Any]] = {
     "/api/start": lambda o, d: o.start(d),
     "/api/resume": lambda o, d: o.resume(d),
     "/api/stop": lambda o, _d: o.stop(),
+    "/api/rework/counting": lambda o, d: o.rework_counting(d),
+    "/api/rework/delete": lambda o, d: o.rework_delete(d),
 }
 
 

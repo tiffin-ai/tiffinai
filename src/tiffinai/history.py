@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Callable
 
 from .index import Index
-from .project import Project, run_git
+from .project import MAP_HEADER, Project, run_git
 from .text import identifiers, shares_enough, terms
 
 RECORD_SEP, FIELD_SEP = "\x1e", "\x1f"
@@ -383,6 +383,6 @@ def task_map(
 def render_map(entries: list[MapEntry]) -> str:
     if not entries:
         return ""
-    return "Files most likely to matter for this task (from git history and code search):\n" + "\n".join(
+    return f"{MAP_HEADER} (from git history and code search):\n" + "\n".join(
         e.render() for e in entries
     )

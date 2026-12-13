@@ -12,10 +12,17 @@ from .history import refresh, render_map, task_map
 from .index import Index
 from .project import CONTEXT_HEADER, Project
 from .route import DEFAULT_BUDGET, build_context
+from .settings import map_with_prompts
 
 # Every call costs the agent a turn that re-reads its whole context, so it is told when not to call,
-# too. The prompt hook has usually sent the map already.
+# too. With the map on, the prompt hook has usually sent it already. Without it the hooks send each rule
+# once, so a later prompt often has no section at all: that must not look like a reason to call.
 INSTRUCTIONS = (
+    f'Tiffin AI sends the project\'s rules by itself, each once, in "{CONTEXT_HEADER.rstrip(":")}" sections. After the first '
+    "one, don't call get_context for them. Call it if none came, or once you learn what the task really is, such as "
+    "after reading a ticket. Call map_files only if you don't know where to look."
+)
+MAP_INSTRUCTIONS = (
     f'Tiffin AI gives you project context. A prompt with a "{CONTEXT_HEADER.rstrip(":")}" section already has the '
     "files and rules for what it asks, so don't call get_context for that. Call it when a task came without that "
     "section, or once you learn what the task really is, such as after reading a ticket."
@@ -34,7 +41,8 @@ def create_server(project: Project) -> FastMCP:
     """``check`` is offered only if the project has rules to enforce: without any it can find nothing,
     but agents call it all the same. (Rules added later are still enforced, by the edit hook.)"""
     enforced = has_enforced_rules(project)
-    server = FastMCP("tiffinai", instructions=INSTRUCTIONS + (CHECK_INSTRUCTIONS if enforced else ""))
+    instructions = MAP_INSTRUCTIONS if map_with_prompts(project) else INSTRUCTIONS
+    server = FastMCP("tiffinai", instructions=instructions + (CHECK_INSTRUCTIONS if enforced else ""))
 
     def index(fresh: bool = False) -> Index:
         if not project.db_path.exists():
@@ -46,8 +54,8 @@ def create_server(project: Project) -> FastMCP:
 
     @server.tool()
     def get_context(task: str, files: list[str] | None = None, budget: int = DEFAULT_BUDGET) -> str:
-        """The files most likely to matter for a task, and the project rules that apply. Not needed for a
-        prompt that already has a "Context from Tiffin AI" section."""
+        """The files most likely to matter for a task, and the project rules that apply. Not needed for
+        what a "Context from Tiffin AI" section already told you."""
         with index(fresh=True) as ix:
             return build_context(project, ix, task, files, budget).render() or "No context found for this task."
 

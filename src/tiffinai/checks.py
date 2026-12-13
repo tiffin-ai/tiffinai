@@ -22,6 +22,7 @@ from .text import any_glob
 MAX_HITS_PER_FILE = 5  # of a pattern. What a command reports is always shown in full
 ELSEWHERE = "On lines you did not change, please look:"
 MOVED = 20  # letters and digits: a shorter run of lines, such as a lone `pass`, proves nothing about a move
+NEVER_RAN = (126, 127)  # what a shell answers when it can't start a command
 COMMAND_LENGTH = 6_000 if os.name == "nt" else 100_000  # cmd.exe stops at 8,191 characters
 
 
@@ -47,6 +48,10 @@ class CheckResult:
     waiting: list[Chunk] = field(default_factory=list)  # their commands may not run, so they found nothing out
     notes: list[str] = field(default_factory=list)
     applied: list[Chunk] = field(default_factory=list)  # rules that are about the changed files
+    unchecked: list[Chunk] = field(default_factory=list)  # those about the files that didn't run to the end: never a pass
+    # How often each rule found each problem, as (file, what it looks like). Line numbers are left out, so that
+    # a problem is still the same one after it moved. Only for counting, and never written anywhere as it is.
+    problems: dict[str, Counter[tuple[str, str]]] = field(default_factory=dict)
 
     @property
     def blocking(self) -> list[Violation]:
@@ -130,19 +135,27 @@ def new_hits(pattern: re.Pattern[str], changes: list[FileChange]) -> list[tuple[
     return out
 
 
-def _grep(chunk: Chunk, seen: list[FileChange]) -> list[Violation]:
+def matches(chunk: Chunk, lines: Iterable[str]) -> Counter[str]:
+    """What a `grep` rule finds in these lines, whoever wrote them."""
+    pattern = re.compile(str((chunk.enforce or {})["pattern"]))
+    return Counter(m[0] for line in lines if (m := pattern.search(line)))
+
+
+def _grep(chunk: Chunk, seen: list[FileChange]) -> tuple[list[Violation], Counter[tuple[str, str]]]:
     enforce = chunk.enforce or {}
     message = str(enforce.get("message") or chunk.description or "matches a forbidden pattern")
     by_file: dict[str, list[int]] = {}
-    for change, n, _ in new_hits(re.compile(str(enforce["pattern"])), seen):
+    problems: Counter[tuple[str, str]] = Counter()
+    for change, n, m in new_hits(re.compile(str(enforce["pattern"])), seen):
         by_file.setdefault(change.path, []).append(n)
+        problems[change.path, m[0]] += 1
     out = []
     for path, lines in by_file.items():
         more = len(lines) - MAX_HITS_PER_FILE
         out += [Violation(chunk.id, message, path, n) for n in lines[:MAX_HITS_PER_FILE]]
         if more > 0:
             out[-1].message += f" (and on {more} more new line{'s' if more > 1 else ''} of this file)"
-    return out
+    return out, problems
 
 
 def _quote(path: str) -> str:
@@ -278,15 +291,20 @@ def _batches(chunk: Chunk, files: list[FileChange]) -> list[list[FileChange]]:
 
 def _command(
     project: Project, chunk: Chunk, files: list[FileChange], new: dict[str, set[int]], gone: list[str], timeout: int
-) -> tuple[list[Violation], list[Violation]]:
+) -> tuple[list[Violation], list[Violation], Counter[tuple[str, str]], bool]:
     """Everything the rule's command reports: what is the contribution's to fix, and what it found on lines
     that were there before. ``new`` holds the new lines of every changed file. A failure that can't be
-    placed in one of them is the contribution's too: nobody can tell that it isn't."""
+    placed in one of them is the contribution's too: nobody can tell that it isn't.
+
+    Then, for counting: the contribution's problems (see ``CheckResult``), and whether the command ran to
+    its end."""
     enforce = chunk.enforce or {}
     message = str(enforce.get("message") or chunk.description or f"`{chunk.command}` failed")
     changed = [path for path in new if (project.root / path).is_file()]
     ours: list[Violation] = []
     elsewhere: list[Violation] = []
+    problems: Counter[tuple[str, str]] = Counter()
+    finished = True
     for batch in _batches(chunk, files):
         cmd = chunk.command.replace("{files}", " ".join(_quote(f.path) for f in batch))
         try:
@@ -296,18 +314,25 @@ def _command(
             )
         except subprocess.TimeoutExpired:
             ours.append(Violation(chunk.id, f"`{chunk.command}` timed out after {timeout}s, so the rest was not checked"))
+            finished = False
             break
         if proc.returncode == 0:
             continue
+        finished = finished and proc.returncode not in NEVER_RAN
         output = f"{proc.stdout}\n{proc.stderr}"
         placed, rest = read_output(project, output, changed, gone)
         for path, n, text in placed:
             (ours if n in new[path] else elsewhere).append(Violation(chunk.id, f"{message}: {text}" if text else message, path, n))
+            if n in new[path]:  # "line too long (93 > 88)" is the same problem when it is 91
+                problems[path, re.sub(r"\d+", "#", text.split("\n")[0])] += 1
         if rest or not placed:
             about = "This part of its output names no line of a changed file" if placed else "It names no line of a changed file"
             said = "\n".join(rest) or "(no output)"
             ours.append(Violation(chunk.id, f"{message} (exit code {proc.returncode}). {about}:\n{said}"))
-    return ours, elsewhere
+            # What it says can't be told apart, so it is one problem until the command is content: with this file
+            # if that is what it was given, and otherwise with the whole project.
+            problems[batch[0].path if "{files}" in chunk.command and len(batch) == 1 else "", ""] = 1
+    return ours, elsewhere, problems, finished
 
 
 def check(
@@ -322,21 +347,28 @@ def check(
             continue
         if problems := rule_problems(chunk):
             result.notes.append(f"[{chunk.id}] was not checked: {'; '.join(problems)} ({chunk.source})")
+            result.unchecked.append(chunk)
             continue
         result.applied.append(chunk)
         seen = seen_by(chunk, changes)
         if not chunk.command:
-            found = _grep(chunk, seen)
+            found, tally = _grep(chunk, seen)
         elif may_run(chunk):
             on_disk = [f for f in about if (project.root / f.path).is_file()]
             # An error can also be in a changed file that the rule is not about.
             lines = {c.path: c.lines for c in changes if c.path} | _new_lines(seen)
             gone = [c.before for c in changes if c.before and c.before not in lines]
-            found, elsewhere = _command(project, chunk, on_disk, lines, gone, timeout) if on_disk else ([], [])
+            found, elsewhere, tally, finished = (
+                _command(project, chunk, on_disk, lines, gone, timeout) if on_disk else ([], [], Counter(), False)
+            )
             result.elsewhere += elsewhere
+            if not finished:
+                result.unchecked.append(chunk)
         else:
             result.waiting.append(chunk)
+            result.unchecked.append(chunk)
             continue
+        result.problems[chunk.id] = tally
         for v in found:
             v.trial = chunk.trial
         result.violations += found
