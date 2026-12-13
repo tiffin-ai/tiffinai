@@ -213,6 +213,10 @@ def test_parse_stream_reads_tool_calls_and_totals(tmp_path):
     assert stats.usage == {"input_tokens": 3, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0, "output_tokens": 4}
     assert stats.tool_calls == {"Read": 2, "Grep": 1} and stats.files_read == ["app/a.py"]
     assert stats.mcp == {"tiffinai": "connected"}
+    told = {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": "Context from Tiffin AI:\n" + "x" * 376}}
+    hook = {"type": "system", "subtype": "hook_response", "hook_event": "PostToolUse", "output": json.dumps(told)}
+    others = {**hook, "output": "someone else's hook"}
+    assert parse_stream("\n".join(json.dumps(m) for m in (hook, others, hook)), root).hook_tokens == 200
     assert not parse_stream("", root).has_result
 
 

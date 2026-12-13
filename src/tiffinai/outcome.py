@@ -47,17 +47,21 @@ from pathlib import Path, PurePosixPath
 from typing import Callable
 
 from . import __version__
-from .checks import run_checks
+from .approval import Approvals
+from .changes import whole_file
+from .checks import check as check_rules
 from .chunk import load_chunks
 from .compile import build_rules
 from .history import file_weight, read_history
 from .history import learn as learn_history
-from .hooks import EDIT_TOOLS, _add_hook, _merge_json
+from .hooks import FILE_TOOLS as HOOKED_TOOLS
+from .hooks import _add_hook, _merge_json
 from .importer import INSTRUCTION_FILES, _rules_dir_at, apply_import, plan_import
 from .index import Index
-from .project import CACHE_DIR, CONTEXT_DIR, Project, run_git
+from .project import CACHE_DIR, CONTEXT_DIR, CONTEXT_HEADER, Project, run_git
 from .report import analyse
 from .route import build_context
+from .text import estimate_tokens
 
 MCP_SERVER = "mcp__tiffinai"  # all of its tools, in a permission rule
 MCP_PREFIX = MCP_SERVER + "__"
@@ -246,7 +250,29 @@ def make_copy(project: Project, rev: str, dest: Path, external: bool = False) ->
     exclude.parent.mkdir(parents=True, exist_ok=True)
     with exclude.open("a", encoding="utf-8") as fh:
         fh.write(f"\n{CACHE_DIR}/\n")
-    return Project(dest.resolve())
+    copy = Project(dest.resolve())
+    _restore_links(copy, external)
+    return copy
+
+
+def _restore_links(copy: Project, external: bool) -> None:
+    """Make linked instruction files readable. Git on Windows checks a symbolic link out as a small file
+    holding the target's name, so where CLAUDE.md links to AGENTS.md, which is common, the agent would
+    silently get no instructions. Such a file gets the target's text instead.
+
+    In an ``external`` repo, a real link that leads out of the copy is removed."""
+    for entry in run_git(copy.root, "ls-files", "--stage", "-z").split("\0"):
+        meta, _, rel = entry.partition("\t")
+        path = copy.root / rel
+        if not meta.startswith("120000"):
+            continue
+        if path.is_symlink():
+            if external and not path.resolve().is_relative_to(copy.root):
+                path.unlink()
+        elif is_instruction_file(rel) and path.is_file():
+            target = (path.parent / path.read_text(encoding="utf-8", errors="replace").strip()).resolve()
+            if target.is_relative_to(copy.root) and target.is_file():
+                path.write_bytes(target.read_bytes())
 
 
 def is_instruction_file(rel: str) -> bool:
@@ -375,7 +401,7 @@ def prepare(
         def add_hooks(data: dict) -> bool:
             hooks = data.setdefault("hooks", {})
             a = _add_hook(hooks, "UserPromptSubmit", hook_command(python, "prompt"))
-            b = _add_hook(hooks, "PostToolUse", hook_command(python, "post-edit"), matcher=EDIT_TOOLS)
+            b = _add_hook(hooks, "PostToolUse", hook_command(python, "post-edit"), matcher=HOOKED_TOOLS)
             return a or b
 
         _merge_json(settings, add_hooks)
@@ -415,7 +441,7 @@ def claude_command(
     would be for someone who uses it: nobody is there to say yes, so anything else is refused.
     """
     shell = SHELL_TOOLS if allow_bash else ()
-    cmd = [claude, "-p", "--output-format", "stream-json", "--verbose", "--max-turns", str(max_turns)]
+    cmd = [claude, "-p", "--output-format", "stream-json", "--verbose", "--include-hook-events", "--max-turns", str(max_turns)]
     cmd += ["--permission-mode", "acceptEdits", "--no-session-persistence"]
     cmd += ["--setting-sources", "project", "--tools", ",".join(FILE_TOOLS + shell)]
     if model:
@@ -457,6 +483,7 @@ class StreamStats:
     limited: bool = False  # Claude's usage limit cut the run short
     limit_resets: float | None = None  # when it ends, if Claude Code said so
     denied: list[str] = field(default_factory=list)  # tools Claude Code refused to let the agent use
+    hook_tokens: int = 0  # what Tiffin AI's hooks told the agent, over the whole run
 
 
 def _rel_to(root: Path, path: str) -> str:
@@ -467,6 +494,14 @@ def _rel_to(root: Path, path: str) -> str:
         except (ValueError, OSError):
             return p.as_posix()
     return PurePosixPath(path.replace("\\", "/")).as_posix()
+
+
+def _hook_tokens(output: str) -> int:
+    try:
+        added = json.loads(output)["hookSpecificOutput"]["additionalContext"]
+    except (ValueError, KeyError, TypeError):
+        return 0
+    return estimate_tokens(added) if CONTEXT_HEADER in added else 0
 
 
 def parse_stream(text: str, root: Path) -> StreamStats:
@@ -488,6 +523,8 @@ def parse_stream(text: str, root: Path) -> StreamStats:
             for server in msg.get("mcp_servers") or []:
                 if isinstance(server, dict) and server.get("name"):
                     stats.mcp[str(server["name"])] = str(server.get("status", ""))
+        elif kind == "system" and msg.get("subtype") == "hook_response":
+            stats.hook_tokens += _hook_tokens(str(msg.get("output") or msg.get("stdout") or ""))
         elif kind == "assistant":
             content = (msg.get("message") or {}).get("content")
             for block in content if isinstance(content, list) else []:
@@ -600,6 +637,8 @@ class Options:
 
 # Decides whether the agent's change is right, given the copy it worked in: (passed, output if not).
 Judge = Callable[[Project, Task], tuple[bool, str]]
+# Finds the project rules the agent's change breaks, given the copy and the files it edited.
+Review = Callable[[Project, list[str]], list[str]]
 
 
 def _shell(cmd: str, cwd: Path, timeout: float = 15 * 60) -> tuple[int, str]:
@@ -626,6 +665,7 @@ def run_one(
     runner: Runner,
     trial: int = 1,
     judge: Judge | None = None,
+    review: Review | None = None,
 ) -> RunResult:
     result = RunResult(condition=condition.name)
     slug = f"{task.hash[:7]}-{condition.name.replace('+', '-')}" + (f"-{trial}" if trial > 1 else "")
@@ -659,6 +699,7 @@ def run_one(
         )
         result.content_tokens = dict(analyse(transcript).tool_output_tokens)
         result.model, result.agent_version = stats.model, stats.agent_version
+        result.context_tokens = stats.hook_tokens or result.context_tokens
         if stats.limited:
             result.limited, result.limit_resets = True, stats.limit_resets
             result.error = "Claude's usage limit was reached"
@@ -683,7 +724,10 @@ def run_one(
         existing = [f for f in result.edited if (copy.root / f).exists()]
         if existing and project.context_dir.exists() and not opts.external:
             chunks, _errors = load_chunks(project.context_dir, project.root)
-            result.violations = [str(v) for v in run_checks(copy, chunks, existing)]
+            whole = [f for rel in existing if (f := whole_file(copy, rel))]
+            result.violations = [str(v) for v in check_rules(copy, chunks, whole, Approvals(project).allows).violations]
+        if review:
+            result.violations = review(copy, existing)
         if judge and not result.error:
             result.tests_passed, output = judge(copy, task)
             result.test_output = "" if result.tests_passed else _tail(output)
@@ -729,6 +773,7 @@ METRICS: dict[str, tuple[str, Callable[["CaseOutcome", RunResult], float | None]
     "tool_calls": ("tool calls", lambda _c, r: r.calls, True),
     "files_found": ("edited the right files", lambda c, r: len(r.found) / len(c.files) if c.files else None, False),
     "tests_passed": ("tests passed", lambda _c, r: None if r.tests_passed is None else float(r.tests_passed), False),
+    "violations": ("rules broken", lambda _c, r: len(r.violations), True),
 }
 
 
@@ -886,7 +931,7 @@ class OutcomeReport:
             lines.append(
                 f"  {'tests passed':26}" + "".join(f"{str(s['tests_passed']) + '/' + str(s['tests_run']):>{width}}" for s in sums)
             )
-        row("enforced-rule violations", "violations", lambda v: f"{int(v)}")
+        row("rules broken, all runs", "violations", lambda v: f"{int(v)}")
         lines += self._comparison_lines()
         failed = [(c, r) for c in self.cases for r in c.runs.values() if not r.ok]
         if failed:
@@ -1066,6 +1111,7 @@ def run_outcome(
     resume: OutcomeReport | None = None,
     stop: Callable[[], bool] = lambda: False,
     judge: Judge | None = None,
+    review: Review | None = None,
 ) -> OutcomeReport:
     """Run every task under every condition, ``opts.repeats`` times. Results are saved after each
     task, so a stopped eval keeps what it finished; ``resume`` carries on from one.
@@ -1111,7 +1157,7 @@ def run_outcome(
                     report.stopped = "You stopped it."
                     break
                 progress(f"[{step + 1}/{total}] {task.hash[:7]} {task.subject[:50]!r} - {name} ...")
-                run = run_one(project, task, CONDITIONS[name], opts, work, out_dir, runner, trial, judge)
+                run = run_one(project, task, CONDITIONS[name], opts, work, out_dir, runner, trial, judge, review)
                 if run.limited:
                     when = f" It resets at {time.strftime('%H:%M on %d %b', time.localtime(run.limit_resets))}." if run.limit_resets else ""
                     report.stopped = f"Claude's usage limit was reached.{when}"

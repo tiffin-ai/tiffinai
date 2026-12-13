@@ -9,8 +9,9 @@ written as plain files for a person to review before `tiffinai build`.
 from __future__ import annotations
 
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path, PurePosixPath
 
 import yaml
@@ -24,6 +25,7 @@ from .text import STOPWORDS, estimate_tokens, glob_match
 IMPORT_DIR = "imported"
 MAX_CHUNK_TOKENS = 300  # bigger sections are split at sub-headings, then between blocks
 CORE_BUDGET = 250  # core.md must stay small; whatever doesn't fit becomes chunks
+MIN_FOLDER_FILES = 10  # a heading's word names a folder only if the folder holds at least this many code files
 MAX_INFERRED_PATHS = 8  # a text naming more files than this is an overview, not a scoped rule
 INSTRUCTION_FILES = ("CLAUDE.md", "AGENTS.md", ".cursorrules")
 RULE_DIRS = (".cursor", ".claude")  # <dir>/rules/ holds one rule per file
@@ -316,6 +318,7 @@ class Unit:
     origin: str  # where it came from, shown in the review note
     core: bool = False  # setup or test text that belongs in core.md
     id_hint: str = ""
+    titles: tuple[str, ...] = ()  # the headings it is under, outermost first
 
 
 def label_of(text: str) -> str:
@@ -335,7 +338,7 @@ def first_clause(text: str, limit: int = 80) -> str:
     return clause
 
 
-def _pack(blocks: list[Block], description: str, origin: str) -> list[Unit]:
+def _pack(blocks: list[Block], description: str, origin: str, titles: tuple[str, ...] = ()) -> list[Unit]:
     """Group blocks into pieces under the size cap, never splitting a block."""
     groups: list[list[Block]] = []
     current: list[Block] = []
@@ -350,26 +353,27 @@ def _pack(blocks: list[Block], description: str, origin: str) -> list[Unit]:
     if current:
         groups.append(current)
     if len(groups) == 1:
-        return [Unit(description, join_blocks(groups[0]), "section", origin)]
+        return [Unit(description, join_blocks(groups[0]), "section", origin, titles=titles)]
     return [
-        Unit(f"{description} (part {n})", join_blocks(g), "section", f"{origin}, part {n}")
+        Unit(f"{description} (part {n})", join_blocks(g), "section", f"{origin}, part {n}", titles=titles)
         for n, g in enumerate(groups, 1)
     ]
 
 
-def section_units(section: Section, parent: str = "") -> list[Unit]:
+def section_units(section: Section, parent: str = "", above: tuple[str, ...] = ()) -> list[Unit]:
+    titles = (*above, section.title)
     description = f"{parent}: {section.title}" if parent else section.title
     origin = f'section "{section.title}"'
     body = section_text(section)
     if not body:
         return []
     if estimate_tokens(body) <= MAX_CHUNK_TOKENS:
-        return [Unit(description, body, "section", origin, core=bool(CORE_HINT.search(section.title)))]
+        return [Unit(description, body, "section", origin, core=bool(CORE_HINT.search(section.title)), titles=titles)]
     units: list[Unit] = []
     if "".join(section.lines).strip():
-        units += _pack(split_blocks(section.lines), description, origin)
+        units += _pack(split_blocks(section.lines), description, origin, titles)
     for child in section.children:
-        units += section_units(child, section.title)
+        units += section_units(child, section.title, titles)
     return units
 
 
@@ -457,8 +461,28 @@ def _path_slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-") or "source"
 
 
+# Which files a rule is about, going by the headings it is under.
+ABOUT_TESTS = re.compile(r"(?i)\b(tests?|testing|specs?|fixtures?)\b")
+ABOUT_CODE = re.compile(
+    r"(?i)\b(cod(e|ing)|styles?|conventions?|naming|imports?|errors?|exceptions?|logging|typ(es?|ing)|comments?|docstrings?"
+    r"|architecture|structure|layering|boundaries|concurrency|thread|performance|database|quer(y|ies)|security|validation)\b"
+)
+# Work that happens around the code: no file being open says these rules are needed now.
+ABOUT_PROCESS = re.compile(
+    r"(?i)\b(commits?|pull requests?|prs?|branch(es|ing)?|reviews?|releas\w*|deploy\w*|ci|changelog|issues?|audits?|complet\w+|skills?|commands?)\b"
+)
+CODE_EXTENSIONS = {"py", "ts", "tsx", "js", "jsx", "mjs", "vue", "svelte", "php", "rb", "go", "rs", "java", "kt", "cs", "swift", "scala", "c", "cc", "cpp", "h"}
+TEST_GLOBS = (
+    "**/tests/**", "**/test/**", "**/__tests__/**", "**/spec/**", "**/*.{test,spec}.{ts,tsx,js,jsx,mjs}", "**/test_*.py", "**/*_test.{py,go}",
+    "**/*Test.{php,java,kt,cs}",
+)
+STYLE_EXTENSIONS = ("css", "scss", "sass", "less")
+# Heading words that mean a part of the code the folder may call something else.
+FOLDER_NAMES = {"frontend": ("frontend", "client", "web", "ui"), "backend": ("backend", "server", "api")}
+
+
 class PathIndex:
-    """Turns file names mentioned in a rule's text into globs over the repo's real files."""
+    """Turns what a rule says about files, in its text and its headings, into globs over the repo's real files."""
 
     def __init__(self, tracked: list[str]):
         self.files = set(tracked)
@@ -491,6 +515,62 @@ class PathIndex:
             if 1 <= len(hits) <= 3:
                 return hits
         return []
+
+    @cached_property
+    def test_globs(self) -> list[str]:
+        """Where this repo keeps its tests."""
+        left = {f for f in self.files if f.rsplit(".", 1)[-1] in CODE_EXTENSIONS}
+        found = []
+        for glob in TEST_GLOBS:
+            hits = {f for f in left if glob_match(f, glob)}
+            if hits:
+                found.append(glob)
+                left -= hits
+        return found
+
+    @cached_property
+    def code_globs(self) -> list[str]:
+        """The languages this repo is written in: those with at least a tenth of its code files."""
+        counts = Counter(f.rsplit(".", 1)[-1] for f in self.files if f.rsplit(".", 1)[-1] in CODE_EXTENSIONS)
+        main = sorted(ext for ext, n in counts.items() if n * 10 >= sum(counts.values()))
+        return [f"**/*.{main[0]}" if len(main) == 1 else f"**/*.{{{','.join(main)}}}"] if main else []
+
+    @cached_property
+    def folder_sizes(self) -> Counter[str]:
+        """How many code files, tests aside, are in folders of each name, anywhere in the repo."""
+        code = [f for f in self.files if f.rsplit(".", 1)[-1] in CODE_EXTENSIONS and not any(glob_match(f, g) for g in self.test_globs)]
+        sizes = Counter(name for f in code for name in {p.lower() for p in f.split("/")[:-1]})
+        # A folder with most of the code, often named after the project, doesn't narrow anything down.
+        return Counter({name: n for name, n in sizes.items() if n <= len(code) * 0.6})
+
+    def about(self, titles: tuple[str, ...]) -> list[str]:
+        """Files a rule under these headings applies to, or none if the headings don't say. Tests win;
+        otherwise the innermost heading that names code in general, or a folder, decides. Where a
+        heading could mean either, code wins: a rule sent too often beats one never sent."""
+        if any(ABOUT_TESTS.search(t) for t in titles):
+            return list(self.test_globs)
+        for title in reversed(titles):
+            if ABOUT_PROCESS.search(title):
+                continue
+            globs = list(self.code_globs) if ABOUT_CODE.search(title) else self._named_in(title)
+            if globs:
+                return globs
+        return []
+
+    def _named_in(self, title: str) -> list[str]:
+        globs = []
+        for word in re.findall(r"[a-z][\w-]{2,}", title.lower()):
+            if word == "css":
+                globs += [f"**/*.{e}" for e in STYLE_EXTENSIONS if any(f.endswith("." + e) for f in self.files)]
+            elif word not in STOPWORDS:
+                names = FOLDER_NAMES.get(word, (word, word.removesuffix("s")))
+                name = next((n for n in names if self.folder_sizes[n] >= MIN_FOLDER_FILES), None)
+                if name:
+                    globs.append(f"**/{self._as_written(name)}/**")
+        return list(dict.fromkeys(globs))
+
+    def _as_written(self, name: str) -> str:
+        return Counter(p for f in self.files for p in f.split("/")[:-1] if p.lower() == name).most_common(1)[0][0]
 
     def infer(self, text: str, folder: str = "") -> list[str]:
         found: list[str] = []
@@ -548,6 +628,14 @@ def path_text(body: str) -> str:
     if sum(b.kind == "item" for b in blocks) < 2:
         return body
     return "\n\n".join(b.text for b in blocks if b.kind != "item")
+
+
+def _applies_to(paths: PathIndex, unit: Unit, body: str, folder: str) -> list[str]:
+    """Globs for the files a rule is about, from its headings and the files it names."""
+    from_titles = paths.about(unit.titles)
+    if from_titles and from_titles in (paths.test_globs, paths.code_globs):
+        return from_titles  # they already cover any file the text mentions as an example
+    return list(dict.fromkeys(paths.infer(path_text(body), folder) + from_titles))
 
 
 def _norm(text: str) -> str:
@@ -636,7 +724,7 @@ def plan_import(project: Project, sources: list[str] | None = None, force: bool 
                 type=chunk_type,
                 scope="global" if src.always else "path",
                 priority=guess_priority(body, chunk_type),
-                paths=list(src.paths) or paths.infer(path_text(body), src.folder),
+                paths=list(src.paths) or _applies_to(paths, unit, body, src.folder),
                 why=why,
             )
             status = "new" if not (project.root / target).exists() else ("overwrite" if force else "exists")
@@ -656,7 +744,9 @@ def _yaml(data: dict, flow_lists: bool = False) -> str:
 def render_chunk_file(draft: Draft) -> str:
     c = draft.chunk
     notes = [f"# Imported from {draft.origin} by `tiffinai import`. Check type, priority and paths."]
-    if c.scope == "path" and not c.paths:
+    if c.paths:
+        notes.append("# Sent when the agent first opens a file that matches its paths.")
+    elif c.scope == "path":
         notes.append("# No paths: sent when the task's words match it. Set scope: global to send it every time.")
     front = _yaml({"id": c.id, "description": c.description, "type": c.type, "scope": c.scope, "priority": c.priority})
     if c.paths:

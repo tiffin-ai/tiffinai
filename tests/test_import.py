@@ -5,6 +5,7 @@ from tiffinai.cli import app
 from tiffinai.compile import validate
 from tiffinai.export import export
 from tiffinai.importer import (
+    PathIndex,
     MAX_CHUNK_TOKENS,
     apply_import,
     find_sources,
@@ -132,8 +133,30 @@ def test_paths_come_from_prose_not_from_one_bullet_in_a_list(repo):
         "## Billing\n\nInvoices in `app/billing/invoice.py` are immutable.\n"
     ))
     by_desc = {d.chunk.description: d.chunk for d in plan_import(repo).drafts}
-    assert by_desc["Code style"].paths == []  # a file named by one rule doesn't scope the others
+    assert by_desc["Code style"].paths == ["**/*.py"]  # a file named by one rule doesn't scope the others
     assert by_desc["Billing"].paths == ["app/billing/invoice.py"]
+
+
+def test_headings_say_which_files_a_rule_is_about():
+    files = [
+        "shop/core/models.py", "shop/cart/cart.py", "tests/test_cart.py", "shop/web/app.css", "docs/style/a.md",
+        *(f"shop/graphql/m{n}.py" for n in range(12)), *(f"shop/cart/migrations/00{n}.py" for n in range(12)),
+    ]
+    about = PathIndex(files).about
+    assert about(("Testing", "Assert precisely")) == ["**/tests/**"]
+    assert about(("Code style",)) == about(("Error handling",)) == ["**/*.py"]  # not the docs/style folder
+    assert about(("GraphQL", "Versioning")) == ["**/graphql/**"]
+    assert about(("Data Migrations", "Backfills", "Steps")) == ["**/migrations/**"]  # from a heading further out
+    assert about(("Concurrency", "Schedule work after commit")) == ["**/*.py"]  # not about git commits
+    assert about(("CSS",)) == ["**/*.css"]
+    for nowhere in (("Commits and PRs",), ("Reviews",), ("Security audits",), ("Shop",), ("Never use SITE_ID",), ()):
+        assert about(nowhere) == []  # the last three: the project's own folder, a setting, no heading
+
+
+def test_languages_and_test_layouts_are_the_repos_own():
+    ts = PathIndex([*(f"src/a{n}.ts" for n in range(8)), *(f"src/b{n}.tsx" for n in range(4)), "src/a1.test.ts", "tool.py"])
+    assert ts.code_globs == ["**/*.{ts,tsx}"] and ts.test_globs == ["**/*.{test,spec}.{ts,tsx,js,jsx,mjs}"]
+    assert PathIndex(["README.md"]).about(("Code style",)) == []
 
 
 def test_parse_sections_title_and_blocks():

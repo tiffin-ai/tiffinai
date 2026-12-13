@@ -105,6 +105,8 @@ def test_check_is_offered_when_there_are_rules_to_enforce(client, repo):
         assert "Call check before you finish" in server.start()["instructions"]
         assert "check" in {t["name"] for t in server.request("tools/list")["tools"]}
         assert "app/auth/login.py:1: [no-print]" in server.call("check", files=["app/auth/login.py"])
+        assert "1 problem to fix" in server.call("check")
+        assert "Nothing was checked" in server.call("check", files=["README.md"])
     finally:
         server.proc.kill()
         server.proc.wait()
@@ -134,9 +136,10 @@ def test_git_does_not_read_the_servers_stdin(repo):
 def test_rule_commands_do_not_read_the_servers_stdin(repo):
     read_all = f'"{sys.executable}" -c "import sys; sys.exit(len(sys.stdin.read()))"'  # as some linters do
     code = (
-        "from tiffinai.checks import run_checks; from tiffinai.chunk import Chunk; from tiffinai.project import Project; "
+        "from tiffinai.changes import whole_file; from tiffinai.checks import check; from tiffinai.chunk import Chunk; "
+        "from tiffinai.project import Project; p = Project.find(); "
         f"rule = Chunk('r', 'Read stdin.', 'r.md', enforce={{'kind': 'script', 'cmd': {read_all!r}}}); "
-        "print(run_checks(Project.find(), [rule], ['README.md']))"
+        "print(check(p, [rule], [whole_file(p, 'README.md')], lambda _rule: True).violations)"
     )
     assert run_with_open_stdin(repo.root, code) == "[]"
 

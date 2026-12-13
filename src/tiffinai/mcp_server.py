@@ -7,7 +7,7 @@ try:  # mcp 2.x renamed FastMCP to MCPServer; the parts used here are the same i
 except ImportError:  # mcp 1.x
     from mcp.server.fastmcp import FastMCP
 
-from .checks import run_checks
+from .contribution import make_plan, permission, run_plan, to_text
 from .history import refresh, render_map, task_map
 from .index import Index
 from .project import CONTEXT_HEADER, Project
@@ -78,13 +78,14 @@ def create_server(project: Project) -> FastMCP:
             chunks = [ix.get_chunk(chunk_id) for chunk_id, _ in hits]
         return "\n".join(f"- {c.summary()}" for c in chunks if c) or "Nothing found."
 
-    def check(files: list[str] | None = None) -> str:
-        """Run the project's enforced rules on changed files (or the given files). Fix every violation."""
-        with index() as ix:
-            violations = run_checks(project, ix.all_chunks(), files)
-        if not violations:
-            return "All checks passed."
-        return "Rule violations:\n" + "\n".join(f"- {v}" for v in violations)
+    def check(files: list[str] | None = None, whole_files: bool = False) -> str:
+        """Run the project's rules on what you changed since the main branch, in all files or the given ones.
+        Fix every problem it lists. `whole_files` also looks at lines you did not change."""
+        try:
+            plan = make_plan(project, [project.rel(f) for f in files or []] or None, whole_files)
+            return to_text(run_plan(plan, permission(plan, allow_commands=False)))
+        except (ValueError, RuntimeError, OSError) as error:
+            return f"Nothing was checked. {error}"
 
     if enforced:
         server.tool()(check)

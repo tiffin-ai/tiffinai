@@ -6,7 +6,8 @@ import re
 from collections import Counter
 from dataclasses import dataclass, field
 
-from .chunk import ENFORCE_KINDS, PRIORITIES, SCOPES, TYPES, Chunk, load_chunks
+from .checks import rule_problems
+from .chunk import PRIORITIES, SCOPES, TYPES, Chunk, load_chunks
 from .index import Index
 from .project import Project
 from .text import any_glob, estimate_tokens
@@ -75,18 +76,7 @@ def validate(chunks: list[Chunk], tracked_files: list[str], core_tokens: int = 0
         if not c.body.strip():
             issues.append(Issue("error", c.source, "chunk has no body"))
         if c.enforce:
-            kind = c.enforce.get("kind")
-            if kind not in ENFORCE_KINDS:
-                issues.append(Issue("error", c.source, f"enforce.kind must be one of {', '.join(ENFORCE_KINDS)}"))
-            elif kind == "grep" and not c.enforce.get("pattern"):
-                issues.append(Issue("error", c.source, "grep enforcement needs a pattern"))
-            elif kind in ("lint", "script") and not c.enforce.get("cmd"):
-                issues.append(Issue("error", c.source, f"{kind} enforcement needs a cmd"))
-            if kind == "grep" and c.enforce.get("pattern"):
-                try:
-                    re.compile(c.enforce["pattern"])
-                except re.error as exc:
-                    issues.append(Issue("error", c.source, f"grep pattern is not a valid regex: {exc}"))
+            issues += [Issue("error", c.source, problem) for problem in rule_problems(c)]
         for link in c.links:
             if link not in ids:
                 issues.append(Issue("warning", c.source, f"links to unknown chunk '{link}'"))

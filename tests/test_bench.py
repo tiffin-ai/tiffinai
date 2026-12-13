@@ -3,6 +3,7 @@ container is and isn't allowed is checked on the command itself."""
 
 import io
 import json
+import subprocess
 import sys
 import tarfile
 from pathlib import Path
@@ -159,6 +160,54 @@ def test_the_container_is_cut_off():
     assert cmd[-1].endswith("pytest 'tests/a b.py' 'tests/$(x).py'")
 
 
+def linked_repo(root: Path) -> None:
+    """Commit CLAUDE.md as a symbolic link to AGENTS.md, whatever this system can create."""
+    target = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=root, input="AGENTS.md", capture_output=True, text=True).stdout.strip()
+    git(root, "update-index", "--add", "--cacheinfo", f"120000,{target},CLAUDE.md")
+    git(root, "commit", "-q", "-m", "Link the agent instructions")
+
+
+def test_linked_instructions_reach_the_agent(upstream, tmp_path):
+    """Git on Windows writes a link as a file holding just "AGENTS.md": the agent would get no rules."""
+    linked_repo(upstream)
+    copy = make_copy(Project(upstream), "HEAD", tmp_path / "copy", external=True)
+    assert "Use four spaces" in (copy.root / "CLAUDE.md").read_text()
+
+
+def test_rules_are_checked_on_the_lines_a_change_adds(repo, project, tmp_path):
+    write(repo.folder, "rules.yaml", """rules:
+  - {id: imports-at-top, says: Imports go at the top., files: ["shop/**"], forbid: '^\\s+import '}
+  - {id: given-when-then, says: Use given/when/then., files: ["tests/**"], new_tests_have: ['# given', '# when', '# then']}
+  - {id: regression-test, says: Ship a test., files: ["tests/**"], needs_new_test: true}
+""")
+    task = good_task(repo, project)
+    copy = make_copy(project, task.hash + "^", tmp_path / "copy", external=True)
+    review = bench.make_review(repo)
+    write(copy.root, "shop/cart.py", "def total(items):\n    import math\n    return math.fsum(items)\n")
+    assert review(copy, ["shop/cart.py"]) == ["imports-at-top (shop/cart.py:2)", "regression-test (no test added)"]
+
+    write(copy.root, "shop/cart.py", "def total(items):\n    return sum(items)\n")
+    write(copy.root, "tests/test_more.py", "def test_total():\n    # given\n    items = [1]\n    assert items\n")  # a new file
+    assert review(copy, ["shop/cart.py", "tests/test_more.py"]) == ["given-when-then (tests/test_more.py:1)"]
+    write(copy.root, "tests/test_more.py", "def test_total():\n    # Given\n    i = [1]\n    # when\n    t = sum(i)\n    # then\n    assert t == 1\n")
+    assert review(copy, ["shop/cart.py", "tests/test_more.py"]) == []
+    assert review(copy, []) == []  # changed nothing: there is nothing to judge
+
+    write(repo.folder, "rules.yaml", "rules:\n  - {id: empty, says: x}\n")
+    with pytest.raises(BenchError, match="checks nothing"):
+        bench.load_rule_checks(repo)
+
+
+def test_only_added_lines_count_against_a_change(repo, project, upstream):
+    """An old sin in a file the agent edits isn't the agent's."""
+    check = bench.RuleCheck("no-return", "x", ["shop/**"], forbid=bench.re.compile("return"))
+    by_subject = {t.subject: t.hash for t in bench.candidates(repo, project, 10)}
+    commented = bench.change_in_commit(project, by_subject["Say more about the cart total"])  # adds one comment line
+    assert commented["shop/cart.py"].added == {2} and bench.broken_rules([check], commented) == []
+    changed = bench.change_in_commit(project, by_subject["Add up the prices of the cart (#12)"])
+    assert bench.broken_rules([check], changed) == ["no-return (shop/cart.py:2)"]
+
+
 def test_docker_trouble_is_not_a_failed_test(repo, monkeypatch):
     def command(code):
         return lambda *_a: [sys.executable, "-c", f"import sys; sys.stdin.read(); print('no such image'); sys.exit({code})"]
@@ -200,7 +249,8 @@ def test_suite_file_is_checked(tmp_path):
             load(**change)
     with pytest.raises(BenchError, match="No benchmark suite"):
         bench.load_suite(tmp_path / "nope.yaml")
-    assert [r.name for r in bench.load_suite(Path(__file__).parents[1] / bench.DEFAULT_SUITE)]  # the one we ship
+    shipped = bench.load_suite(Path(__file__).parents[1] / bench.DEFAULT_SUITE)
+    assert {r.name for r in shipped} >= {"django", "saleor"} and all(bench.load_rule_checks(r) for r in shipped if r.name == "saleor")
 
 
 def solver(solves: str):
@@ -226,6 +276,7 @@ def test_bench_commands(repo, project, tmp_path, monkeypatch):
     monkeypatch.setattr(outcome, "find_claude", lambda name: name)
     agent = solver("tiffin")
     monkeypatch.setattr(outcome, "run_claude", agent)
+    write(repo.folder, "rules.yaml", "rules:\n  - {id: ship-a-test, says: Ship a test., files: ['tests/**'], needs_new_test: true}\n")
     runner = CliRunner()
 
     r = runner.invoke(app, ["bench", "run", "shop", "--model", "claude-x"])
@@ -244,6 +295,8 @@ def test_bench_commands(repo, project, tmp_path, monkeypatch):
     report = bench.latest(project)
     assert report.summary("tiffin")["tests_passed"] == 2 and report.summary("full")["tests_passed"] == 0
     assert report.options["image"] == bench.image_name(repo)
+    assert report.summary("tiffin")["violations"] == 2 and "ship-a-test" in report.cases[0].runs["full"].violations[0]
+    assert "ship-a-test" in runner.invoke(app, ["bench", "rules", "shop", "-n", "5"]).output
     shown = runner.invoke(app, ["bench", "report"]).output
     assert "0/2" in shown and "2/2" in shown and "Solved" in shown
     assert "nothing to resume" in runner.invoke(app, ["bench", "run", "shop", "--resume", "--yes"]).output

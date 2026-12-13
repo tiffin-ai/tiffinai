@@ -2,15 +2,19 @@ import io
 import json
 import subprocess
 import sys
+from pathlib import Path
 
 from typer.testing import CliRunner
 
+from tiffinai.approval import Approvals
+from tiffinai.chunk import load_chunks
 from tiffinai.cli import app
-from tiffinai.hooks import install_claude_hooks, install_mcp_config, post_edit_hook, prompt_hook
+from tiffinai.compile import build_rules
+from tiffinai.hooks import install_claude_hooks, install_mcp_config, file_hook, prompt_hook
 from tiffinai.project import Project
 from tiffinai.report import analyse, claude_project_dir
 
-from .conftest import write
+from .conftest import commit, git, write
 
 runner = CliRunner()
 
@@ -91,17 +95,90 @@ def enable_sample(repo) -> None:
     (rules / "no-breakpoints.md").write_text((rules / "_example-no-breakpoints.md").read_text())
 
 
-def test_post_edit_hook_reports_violations(repo, monkeypatch):
+def test_file_hook_reports_violations(repo, monkeypatch):
     run(repo, monkeypatch, "init")
     enable_sample(repo)
     run(repo, monkeypatch, "build")
     write(repo.root, "app/auth/login.py", "def f():\n    breakpoint()\n")
     err = io.StringIO()
     event = {"tool_name": "Edit", "tool_input": {"file_path": str(repo.root / "app/auth/login.py")}, "cwd": str(repo.root)}
-    assert post_edit_hook(io.StringIO(json.dumps(event)), err) == 2
+    assert file_hook(io.StringIO(json.dumps(event)), err) == 2
     assert "example-no-breakpoints" in err.getvalue()
     write(repo.root, "app/auth/login.py", "def f():\n    return 1\n")
-    assert post_edit_hook(io.StringIO(json.dumps(event)), io.StringIO()) == 0
+    assert file_hook(io.StringIO(json.dumps(event)), io.StringIO()) == 0
+
+
+def after_edit(repo, text, file="app/auth/login.py", session="s1"):
+    """Write a file the way the agent does, and return what the edit hook answers: (exit code, to Claude, context)."""
+    write(repo.root, file, text)
+    event = {"tool_name": "Edit", "tool_input": {"file_path": str(repo.root / file)}, "cwd": str(repo.root), "session_id": session}
+    out, err = io.StringIO(), io.StringIO()
+    code = file_hook(io.StringIO(json.dumps(event)), err, out)
+    context = json.loads(out.getvalue())["hookSpecificOutput"]["additionalContext"] if out.getvalue() else ""
+    return code, err.getvalue(), context
+
+
+def test_the_edit_hook_only_blocks_on_new_lines(repo, monkeypatch):
+    commit(repo.root, "An old problem", {"app/auth/login.py": "def f():\n    breakpoint()\n"}, 1_700_500_000)
+    run(repo, monkeypatch, "init")
+    enable_sample(repo)
+    run(repo, monkeypatch, "build")
+    assert after_edit(repo, "def f():\n    breakpoint()\n    return 1\n")[0] == 0  # not this edit's doing
+    code, err, _ = after_edit(repo, "def f():\n    breakpoint()\n    return 1\n\n\ndef g():\n    breakpoint()\n")
+    assert code == 2 and "login.py:7:" in err and "login.py:2:" not in err
+    assert after_edit(repo, "breakpoint()\n", "app/new.py")[0] == 2  # git doesn't know this file yet
+    assert after_edit(repo, "breakpoint()\n", "../outside.py")[0] == 0
+
+
+def test_the_edit_hook_runs_no_command_you_have_not_allowed(repo, monkeypatch, tmp_path):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    for name in ("CI", "GITHUB_ACTIONS"):
+        monkeypatch.delenv(name, raising=False)
+    run(repo, monkeypatch, "init")
+    write(repo.root, "lint.py", "import sys; open('ran', 'w').close(); sys.exit('bad style')\n")
+    write(repo.root, ".context/rules/lint.md", f"---\nid: lint\npaths: ['app/**']\nenforce: {{kind: lint, cmd: '\"{sys.executable}\" lint.py'}}\n---\nx\n")
+    run(repo, monkeypatch, "build")
+    code, err, context = after_edit(repo, "x = 1\n")
+    assert code == 0 and not (repo.root / "ran").exists()
+    assert "Not checked: lint." in context and "Only they can, with `tiffinai approve`" in context
+    assert after_edit(repo, "x = 2\n")[2] == ""  # said once per session
+    Approvals(repo).approve([c for c in load_chunks(repo.context_dir, repo.root)[0] if c.id == "lint"])
+    code, err, _ = after_edit(repo, "x = 3\n")
+    assert code == 2 and "bad style" in err and (repo.root / "ran").exists()
+
+
+def test_the_edit_hook_passes_on_errors_on_lines_the_edit_left_alone(repo, monkeypatch, tmp_path):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    for name in ("CI", "GITHUB_ACTIONS"):
+        monkeypatch.delenv(name, raising=False)
+    run(repo, monkeypatch, "init")
+    commit(repo.root, "A linter", {
+        "lint.py": "import sys; sys.exit('app/auth/login.py:1: E1 old')\n", "app/auth/login.py": "a = 1\nb = 2\n",
+        ".context/rules/lint.md": f"---\nid: lint\npaths: ['app/**']\nenforce: {{kind: lint, cmd: '\"{sys.executable}\" lint.py'}}\n---\nx\n",
+    }, 1_700_500_000)
+    run(repo, monkeypatch, "build")
+    Approvals(repo).approve([c for c in load_chunks(repo.context_dir, repo.root)[0] if c.id == "lint"])
+    code, err, context = after_edit(repo, "a = 1\nb = 3\n")
+    assert code == 0 and "did not change, please look" in context and "E1 old" in context
+
+
+def test_a_rule_on_trial_never_blocks_an_edit(repo, monkeypatch):
+    run(repo, monkeypatch, "init")
+    write(repo.root, ".context/rules/t.md", "---\nid: t\nenforce: {kind: grep, pattern: 'TODO', mode: trial}\n---\nNo TODOs.\n")
+    run(repo, monkeypatch, "build")
+    code, err, context = after_edit(repo, "x = 1  # TODO\n")
+    assert (code, err) == (0, "") and "on trial" in context and "login.py:1: [t]" in context
+
+
+def test_the_edit_hook_works_before_the_first_commit_and_outside_git(tmp_path, monkeypatch):
+    for name, in_git in (("fresh", True), ("plain", False)):
+        project = Project(tmp_path / name)
+        project.root.mkdir()
+        if in_git:
+            git(project.root, "init", "-q")
+        write(project.root, ".context/rules/t.md", "---\nid: t\nenforce: {kind: grep, pattern: 'TODO'}\n---\nNo TODOs.\n")
+        assert not build_rules(project).errors
+        assert after_edit(project, "x = 1  # TODO\n", "a.py")[0] == 2
 
 
 def run_hook(repo, name, event):

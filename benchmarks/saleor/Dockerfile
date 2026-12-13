@@ -3,10 +3,12 @@
 FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
 ENV PYTHONDONTWRITEBYTECODE=1 UV_PROJECT_ENVIRONMENT=/usr/local UV_LINK_MODE=copy UV_NO_CACHE=1 PIP_ROOT_USER_ACTION=ignore
 RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends \
-    postgresql gettext git libmagic1 libcurl4 libxslt1.1 libgdk-pixbuf-2.0-0 liblcms2-2 libopenjp2-7 libtiff6 libwebp7 libpq5 \
+    build-essential postgresql gettext git libmagic1 libcurl4 libxslt1.1 libgdk-pixbuf-2.0-0 liblcms2-2 libopenjp2-7 libtiff6 libwebp7 libpq5 \
     && rm -rf /var/lib/apt/lists/* && pip install -q --no-cache-dir "uv==0.13.5"
 COPY pyproject.toml uv.lock /deps/
 RUN cd /deps && uv sync --locked --no-install-project --group dev -q
+# Saleor moved from orjson to meteorjson in December 2026: tasks from before that still import orjson.
+RUN uv pip install --system -q 'orjson==3.11.9'
 RUN useradd --create-home bench && install -d -o bench /work
 ENV PATH=/usr/lib/postgresql/15/bin:$PATH DATABASE_URL=postgres://bench@127.0.0.1:5432/saleor SECRET_KEY=x
 # Starts Postgres, then runs the command. Nothing here is worth keeping, so it never waits for the disk.

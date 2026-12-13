@@ -1,17 +1,28 @@
-"""Rules as code: run each rule's `enforce` check on changed files."""
+"""Rules as code: run each rule's `enforce` check on what a contribution adds.
+
+Nothing here uses AI. A `grep` rule looks for a pattern in the added lines. A `lint` or `script` rule
+runs a command of the project's, and only if the caller says it may.
+"""
 
 from __future__ import annotations
 
+import os
 import re
 import shlex
 import subprocess
-from dataclasses import dataclass
+from collections import Counter
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
 
-from .chunk import Chunk
-from .project import Project
+from .changes import FileChange, Hunk
+from .chunk import COMMAND_KINDS, ENFORCE_KINDS, MODES, Chunk
+from .project import CONTEXT_DIR, Project
 from .text import any_glob
 
-MAX_HITS_PER_FILE = 5
+MAX_HITS_PER_FILE = 5  # of a pattern. What a command reports is always shown in full
+ELSEWHERE = "On lines you did not change, please look:"
+MOVED = 20  # letters and digits: a shorter run of lines, such as a lone `pass`, proves nothing about a move
+COMMAND_LENGTH = 6_000 if os.name == "nt" else 100_000  # cmd.exe stops at 8,191 characters
 
 
 @dataclass
@@ -20,6 +31,7 @@ class Violation:
     message: str
     file: str | None = None
     line: int | None = None
+    trial: bool = False
 
     def __str__(self) -> str:
         where = ""
@@ -28,64 +40,304 @@ class Violation:
         return f"{where}[{self.rule_id}] {self.message}"
 
 
-def _targets(chunk: Chunk, files: list[str]) -> list[str]:
-    return [f for f in files if not chunk.paths or any_glob(f, chunk.paths)]
+@dataclass
+class CheckResult:
+    violations: list[Violation] = field(default_factory=list)
+    elsewhere: list[Violation] = field(default_factory=list)  # in changed files, but on lines that were there before
+    waiting: list[Chunk] = field(default_factory=list)  # their commands may not run, so they found nothing out
+    notes: list[str] = field(default_factory=list)
+    applied: list[Chunk] = field(default_factory=list)  # rules that are about the changed files
+
+    @property
+    def blocking(self) -> list[Violation]:
+        return [v for v in self.violations if not v.trial]
 
 
-def _grep(project: Project, chunk: Chunk, files: list[str]) -> list[Violation]:
+def rule_problems(chunk: Chunk) -> list[str]:
+    """Why a rule's check can't work, for the person who writes it."""
     enforce = chunk.enforce or {}
-    pattern = re.compile(enforce["pattern"])
-    message = enforce.get("message") or chunk.description or "matches a forbidden pattern"
-    out: list[Violation] = []
-    for f in files:
-        path = project.root / f
-        if not path.is_file():
-            continue
-        try:
-            lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
-        except OSError:
-            continue
-        hits = 0
-        for n, line in enumerate(lines, 1):
-            if pattern.search(line):
-                out.append(Violation(chunk.id, message, f, n))
-                hits += 1
-                if hits >= MAX_HITS_PER_FILE:
-                    break
+    kind = enforce.get("kind")
+    if kind not in ENFORCE_KINDS:
+        return [f"enforce.kind must be one of {', '.join(ENFORCE_KINDS)}"]
+    problems = []
+    if str(enforce.get("mode") or "block") not in MODES:
+        problems.append(f"enforce.mode must be one of {', '.join(MODES)}")
+    if kind in COMMAND_KINDS and not enforce.get("cmd"):
+        problems.append(f"{kind} enforcement needs a cmd")
+    if kind == "grep":
+        if not enforce.get("pattern"):
+            problems.append("grep enforcement needs a pattern")
+        else:
+            try:
+                re.compile(str(enforce["pattern"]))
+            except re.error as exc:
+                problems.append(f"grep pattern is not a valid regex: {exc}")
+    return problems
+
+
+def targets(chunk: Chunk, changes: list[FileChange]) -> list[FileChange]:
+    """The changed files a rule is about."""
+    return [c for c in changes if _is_about(chunk, c.path) and (chunk.paths or not c.binary)]
+
+
+def _is_about(chunk: Chunk, path: str) -> bool:
+    """A rule that names no files is about all of them, except binary ones (see ``targets``) and the rules
+    themselves: a rule's own file holds the very text it forbids."""
+    return bool(path) and (any_glob(path, chunk.paths) if chunk.paths else not path.startswith(f"{CONTEXT_DIR}/"))
+
+
+def seen_by(chunk: Chunk, changes: list[FileChange]) -> list[FileChange]:
+    """The changes from where a rule stands. What was already in a place it is about is old, wherever in
+    that area it moved. What comes in from outside is new to it: a file renamed into the area is looked at
+    as a whole, though git shows no line of it as changed."""
+    out = []
+    for change in changes:
+        was, now = _is_about(chunk, change.before), bool(targets(chunk, [change]))
+        if now and not was and change.before and change.whole and (whole := change.whole()):
+            if chunk.paths or not whole.binary:
+                out.append(whole)
+        elif now:
+            hunks = change.hunks if was else [Hunk(h.start, h.added) for h in change.hunks]
+            out.append(FileChange(change.path, hunks, change.binary, change.old))
+        elif was:
+            out.append(FileChange("", [Hunk(h.start, [], h.removed) for h in change.hunks], old=change.before))
     return out
 
 
-def _command(project: Project, chunk: Chunk, files: list[str], timeout: int) -> list[Violation]:
+def new_hits(pattern: re.Pattern[str], changes: list[FileChange]) -> list[tuple[FileChange, int, re.Match[str]]]:
+    """Where the added lines match, leaving out what was there before: a match on a line that was edited
+    in place, and a line that was moved or indented differently. ``changes`` is what ``seen_by`` gives."""
+    found: list[tuple[FileChange, int, re.Match[str]]] = []
+    moved: Counter[str] = Counter()
+    for change in changes:
+        for hunk in change.hunks:
+            old = [(m[0], line.strip()) for line in hunk.removed if (m := pattern.search(line))]
+            for n, line in enumerate(hunk.added, hunk.start):
+                if not (m := pattern.search(line)):
+                    continue
+                same = next((i for i, (text, _) in enumerate(old) if text == m[0]), None)
+                if same is None:
+                    found.append((change, n, m))
+                else:
+                    old.pop(same)
+            moved.update(line for _, line in old)
+    out = []
+    for change, n, m in found:
+        if moved[m.string.strip()] > 0:
+            moved[m.string.strip()] -= 1
+        else:
+            out.append((change, n, m))
+    return out
+
+
+def _grep(chunk: Chunk, seen: list[FileChange]) -> list[Violation]:
     enforce = chunk.enforce or {}
-    cmd = str(enforce["cmd"])
-    if "{files}" in cmd:
-        cmd = cmd.replace("{files}", " ".join(shlex.quote(f) for f in files))
-    message = enforce.get("message") or chunk.description or f"`{enforce['cmd']}` failed"
-    try:
-        proc = subprocess.run(
-            cmd, shell=True, cwd=project.root, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-            encoding="utf-8", errors="replace", timeout=timeout,
-        )
-    except subprocess.TimeoutExpired:
-        return [Violation(chunk.id, f"`{cmd}` timed out after {timeout}s")]
-    if proc.returncode == 0:
-        return []
-    tail = "\n".join((proc.stdout + proc.stderr).strip().splitlines()[-15:])
-    return [Violation(chunk.id, f"{message}\n{tail}".strip())]
+    message = str(enforce.get("message") or chunk.description or "matches a forbidden pattern")
+    by_file: dict[str, list[int]] = {}
+    for change, n, _ in new_hits(re.compile(str(enforce["pattern"])), seen):
+        by_file.setdefault(change.path, []).append(n)
+    out = []
+    for path, lines in by_file.items():
+        more = len(lines) - MAX_HITS_PER_FILE
+        out += [Violation(chunk.id, message, path, n) for n in lines[:MAX_HITS_PER_FILE]]
+        if more > 0:
+            out[-1].message += f" (and on {more} more new line{'s' if more > 1 else ''} of this file)"
+    return out
 
 
-def run_checks(
-    project: Project, chunks: list[Chunk], files: list[str] | None = None, timeout: int = 120
-) -> list[Violation]:
-    files = [project.rel(f) for f in files] if files is not None else project.changed_files()
-    violations: list[Violation] = []
-    for chunk in sorted((c for c in chunks if c.enforced), key=lambda c: c.id):
-        targets = _targets(chunk, files)
-        if not targets:
+def _quote(path: str) -> str:
+    """A file name as one argument. Contributors choose file names, so one must never become an option
+    or a second command."""
+    path = f"./{path}" if path.startswith("-") else path
+    # cmd.exe takes single quotes for ordinary text. Windows file names can't hold a double quote.
+    return f'"{path}"' if os.name == "nt" else shlex.quote(path)
+
+
+def _new_lines(seen: list[FileChange]) -> dict[str, set[int]]:
+    """The new lines of each file, without blocks that were only moved within the area of the rule."""
+    gone = Counter(line for c in seen for h in c.hunks for line in h.removed if line.strip())
+    out: dict[str, set[int]] = {}
+    for change in seen:
+        if not change.path:
             continue
-        kind = (chunk.enforce or {}).get("kind")
-        if kind == "grep":
-            violations += _grep(project, chunk, targets)
-        elif kind in ("lint", "script"):
-            violations += _command(project, chunk, targets, timeout)
-    return violations
+        new = out.setdefault(change.path, change.lines)
+        for hunk in change.hunks:
+            block: list[int] = []
+            letters = 0
+            for n, line in [*enumerate(hunk.added, hunk.start), (0, None)]:
+                if line is not None and (not line.strip() or gone[line] > 0):
+                    if line.strip():
+                        gone[line] -= 1
+                    letters += sum(map(str.isalnum, line))
+                    block.append(n)
+                    continue
+                if letters >= MOVED:
+                    new -= set(block)
+                else:  # too little to be sure: these count as new, and may still belong to another block
+                    gone.update(x for k in block if (x := hunk.added[k - hunk.start]).strip())
+                block, letters = [], 0
+    return out
+
+
+# Words of a closing line such as "Found 3 errors in 2 files (checked 5 source files)." With any other word
+# in it, a line might be saying that something went wrong, and nobody should have to guess.
+_COUNTING = frozenset(
+    """found checked total a an the in of and with no all errors error problems problem warnings warning issues issue
+    violations violation files file source sources potentially fixable fix fixed option""".split()
+)
+
+
+def _only_counts(line: str) -> bool:
+    words = re.findall(r"[^\W\d_]+", line.lower())
+    return set(words) <= _COUNTING and (not words or any(c.isdigit() for c in line))
+
+
+_PLACE = re.compile(r"[:(](\d+)(?:[:,]\d+)?\)?:?\s*(.*)")
+_PLACE_IN_BRACKETS = re.compile(r"\(\d+(?:,\d+)?\)\s*:")
+_FILE_AND_LINE = re.compile(r"((?:[A-Za-z]:/)?[^:()\"'<>|]+)([:(]\d+.*)")
+_ANY_FILE = re.compile(r"\S*[^/.\s]\.[A-Za-z][\w+]{0,9}")
+
+
+def _is_place(name: str, after: str) -> bool:
+    """Whether ``name`` with ``after`` is a line of that file. Code can look just like it: ``run(5)`` is a
+    call, also when there is a file called run."""
+    return bool(_PLACE.match(after)) and (after[0] == ":" or "." in name or "/" in name or bool(_PLACE_IN_BRACKETS.match(after)))
+
+
+def _names_a_line(project: Project, line: str, known: list[str]) -> bool:
+    """Whether a line starts with a file and a line number: a file the change touched or deleted, one of
+    the project's, or a name that can only be a file's. The last finds files that are long gone."""
+    if any(line.startswith(name) and _is_place(name, line[len(name) :]) for name in known):
+        return True
+    if not (m := _FILE_AND_LINE.match(line)):
+        return False
+    name, after = m[1], m[2]
+    try:
+        there = (project.root / name).is_file()
+    except (OSError, ValueError):  # no such name is possible: it is code
+        there = False
+    if there:
+        return _is_place(name, after)
+    sure = re.match(r":\d+(?::|\s|$)", after) or re.match(r":\d+:\d+(?::|\s|$)", after) or _PLACE_IN_BRACKETS.match(after)
+    return bool(sure and _ANY_FILE.fullmatch(name))
+
+
+def read_output(
+    project: Project, output: str, paths: Iterable[str], gone: Iterable[str] = ()
+) -> tuple[list[tuple[str, int, str]], list[str]]:
+    """What a failing tool said: the (file, line, text) of each error in one of ``paths``, as most print it
+    (``src/app.py:12: message`` or ``src/app.py(12): message``), and every line that can't be placed.
+
+    An indented line belongs to the error above it, such as the code it is about, unless it names a file
+    and a line itself. ``gone`` are the files the change deleted."""
+    root = project.root.as_posix().lower() + "/"
+    paths = list(paths)
+    known = [*paths, *gone]
+    placed: list[tuple[str, int, str]] = []
+    rest: list[str] = []
+    last = rest  # what an indented line belongs to
+    for raw in output.splitlines():
+        line = raw.strip().replace("\\", "/")
+        if line.lower().startswith(root):
+            line = line[len(root) :]
+        line = line.removeprefix("./")
+        for path in paths:
+            if line.startswith(path) and _is_place(path, line[len(path) :]) and (m := _PLACE.match(line[len(path) :])):
+                placed.append((path, int(m[1]), m[2]))
+                last = placed
+                break
+        else:
+            if not line:
+                continue
+            if raw[0].isspace() and last is placed and not _names_a_line(project, line, known):
+                # the code it is about, or more of the message
+                path, n, text = placed[-1]
+                placed[-1] = (path, n, f"{text}\n{raw.rstrip()}")
+            elif placed and _only_counts(line):
+                last = rest
+            else:
+                rest.append(raw.rstrip())
+                last = rest
+    return placed, rest
+
+
+def _batches(chunk: Chunk, files: list[FileChange]) -> list[list[FileChange]]:
+    """The files in groups that fit on one command line."""
+    if "{files}" not in chunk.command:
+        return [files]
+    out: list[list[FileChange]] = [[]]
+    size = 0
+    for file in files:
+        size += len(file.path) + 3
+        if out[-1] and size > COMMAND_LENGTH:
+            out.append([])
+            size = len(file.path) + 3
+        out[-1].append(file)
+    return out
+
+
+def _command(
+    project: Project, chunk: Chunk, files: list[FileChange], new: dict[str, set[int]], gone: list[str], timeout: int
+) -> tuple[list[Violation], list[Violation]]:
+    """Everything the rule's command reports: what is the contribution's to fix, and what it found on lines
+    that were there before. ``new`` holds the new lines of every changed file. A failure that can't be
+    placed in one of them is the contribution's too: nobody can tell that it isn't."""
+    enforce = chunk.enforce or {}
+    message = str(enforce.get("message") or chunk.description or f"`{chunk.command}` failed")
+    changed = [path for path in new if (project.root / path).is_file()]
+    ours: list[Violation] = []
+    elsewhere: list[Violation] = []
+    for batch in _batches(chunk, files):
+        cmd = chunk.command.replace("{files}", " ".join(_quote(f.path) for f in batch))
+        try:
+            proc = subprocess.run(
+                cmd, shell=True, cwd=project.root, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                encoding="utf-8", errors="replace", timeout=timeout,
+            )
+        except subprocess.TimeoutExpired:
+            ours.append(Violation(chunk.id, f"`{chunk.command}` timed out after {timeout}s, so the rest was not checked"))
+            break
+        if proc.returncode == 0:
+            continue
+        output = f"{proc.stdout}\n{proc.stderr}"
+        placed, rest = read_output(project, output, changed, gone)
+        for path, n, text in placed:
+            (ours if n in new[path] else elsewhere).append(Violation(chunk.id, f"{message}: {text}" if text else message, path, n))
+        if rest or not placed:
+            about = "This part of its output names no line of a changed file" if placed else "It names no line of a changed file"
+            said = "\n".join(rest) or "(no output)"
+            ours.append(Violation(chunk.id, f"{message} (exit code {proc.returncode}). {about}:\n{said}"))
+    return ours, elsewhere
+
+
+def check(
+    project: Project, chunks: list[Chunk], changes: list[FileChange], may_run: Callable[[Chunk], bool], timeout: int = 120
+) -> CheckResult:
+    """Run every enforced rule that is about the changed files. ``may_run`` decides, rule by rule, whether
+    a command of the project's may be started on this computer."""
+    result = CheckResult()
+    for chunk in sorted((c for c in chunks if c.enforced), key=lambda c: c.id):
+        about = targets(chunk, changes)
+        if not about:
+            continue
+        if problems := rule_problems(chunk):
+            result.notes.append(f"[{chunk.id}] was not checked: {'; '.join(problems)} ({chunk.source})")
+            continue
+        result.applied.append(chunk)
+        seen = seen_by(chunk, changes)
+        if not chunk.command:
+            found = _grep(chunk, seen)
+        elif may_run(chunk):
+            on_disk = [f for f in about if (project.root / f.path).is_file()]
+            # An error can also be in a changed file that the rule is not about.
+            lines = {c.path: c.lines for c in changes if c.path} | _new_lines(seen)
+            gone = [c.before for c in changes if c.before and c.before not in lines]
+            found, elsewhere = _command(project, chunk, on_disk, lines, gone, timeout) if on_disk else ([], [])
+            result.elsewhere += elsewhere
+        else:
+            result.waiting.append(chunk)
+            continue
+        for v in found:
+            v.trial = chunk.trial
+        result.violations += found
+    return result

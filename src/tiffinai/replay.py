@@ -1,0 +1,130 @@
+"""`tiffinai replay`: what would a rule have said about past changes?
+
+Before a rule may stop anyone, look at what it would have flagged. Each past commit is checked as a
+contribution of its own: only the lines it added count, in the same way as in `tiffinai check`.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+from .approval import visible
+from .changes import past_changes, whole_file
+from .checks import new_hits, rule_problems, seen_by, targets
+from .chunk import Chunk, ChunkError, parse_chunk
+from .project import Project
+from .text import any_glob
+
+SHOWN = 20
+
+
+class ReplayError(ValueError):
+    pass
+
+
+@dataclass
+class Hit:
+    file: str
+    line: int
+    text: str
+
+
+@dataclass
+class Flagged:
+    commit: str
+    day: str
+    subject: str
+    hits: list[Hit]
+
+
+@dataclass
+class Replay:
+    rule: str
+    asked: int  # how many commits were asked for
+    commits: int  # how many there were
+    relevant: int  # of those, how many touched files the rule is about
+    flagged: list[Flagged] = field(default_factory=list)
+    today: int = 0  # lines that match in the code as it is now
+    today_files: int = 0
+
+    def to_json(self) -> str:
+        return json.dumps(asdict(self), indent=2)
+
+    def render(self) -> str:
+        n, lines = len(self.flagged), sum(len(f.hits) for f in self.flagged)
+        out = []
+        for f in self.flagged[:SHOWN]:
+            out.append(f"{f.commit[:9]}  {f.day}  {visible(f.subject)[:90]}")
+            out += [f"    {visible(h.file)}:{h.line}: {visible(h.text.strip())[:140]}" for h in f.hits[:3]]
+            if len(f.hits) > 3:
+                out.append(f"    and {len(f.hits) - 3} more")
+        if n > SHOWN:
+            out.append(f"... and {n - SHOWN} older ones (--json lists them all)")
+        if out:
+            out.append("")
+        looked = f"the last {self.commits} commits" if self.commits != 1 else "the only commit"
+        out.append(
+            f"[{self.rule}] would have flagged {n} of {looked} ({lines} line{'' if lines == 1 else 's'}). "
+            f"{self.relevant} of them touched files it is about."
+        )
+        if self.today:
+            out.append(
+                f"{self.today} line{'' if self.today == 1 else 's'} in {self.today_files} file{'' if self.today_files == 1 else 's'} "
+                "match today. Nobody is asked to fix those: only new lines are checked."
+            )
+        if n:
+            out.append("Were these real problems? If some were fine, make the pattern narrower, or start with `mode: trial`.")
+        elif not self.relevant:
+            out.append("So this says nothing about the rule yet. Check its paths.")
+        else:
+            out.append("Either nobody did this, or the pattern misses it. Try it on a line you know is wrong.")
+        return "\n".join(out)
+
+
+def find_rule(project: Project, name: str) -> Chunk:
+    """A rule by its id or its file. Drafts (file names that start with _) count too: that is when a
+    replay is most useful."""
+    path = Path(name)
+    files = [path] if path.suffix == ".md" and path.is_file() else sorted(project.context_dir.rglob("*.md"))
+    for file in files:
+        try:
+            chunk = parse_chunk(file.resolve(), file.resolve().parent if files == [path] else project.root)
+        except (ChunkError, OSError, ValueError):
+            continue
+        if files == [path] or chunk.id == name:
+            return chunk
+    raise ReplayError(f"There is no rule called {name!r} in .context/, and no readable rule file of that name.")
+
+
+def pattern_rule(pattern: str, paths: list[str]) -> Chunk:
+    """A rule that isn't written down yet."""
+    return Chunk(id="this pattern", body="", source="", paths=paths, enforce={"kind": "grep", "pattern": pattern})
+
+
+def replay(project: Project, rule: Chunk, n: int = 200, rev: str = "HEAD") -> Replay:
+    if not rule.enforced:
+        raise ReplayError(f"[{rule.id}] has no `enforce` check, so there is nothing to replay.")
+    if problems := rule_problems(rule):
+        raise ReplayError(f"[{rule.id}] {'; '.join(problems)}")
+    if rule.command:
+        raise ReplayError(f"[{rule.id}] runs a command. Only `grep` rules can be replayed: they just read the history.")
+    pattern = re.compile(str((rule.enforce or {})["pattern"]))
+    out = Replay(rule.id, n, 0, 0)
+    for past in past_changes(project, n, rev):
+        out.commits += 1
+        about = targets(rule, past.files)
+        out.relevant += bool(about)
+        hits = [Hit(c.path, line, m.string) for c, line, m in new_hits(pattern, seen_by(rule, past.files))] if about else []
+        if hits:
+            out.flagged.append(Flagged(past.commit, past.day, past.subject, hits))
+    for name in project.tracked_files():
+        if rule.paths and not any_glob(name, rule.paths):
+            continue
+        now = whole_file(project, name)
+        matches = sum(1 for _, line in now.added() if pattern.search(line)) if now and targets(rule, [now]) else 0
+        out.today += matches
+        out.today_files += bool(matches)
+    return out

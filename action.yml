@@ -1,0 +1,66 @@
+name: Tiffin AI project rules
+description: Check what a pull request adds against the project's own rules. No AI, no API key, no account.
+author: Tiffin AI
+branding:
+  icon: check-circle
+  color: orange
+
+inputs:
+  trial:
+    description: "true: report problems, but never fail the check."
+    default: "false"
+  allow-commands:
+    description: >-
+      true: also run `lint` and `script` rules, which run commands of the project's. Only for the pull_request
+      event, with a read-only token and no secrets: the commands run on code that anyone can send.
+    default: "false"
+  base:
+    description: Branch or commit to compare with. Default, for a pull request, the commit it is based on.
+    default: ""
+  rules-from:
+    description: >-
+      Whose rules to use: base, here, or a branch. Default, for a pull request, base: the rules it can't change itself.
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+      with:
+        python-version: "3.12"
+        enable-cache: "false"  # a cache could carry something from one pull request to the next
+    - name: Check the project's rules
+      shell: bash
+      # Everything from outside arrives as an environment variable, never as part of the script.
+      env:
+        TRIAL: ${{ inputs.trial }}
+        ALLOW_COMMANDS: ${{ inputs.allow-commands }}
+        BASE: ${{ inputs.base }}
+        RULES_FROM: ${{ inputs.rules-from }}
+        PULL_REQUEST_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        PUSHED_ON_TOP_OF: ${{ github.event.before }}
+      run: |
+        set -euo pipefail
+        args=(check --format github)
+        for setting in "trial=$TRIAL" "allow-commands=$ALLOW_COMMANDS"; do
+          case "${setting#*=}" in
+            true) args+=("--${setting%%=*}") ;;
+            false | "") ;;
+            *) echo "::error title=Tiffin AI::${setting%%=*} must be true or false"; exit 2 ;;
+          esac
+        done
+        if [ -n "$PULL_REQUEST_BASE" ]; then
+          base="$PULL_REQUEST_BASE"
+          rules=base
+        else  # a push: what was there before it, if this clone still knows that
+          base=""
+          rules=here
+          if [ -n "$PUSHED_ON_TOP_OF" ] && git cat-file -e "$PUSHED_ON_TOP_OF^{commit}" 2>/dev/null; then
+            base="$PUSHED_ON_TOP_OF"
+          fi
+        fi
+        base="${BASE:-$base}"
+        if [ -n "$base" ]; then args+=("--base=$base"); fi
+        args+=("--rules-from=${RULES_FROM:-$rules}")
+        # --locked: exactly the packages in this action's own uv.lock, checked against their hashes.
+        uv run --project "$GITHUB_ACTION_PATH" --locked --no-dev --quiet tiffinai "${args[@]}"
