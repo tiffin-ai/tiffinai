@@ -4,4 +4,4 @@ from pathlib import Path
 
 
 def first_line(path: Path) -> str:
-    return path.read_text().split("\n")[0]
+    return path.read_text(encoding="utf-8").split("\n")[0]
