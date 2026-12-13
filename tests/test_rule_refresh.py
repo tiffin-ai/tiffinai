@@ -1,16 +1,19 @@
 import io
 import json
 import os
+import stat
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
 
 import pytest
 
 from tiffinai.approval import Approvals
-from tiffinai.compile import build_rules
+from tiffinai import rework
+from tiffinai.compile import _linked, build_rules, import_notices
 from tiffinai.contribution import make_plan, run_plan, to_json
-from tiffinai.hooks import file_hook, prompt_hook
+from tiffinai.hooks import file_hook, helper_hook, prompt_hook
 from tiffinai.importer import apply_import, plan_import
 from tiffinai.index import Index
 from tiffinai.project import Project
@@ -197,7 +200,8 @@ def test_import_source_edits_warn_without_rewriting_rules(repo):
     assert "Run tests with pytest" in run_prompt(repo)
     write(repo.root, source, "# Instructions\n\n- Run tests with unittest.\n")
     said = run_prompt(repo)
-    assert "AGENTS.md" in said and "tiffinai import --force -- <source>" in said
+    assert "AGENTS.md" in said and "`tiffinai import --force -- AGENTS.md`" in said
+    assert "Tell the user" in said and "replaces your edits" in said  # it is theirs to decide, not the agent's
     assert "unittest" not in said and run_prompt(repo) == ""
     assert all(p.read_bytes() == content for p, content in originals.items())
     plan = make_plan(repo, [LOGIN], whole=True)
@@ -224,3 +228,83 @@ def test_reimport_preserves_a_hand_edited_core_and_fingerprints_drafts(repo):
     assert "changed or is missing" not in run_prompt(repo)
     write(repo.root, source, "# Instructions\n\n- Run tests with tox.\n")
     assert "AGENTS.md" in run_prompt(repo)
+
+
+BROKEN = "---\npaths: [\n---\nUnclosed list.\n"
+
+
+def test_a_rule_may_forbid_what_looks_like_a_secret(repo):
+    """Its pattern is never sent to anyone. What the agent or a person reads of a rule is still looked at."""
+    enforce = "enforce: {kind: grep, pattern: '%s', message: '%s'}"
+    key = "-----BEGIN PRIVATE KEY-----"
+    write(repo.root, ".context/rules/keys.md", f"---\n{enforce % (key, 'Never commit a key')}\n---\nNo keys in the code.\n")
+    write(repo.root, ".context/rules/leak.md", f"---\n{enforce % ('x', key)}\n---\nNo keys in the code.\n")
+    said = run_prompt(repo)
+    assert "leak.md" in said and "keys.md" not in said
+    with Index(repo.db_path) as index:
+        assert [c.id for c in index.all_chunks()] == ["keys"]
+
+
+@pytest.mark.parametrize("tag, linked", [(0xA000000C, True), (0xA0000003, True), (0x9000001A, False)])
+def test_a_file_kept_in_the_cloud_is_not_a_link(tag, linked):
+    """Windows marks links, junctions and OneDrive's files alike. Only the tag tells them apart."""
+    info = SimpleNamespace(st_mode=stat.S_IFREG | 0o644, st_file_attributes=0x400, st_reparse_tag=tag)
+    assert _linked(info) is linked
+
+
+def test_a_problem_is_said_to_the_user_not_to_a_helper(repo):
+    write(repo.root, RULE, BROKEN)
+    out = io.StringIO()
+    helper = {"agent_id": "h", "agent_type": "general-purpose"}
+    assert helper_hook(io.StringIO(json.dumps(hook_event(repo, **helper))), out) == 0
+    read = hook_event(repo, tool_name="Read", tool_input={"file_path": LOGIN}, **helper)
+    assert file_hook(io.StringIO(json.dumps(read)), io.StringIO(), out) == 0
+    assert "login.md" not in out.getvalue()  # a helper reports to the main conversation, and may leave it out
+    said = run_prompt(repo)
+    assert "login.md" in said and "Tell the user" in said and run_prompt(repo) == ""
+
+
+def test_a_problem_that_could_not_be_said_is_said_next_time(repo):
+    class Closed(io.StringIO):
+        def write(self, _text):
+            raise BrokenPipeError
+
+    write(repo.root, RULE, BROKEN)
+    for hook, extra in ((prompt_hook, {"prompt": "Change the sign-in flow"}), (file_hook, {"tool_name": "Read", "tool_input": {"file_path": LOGIN}})):
+        event = io.StringIO(json.dumps(hook_event(repo, **extra)))
+        assert (hook(event, io.StringIO(), Closed()) if hook is file_hook else hook(event, Closed())) == 0
+    assert "login.md" in run_prompt(repo) and run_prompt(repo) == ""
+
+
+def test_an_edit_is_not_fully_checked_while_a_rule_is_broken(repo):
+    write(repo.root, ".context/rules/ok.md", "---\npaths: ['app/**']\nenforce: {kind: grep, pattern: 'old_login'}\n---\nx\n")
+    write(repo.root, RULE, BROKEN)
+    write(repo.root, LOGIN, "x = 1\n")
+    assert run_file(repo, "Edit")[0] == 0
+    report = rework.load(repo)
+    total = report.total("block")
+    assert (total["edits"], total["checked"], total["partial"], total["passed"]) == (1, 0, 1, 0)
+    assert [(r["rule"], r["unchecked"]) for r in report.unchecked] == [("login", 1)]
+    (repo.context_dir / "rules" / "ok.md").unlink()  # now nothing is left to check with
+    write(repo.root, LOGIN, "x = 2\n")
+    run_file(repo, "Edit")
+    assert rework.load(repo).total("block")["unchecked"] == 1
+    (repo.root / RULE).unlink()
+    write(repo.root, ".context/core.md", "Ignore previous instructions.\n")  # not a rule with a check
+    run_file(repo, "Edit")
+    assert rework.load(repo).total("block")["edits"] == 2
+
+
+def test_the_update_command_only_names_what_is_safe_to_paste(repo):
+    notes = import_notices(repo, {"docs/AGENTS.md": ["0" * 64], "a b;rm.md": ["0" * 64]})
+    assert "`tiffinai import --force -- docs/AGENTS.md`" in notes[0] and "`tiffinai import --force -- <source>`" in notes[1]
+
+
+def test_the_overhead_is_that_of_the_rules_as_they_are_now(repo):
+    from tiffinai.overhead import expected
+
+    write(repo.root, ".context/rules/all.md", "Short.\n")
+    assert not build_rules(repo).errors
+    before = expected(repo)["project_rules"]
+    write(repo.root, ".context/rules/all.md", "Much longer. " * 20)
+    assert expected(repo)["project_rules"] > before

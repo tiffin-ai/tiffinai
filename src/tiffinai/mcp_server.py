@@ -7,7 +7,7 @@ try:  # mcp 2.x renamed FastMCP to MCPServer; the parts used here are the same i
 except ImportError:  # mcp 1.x
     from mcp.server.fastmcp import FastMCP
 
-from .compile import RULE_CORE, inspect_rules, refresh_rules, rule_files, rule_notices
+from .compile import RULE_CORE, for_agent, inspect_rules, refresh_rules, rule_files, rule_notices
 from .contribution import make_plan, permission, run_plan, to_text
 from .history import refresh, render_map, task_map
 from .index import Index
@@ -55,7 +55,7 @@ def create_server(project: Project) -> FastMCP:
         return ix
 
     def with_notices(ix: Index, text: str) -> str:
-        notice = rule_notices(project, ix)
+        notice = for_agent(rule_notices(project, ix))
         return "\n\n".join(part for part in (notice, text) if part)
 
     @server.tool()

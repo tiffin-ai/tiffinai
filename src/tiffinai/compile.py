@@ -107,7 +107,8 @@ def validate(chunks: list[Chunk], tracked_files: list[str], core_tokens: int = 0
                 "or rename the file to start with _ to keep it as an example",
             ))
         text = [c.body, c.why, c.description, c.id, *c.tags, *c.paths, *c.links]
-        text.extend(str(value) for value in (c.enforce or {}).values())
+        # Not the pattern: it is sent to nobody, and a rule against secrets has to say what one looks like.
+        text.extend(str(value) for name, value in (c.enforce or {}).items() if name != "pattern")
         issues.extend(scan_text(c.source, "\n".join(text)))
 
     if core_tokens > CORE_TOKEN_CAP:
@@ -134,15 +135,18 @@ class BuildResult:
         return sum(1 for c in self.chunks if c.enforced)
 
 
+LINK_TAGS = (0xA000000C, 0xA0000003, 0xA000001D)  # a symbolic link, a junction, and a link made in WSL
+PASTEABLE = re.compile(r"[\w./-]+")  # as part of a command: no spaces, quotes or anything a shell acts on
+
+
 def _rule_name(rel: str) -> bool:
     name = PurePosixPath(rel).name
     return name.endswith(".md") and not name.startswith("_")
 
 
 def _linked(info: os.stat_result) -> bool:
-    return stat.S_ISLNK(info.st_mode) or bool(
-        getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
-    )
+    """Links and junctions. Windows marks files kept in OneDrive in the same way, so it takes the tag to tell."""
+    return stat.S_ISLNK(info.st_mode) or getattr(info, "st_reparse_tag", 0) in LINK_TAGS
 
 
 def rule_files(project: Project) -> dict[str, bytes | None]:
@@ -205,7 +209,7 @@ def inspect_rules(
                 issues.append(Issue("error", rel, "cannot read a regular file here (links are skipped)"))
                 continue
             raw = data.decode("utf-8").replace("\r\n", "\n")
-            if found := scan_text(rel, raw):
+            if rel == CORE and (found := scan_text(rel, raw)):  # the rules are scanned in ``validate``
                 issues.extend(found)
                 continue
             body, hashes, _ = provenance.unpack(raw)
@@ -252,7 +256,8 @@ def rejected_line(source: str, reason: str) -> str:
 def import_notices(project: Project, imports: Mapping[str, Collection[str]]) -> list[str]:
     return [
         f"Imported source changed or is missing: {visible(rel).replace(chr(10), ' ')}. "
-        "Review and update with `tiffinai import --force -- <source>` (add `--dry-run` to preview)."
+        f"`tiffinai import --force -- {rel if PASTEABLE.fullmatch(rel) else '<source>'}` imports it again and replaces your edits "
+        "to its rules. Add `--dry-run` to look first."
         for rel, hashes in imports.items() if set(hashes) != {provenance.source_digest(project.root, rel)}
     ]
 
@@ -264,6 +269,7 @@ def _write_rules(index: Index, files: dict[str, bytes | None], result: BuildResu
         RULE_NOTICES: json.dumps({
             "rejected": [rejected_line(src, why) for src, why in result.rejected.items()],
             "imports": {src: sorted(hashes) for src, hashes in result.imports.items()},
+            "rules": [PurePosixPath(src).stem for src in result.rejected if src != CORE],
         }),
     })
 
@@ -278,6 +284,22 @@ def refresh_rules(project: Project, index: Index) -> None:
         files = rule_files(project)
         if index.get_meta(RULE_DIGEST) != _fingerprint(files):
             _write_rules(index, files, inspect_rules(files))
+
+
+def rejected_rules(index: Index) -> list[str]:
+    """Names for the rules that were left out. A broken file can't say its id, so it goes by its own name."""
+    return json.loads(index.get_meta(RULE_NOTICES) or "{}").get("rules", [])
+
+
+def forget_notices(project: Project) -> None:
+    """What was just given out did not arrive, so say it again."""
+    with Index(project.db_path) as index:
+        index.set_meta(SEEN_NOTICES, "[]")
+
+
+def for_agent(notices: str) -> str:
+    """An agent could take a command it is shown for something to do."""
+    return f"About this project's rule files. Tell the user, and change nothing there unless they ask:\n{notices}" if notices else ""
 
 
 def rule_notices(project: Project, index: Index, limit: int | None = None) -> str:
