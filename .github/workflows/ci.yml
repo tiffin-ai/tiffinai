@@ -23,3 +23,24 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: uv sync --locked
       - run: uv run pytest -q
+
+  clean-install:
+    name: PyPI clean install (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    env:
+      UV_TOOL_DIR: ${{ runner.temp }}/tiffinai-tools
+      UV_TOOL_BIN_DIR: ${{ runner.temp }}/tiffinai-bin
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: '3.10'
+          enable-cache: false
+      - name: Install the released wheel from PyPI
+        run: uv tool install --no-cache --no-build --default-index https://pypi.org/simple tiffinboxai==0.4.1
+      - name: Exercise the installed CLI in a clean repository
+        run: uv run --no-project --python 3.10 python tests/smoke_pypi.py

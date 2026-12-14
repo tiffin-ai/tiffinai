@@ -16,7 +16,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: tiffin-ai/tiffinai@master
+      - uses: tiffin-ai/tiffinai@v0.4.1
 ```
 
 `fetch-depth: 0` is needed: to know what a pull request adds, git has to know where it started.
@@ -27,7 +27,7 @@ Like any action, this one runs code from another repository in yours. Put a full
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `trial` | `"false"` | `"true"` reports problems and never fails the check |
+| `trial` | `"false"` | `"true"` reports findings without blocking. Setup and execution errors can still fail the run |
 | `allow-commands` | `"false"` | `"true"` also runs `lint` and `script` rules |
 | `rules-from` | the base branch | Whose rules: `base`, `here` (the pull request's own) or a branch |
 | `base` | the base branch | What to compare with |
@@ -46,7 +46,7 @@ The pull request that brings in your first rules is checked with the rules of th
 
 **The rules come from the base branch.** A pull request can't weaken the rules it is checked with. It can still change the workflow file, as with every check on the `pull_request` event, so look at changes to `.github/` and `.context/` yourself. `tiffinai init --codeowner @you` adds a CODEOWNERS entry for `.context/`.
 
-**Commands are off unless you turn them on.** With `allow-commands`, the rules' commands run on the pull request's code, and anyone can open a pull request. Keep it to the `pull_request` event with `contents: read` and no secrets, as above, and GitHub gives that code nothing worth taking.
+**Commands are off unless you turn them on.** With `allow-commands`, the rules' commands run on the pull request's code. Use the `pull_request` event with `contents: read` and keep secrets out of the job.
 
 - With `pull_request_target`, `workflow_run` or `issue_comment`, where the code of strangers would run with your repository's rights, `allow-commands` is refused.
 - The command itself comes from the base branch, but a script it runs, such as `tools/lint.py`, is the pull request's copy. If the pull request edits a file the command names, the result says so, and you have to look at it yourself.
@@ -59,7 +59,7 @@ Any CI system can run the same check:
 
 ```bash
 git fetch origin main
-uvx --from tiffinboxai tiffinai check --base origin/main --rules-from base
+uvx --from tiffinboxai==0.4.1 tiffinai check --base origin/main --rules-from base
 ```
 
 `--format json` prints the result for other tools. `--allow-commands` works only where the `CI` environment variable is set.
