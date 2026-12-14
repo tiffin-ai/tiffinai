@@ -43,6 +43,22 @@ def run_prompt(project):
     return out.getvalue()
 
 
+def test_core_accepts_one_leading_bom(repo):
+    write(repo.root, ".context/core.md", "\ufeff# Project core\nUse pytest.\n")
+    result = build_rules(repo)
+    assert result.errors == [] and result.core == "# Project core\nUse pytest.\n"
+    assert "Use pytest." in run_prompt(repo)
+
+
+@pytest.mark.parametrize("hidden", ["\ufeff", "\u200b", "\u200c", "\u200d", "\u2060"])
+def test_core_still_rejects_hidden_characters_after_the_leading_bom(repo, hidden):
+    write(repo.root, ".context/core.md", f"\ufeff# Project core\nKeep{hidden} this text out.\n")
+    result = build_rules(repo)
+    assert list(result.rejected) == [".context/core.md"]
+    said = run_prompt(repo)
+    assert "core.md" in said and "this text out" not in said
+
+
 def test_rules_rebuild_only_for_changed_content(repo, monkeypatch):
     write(repo.root, RULE, SCOPED + "Use the first login flow.\n")
     assert "first login flow" in run_file(repo)[1]

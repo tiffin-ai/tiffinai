@@ -21,7 +21,7 @@ from .text import any_glob, estimate_tokens
 
 CORE_TOKEN_CAP = 400
 CORE = f"{CONTEXT_DIR}/{CORE_FILE}"
-RULE_DIGEST = "rule_files_v1"
+RULE_DIGEST = "rule_files_v2"
 RULE_CORE = "rule_core"
 RULE_NOTICES = "rule_notices"
 SEEN_NOTICES = "seen_rule_notices"
@@ -209,9 +209,11 @@ def inspect_rules(
                 issues.append(Issue("error", rel, "cannot read a regular file here (links are skipped)"))
                 continue
             raw = data.decode("utf-8").replace("\r\n", "\n")
-            if rel == CORE and (found := scan_text(rel, raw)):  # the rules are scanned in ``validate``
-                issues.extend(found)
-                continue
+            if rel == CORE:
+                raw = raw.removeprefix("\ufeff")
+                if found := scan_text(rel, raw):  # other rule files are scanned in ``validate``
+                    issues.extend(found)
+                    continue
             body, hashes, _ = provenance.unpack(raw)
             sources[rel] = hashes
             if rel == CORE:

@@ -43,7 +43,8 @@ It takes 200 to 500 tokens per prompt. When it is off, its room stays empty: no 
 
 ## What is sent, and when it is sent again
 
-- **Everything is sent once** to each agent. What it already has takes no room from what it doesn't.
+- **Each agent gets a rule again when its text changes.** This also applies to `core.md` and to restored text after an edit or branch switch. Rules whose text matches what the agent last received stay out of the next message.
+- **Removing a rule does not send a notice.** An agent may still have the earlier text in its conversation.
 - **Only what went out counts as sent.** If a hook is stopped or fails halfway, its rules come next time. Claude Code passes on at most 10,000 characters per hook, so what doesn't fit comes with the next file, and a rule of more than about 5,000 characters is replaced by a line that says where to read it.
 - **After a compaction** it is all sent again when next needed. `core.md` and the rules for the whole project come back with the next file Claude opens, without waiting for your next prompt.
 - **Going back in a conversation** (`/rewind`) is not noticed: a rule that was sent after the point you go back to is not sent again until the next compaction or session.

@@ -1,9 +1,8 @@
 """What has happened in a Claude Code session: the files the agent edited, and what it was already told.
 
 The edit hook records each edited file. The next prompt's map then favours files that changed
-alongside them in the past. And everything the hooks send stays in the agent's context, so each
-rule is sent once: sending it again costs tokens and says nothing new. When Claude Code compacts
-a conversation, what was sent may be gone, so it is all sent again when next needed.
+alongside them in the past. The hooks remember the last text each agent received for a rule.
+When Claude Code compacts a conversation, what was sent may be gone, so it is sent when next needed.
 
 Both live in the local .tiffinai/ cache and are removed after a week.
 """
@@ -15,6 +14,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import time
 from pathlib import Path
 
@@ -24,10 +24,16 @@ SESSIONS = "sessions"
 KEEP_DAYS = 7
 MAX_FILES = 100  # per session; the oldest are dropped first
 SENT = ".sent"  # the folder next to a session's file
-WAITING = ".wait"  # ends the name of what a hook is about to send
 HOOK_SECONDS = 60  # no hook lives longer: Claude Code stops ours after 30
 # Claude Code's own note in the transcript. Inside any other text the quotes would be escaped.
 COMPACTED = b'"subtype":"compact_boundary"'
+DELIVERY_SCHEMA = """
+CREATE TABLE IF NOT EXISTS delivery (
+    agent TEXT, compaction INTEGER, name BLOB, sent BLOB, pending BLOB, owner BLOB, expires REAL,
+    PRIMARY KEY (agent, compaction, name)
+);
+CREATE TABLE IF NOT EXISTS forks (agent TEXT PRIMARY KEY);
+"""
 
 
 def _session_file(project: Project, session_id: str | None) -> Path | None:
@@ -83,19 +89,20 @@ class Sent:
     told separately (``agent``).
 
     Claude Code runs hooks side by side when the agent opens several files at once, and may stop one
-    halfway. So sending takes two steps: ``claim`` reserves a thing for exactly one hook, by creating a
-    file, and ``confirm`` says it went out. What is never confirmed is free again, at once after
+    halfway. So sending takes two steps: ``claim`` reserves a name for one hook, and ``confirm``
+    records its latest text digest. What is never confirmed is free again, at once after
     ``release`` and otherwise when its hook must have ended.
 
-    The names of the files hold the place of the last compaction in ``transcript``. A compaction then makes
-    everything unsent without anyone deleting files under another hook's hands, and all hooks agree on it."""
+    A compaction uses a new namespace without touching what other hooks have reserved."""
 
     def __init__(self, project: Project, session_id: str | None, agent: str | None = None, transcript: str | Path | None = None):
         path = _session_file(project, session_id)
         self.project, self.session_id = project, session_id
         self.folder = path.with_suffix(SENT) if path else None
         self.who = hashlib.sha1(agent.encode()).hexdigest()[:10] if agent else "main"
-        self.claimed: list[Path] = []
+        self.claimed: list[bytes] = []
+        self._db: sqlite3.Connection | None = None
+        self._owner = os.urandom(16)
         self.compacted = self._last_compaction(transcript) if self.folder and transcript else 0
 
     def _last_compaction(self, transcript: str | Path) -> int:
@@ -131,67 +138,98 @@ class Sent:
             self.folder.mkdir(parents=True, exist_ok=True)
             _prune(self.folder.parent)
 
-    def _file(self, name: str, text: str) -> Path:
-        key = hashlib.sha1(f"{name}\0{text}".encode()).hexdigest()[:20]
-        return self.folder / f"{self.who}-{self.compacted}-{key}"
+    def _delivery(self) -> sqlite3.Connection:
+        if self._db is None:
+            self._make_folder()
+            db = sqlite3.connect(self.folder / "delivery.db", isolation_level=None)
+            try:
+                db.executescript(DELIVERY_SCHEMA)
+            except sqlite3.Error:
+                db.close()
+                raise
+            self._db = db
+        return self._db
 
     def told(self, name: str, text: str) -> bool:
-        """Whether the agent has this already. Changed text is new text."""
-        return bool(self.folder) and self._file(name, text).exists()
+        """Whether this was the latest text sent for this name."""
+        if not self.folder:
+            return False
+        row = self._delivery().execute(
+            "SELECT sent FROM delivery WHERE agent=? AND compaction=? AND name=?",
+            (self.who, self.compacted, _digest(name)),
+        ).fetchone()
+        return bool(row and row[0] == _digest(text))
 
     def claim(self, name: str, text: str) -> bool:
         """Whether this hook is the one to send ``text``. Call ``confirm`` once it has gone out."""
         if not self.folder:
             return True  # no session to remember it in
-        sent = self._file(name, text)
-        wait = sent.with_name(sent.name + WAITING)
-        try:
-            self._make_folder()
-            if sent.exists():
-                return False
-            if wait.exists() and time.time() - wait.stat().st_mtime > HOOK_SECONDS:
-                wait.unlink(missing_ok=True)  # the hook that was going to send it was stopped
-            os.close(os.open(wait, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
-            if sent.exists():  # it went out just before this
-                wait.unlink(missing_ok=True)
-                return False
-        except FileExistsError:
+        if self.told(name, text):
             return False
-        except OSError:  # on Windows also while another hook is renaming it
-            return not sent.exists()  # better sent twice than not at all
-        self.claimed.append(sent)
+        key, now = _digest(name), time.time()
+        claimed = self._delivery().execute(
+            """INSERT INTO delivery (agent, compaction, name, pending, owner, expires) VALUES (?, ?, ?, ?, ?, ?)
+               ON CONFLICT (agent, compaction, name) DO UPDATE SET
+                   pending=excluded.pending, owner=excluded.owner, expires=excluded.expires
+               WHERE delivery.sent IS NOT excluded.pending AND (delivery.owner IS NULL OR delivery.expires < ?)""",
+            (self.who, self.compacted, key, _digest(text), self._owner, now + HOOK_SECONDS, now),
+        )
+        if not claimed.rowcount:
+            return False
+        self.claimed.append(key)
         return True
 
     def confirm(self) -> None:
         """What this hook claimed has been written out."""
-        for sent in self.claimed:
-            try:
-                sent.with_name(sent.name + WAITING).replace(sent)
-            except OSError:
-                pass
-        self.claimed = []
+        self._finish(True, 0)
 
     def release(self, start: int = 0) -> None:
         """What this hook claimed (from the ``start``-th on) and didn't confirm was not sent, so another may
         send it."""
-        for sent in self.claimed[start:]:
+        self._finish(False, start)
+
+    def _finish(self, confirm: bool, start: int) -> None:
+        if keys := self.claimed[start:]:
             try:
-                sent.with_name(sent.name + WAITING).unlink(missing_ok=True)
-            except OSError:
-                pass
-        del self.claimed[start:]
+                with self._db as db:
+                    db.execute("BEGIN IMMEDIATE")
+                    db.executemany(
+                        """UPDATE delivery SET sent=CASE WHEN ? THEN pending ELSE sent END, pending=NULL, owner=NULL, expires=NULL
+                            WHERE agent=? AND compaction=? AND name=? AND owner=?""",
+                        ((confirm, self.who, self.compacted, key, self._owner) for key in keys),
+                    )
+            except sqlite3.Error:
+                pass  # the reservation expires if this write could not finish
+            del self.claimed[start:]
+
+    def close(self) -> None:
+        self.release()
+        if self._db is not None:
+            self._db.close()
+            self._db = None
 
     def inherit(self, transcript: str | Path | None) -> None:
         """A fork starts with the whole main conversation, so it has what that had been sent by then."""
         if not self.folder:
             return
         try:
-            self._make_folder()
-            os.close(os.open(self.folder / f"{self.who}.fork", os.O_CREAT | os.O_EXCL | os.O_WRONLY))
-            main = Sent(self.project, self.session_id, None, transcript)
-            start = f"main-{main.compacted}-"
-            for file in self.folder.glob(f"{start}*"):
-                if not file.name.endswith(WAITING):
-                    (self.folder / f"{self.who}-{self.compacted}-{file.name[len(start):]}").touch()
-        except OSError:
-            pass  # done before, or not possible: then it is told again
+            db = self._delivery()
+            if db.execute("SELECT 1 FROM forks WHERE agent=?", (self.who,)).fetchone():
+                return
+            main = Sent(self.project, self.session_id, transcript=transcript)
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                first = db.execute("INSERT OR IGNORE INTO forks VALUES (?)", (self.who,)).rowcount
+                # A resumed fork from an older version started before the parent's current state.
+                if first and not (self.folder / f"{self.who}.fork").exists():
+                    db.execute(
+                        """INSERT OR IGNORE INTO delivery (agent, compaction, name, sent)
+                           SELECT ?, ?, name, sent FROM delivery WHERE agent=? AND compaction=? AND sent IS NOT NULL""",
+                        (self.who, self.compacted, main.who, main.compacted),
+                    )
+        except (OSError, sqlite3.Error):
+            pass  # if inheritance failed, the helper will be told the rules directly
+
+
+def _digest(text: str) -> bytes:
+    return hashlib.sha256(text.encode()).digest()

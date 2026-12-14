@@ -82,7 +82,7 @@ def select_rules(
     files (the top of the map: a guess, so they rank lower), then text matches. Those the agent was
     ``told`` before are left out first, so they take no room from the others."""
     # Rules with an `enforce` field are checked as code, never sent as text.
-    by_id = {c.id: c for c in chunks if not c.enforced and not told(c.id, c.render())}
+    by_id = {c.id: c for c in chunks if not c.enforced and not told("rule " + c.id, c.render())}
     candidates: dict[str, Pick] = {}
 
     for c in by_id.values():

@@ -163,8 +163,17 @@ def test_one_file_sends_a_limited_amount(repo):
 
 
 def test_files_opened_side_by_side_get_each_rule_once(repo):
+    def send(_):
+        sent = Sent(repo, "s1")
+        try:
+            if won := sent.claim("rule", "text"):
+                sent.confirm()
+            return won
+        finally:
+            sent.close()
+
     with ThreadPoolExecutor(16) as pool:  # Claude Code runs a hook for each, at the same time
-        won = list(pool.map(lambda _: Sent(repo, "s1").claim("rule", "text"), range(64)))
+        won = list(pool.map(send, range(64)))
     assert won.count(True) == 1
     assert Sent(repo, None).claim("rule", "text") and Sent(repo, None).claim("rule", "text")  # no session to remember
 

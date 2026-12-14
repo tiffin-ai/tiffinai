@@ -84,7 +84,7 @@ def _claimed(context, sent: Sent, room: int = LIMIT - 100) -> str:
         context.picked.pop()
     if not core.strip() or not sent.claim("core", core):
         context.core = ""
-    context.picked = [p for p in context.picked if sent.claim(p.chunk.id, p.chunk.render())]
+    context.picked = [p for p in context.picked if sent.claim("rule " + p.chunk.id, p.chunk.render())]
     context.overflow = [p for p in context.overflow if sent.claim("summary of " + p.chunk.id, p.chunk.summary())]
     return context.render().strip()
 
@@ -137,7 +137,7 @@ def _notice(project: Project, index: Index, event: dict[str, Any]) -> str:
 def _clean_up(unsaid: Project | None, sent: Sent | None) -> None:
     """After a hook: what didn't go out may go out next time. ``unsaid``: the project whose notice didn't."""
     if sent:
-        sent.release()
+        sent.close()
     if unsaid:
         try:
             from .compile import forget_notices
@@ -168,7 +168,7 @@ def helper_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> int:
         return 0
     finally:
         if sent:
-            sent.release()
+            sent.close()
     return 0
 
 
@@ -200,7 +200,7 @@ def _file_rules(chunks: list, rel: str, sent: Sent, room: int) -> str:
             text = f"{c.summary()} (too long to send: read {c.source})"
         line = f"- [{c.id}] {text}"
         cost = estimate_tokens(text)
-        if len(line) < room and (cost <= left or not lines) and sent.claim(c.id, c.render()):
+        if len(line) < room and (cost <= left or not lines) and sent.claim("rule " + c.id, c.render()):
             lines.append(line)
             left -= cost
             room -= len(line) + 1
@@ -260,8 +260,9 @@ def _also_found(project: Project, result, sent: Sent, room: int) -> str:
     room -= len(title)
     old = []
     for v in result.elsewhere:
-        line = f"- {v}"
-        if len(line) < room and sent.claim("elsewhere", str(v)):
+        problem = str(v)
+        line = f"- {problem}"
+        if len(line) < room and sent.claim("elsewhere " + problem, problem):
             old.append(line)
             room -= len(line) + 1
     if old:
