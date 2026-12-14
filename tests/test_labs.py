@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-import re
-
 import pytest
+import typer.main
 from typer.testing import CliRunner
 
 from tiffinai import __version__
@@ -14,27 +13,24 @@ CORE = ["init", "check", "replay", "approve", "build", "export", "import", "map"
 MOVED = ["savings", "report", "overhead", "bench", "eval", "dashboard"]
 
 
-def commands(output: str) -> set[str]:
-    """The command names in a help page's Commands box."""
-    box = output.split("Commands", 1)[1]
-    return set(re.findall(r"^[|│] (\w+)\s", box, re.M))
+def shown(group) -> set[str]:
+    """The names of the commands a group lists in its help (hidden ones are left out)."""
+    return {name for name, command in group.commands.items() if not command.hidden}
 
 
 def test_default_help_shows_only_the_core():
-    shown = commands(CliRunner().invoke(app, ["--help"]).output)
-    assert shown == set(CORE) | {"labs"}
+    assert shown(typer.main.get_command(app)) == set(CORE) | {"labs"}
 
 
 def test_labs_holds_the_experimental_commands():
-    shown = commands(CliRunner().invoke(app, ["labs", "--help"]).output)
-    assert shown == set(MOVED)
+    assert shown(typer.main.get_command(app).commands["labs"]) == set(MOVED)
 
 
 @pytest.mark.parametrize("name", MOVED)
 def test_old_names_still_exist_but_are_hidden(name):
     result = CliRunner().invoke(app, [name, "--help"])
     assert result.exit_code == 0
-    assert name not in commands(CliRunner().invoke(app, ["--help"]).output)
+    assert name in typer.main.get_command(app).commands and name not in shown(typer.main.get_command(app))
 
 
 def test_old_name_prints_one_line_note_to_stderr(repo, monkeypatch):
