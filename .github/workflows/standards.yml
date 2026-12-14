@@ -21,3 +21,4 @@ jobs:
       - uses: ./
         with:
           allow-commands: "true"  # one rule runs `uv lock --check`
+          fail-if-empty: "false"  # a pull request that touches no file a rule is about is still fine here

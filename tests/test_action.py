@@ -53,6 +53,14 @@ def test_other_events_and_settings(tmp_path):
     assert code == 2 and not called and "trial must be true or false" in said
 
 
+def test_fail_if_empty_defaults_to_true_and_is_passed_on(tmp_path):
+    assert ACTION["inputs"]["fail-if-empty"]["default"] == "true"
+    assert "--fail-if-empty" in run_action(tmp_path, FAIL_IF_EMPTY="true")[1]
+    assert "--fail-if-empty" not in run_action(tmp_path, FAIL_IF_EMPTY="false")[1]
+    code, called, said = run_action(tmp_path, FAIL_IF_EMPTY="maybe")
+    assert code == 2 and not called and "fail-if-empty must be true or false" in said
+
+
 def test_settings_are_never_run(tmp_path):
     evil = '"; touch pwned; $(touch pwned) `touch pwned`'
     _, called, _ = run_action(tmp_path, BASE=evil, RULES_FROM=evil)

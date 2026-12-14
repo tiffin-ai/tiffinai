@@ -23,7 +23,7 @@ BULK_COMMIT_FILES = 40  # commits touching more files are refactors/formatting: 
 COCHANGE_MAX_FILES = 15  # only count co-change in focused commits
 HALF_LIFE_DAYS = 180
 # How much files that changed alongside the agent's edits count, relative to the best task match.
-# 0.5 scored best in `tiffinai eval map`; more crowds out the task text and scores worse.
+# 0.5 scored best in `tiffinai labs eval map`; more crowds out the task text and scores worse.
 SESSION_WEIGHT = 0.5
 MAX_MENTIONS = 25  # a word found in more files than this says nothing about the task
 
@@ -183,7 +183,7 @@ _CAMEL = re.compile(r"[a-z0-9][A-Z]")
 
 # Instruction files never go on the map: the agent already has them. Down-weighting other
 # "housekeeping" files from the first commit (lock files, manifests, READMEs) was measured with
-# `tiffinai eval map` and hurt: in young repos most changes really do touch them. The frequency
+# `tiffinai labs eval map` and hurt: in young repos most changes really do touch them. The frequency
 # penalty in task_map handles them once a repo has 20+ commits.
 INSTRUCTION_FILES = {"claude.md", "claude.local.md", "agents.md", "gemini.md", ".cursorrules", "copilot-instructions.md"}
 

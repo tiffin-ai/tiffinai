@@ -194,3 +194,8 @@ def test_server_works_with_mcp_1(monkeypatch):
     monkeypatch.setitem(sys.modules, "mcp.server.fastmcp", old_sdk)
     monkeypatch.delitem(sys.modules, "tiffinai.mcp_server", raising=False)  # another test may have loaded it
     assert runpy.run_module("tiffinai.mcp_server")["FastMCP"] is old_sdk.FastMCP
+
+
+import pytest as _pytest  # noqa: E402
+
+pytestmark = _pytest.mark.slow  # starts programs or runs whole evals: skipped by `pytest -m "not slow"`

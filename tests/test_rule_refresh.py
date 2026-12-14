@@ -324,3 +324,8 @@ def test_the_overhead_is_that_of_the_rules_as_they_are_now(repo):
     before = expected(repo)["project_rules"]
     write(repo.root, ".context/rules/all.md", "Much longer. " * 20)
     assert expected(repo)["project_rules"] > before
+
+
+import pytest as _pytest  # noqa: E402
+
+pytestmark = _pytest.mark.slow  # many git repos: skipped by `pytest -m "not slow"`

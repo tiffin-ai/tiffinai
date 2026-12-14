@@ -95,10 +95,10 @@ def test_what_a_session_would_get(repo, monkeypatch):
     mcp = expected(repo)["mcp"]
     assert mcp["instructions"] == -(-len(told) // 4) and set(mcp["definitions"]) == {t["name"] for t in tools} == {"get_context", "map_files", "expand", "search", "check"}
 
-    r = runner.invoke(app, ["overhead"])
+    r = runner.invoke(app, ["labs", "overhead"])
     assert r.exit_code == 0 and "There are no Claude Code sessions" in r.output
     write_jsonl(claude_project_dir(repo.root) / "s.jsonl", lines())
-    shown = json.loads(runner.invoke(app, ["overhead", "--json", "--days", "3650"]).output)
+    shown = json.loads(runner.invoke(app, ["labs", "overhead", "--json", "--days", "3650"]).output)
     assert shown["measured"]["again"] == 350 and shown["expected"] == expected(repo)
-    text = runner.invoke(app, ["overhead", "--days", "3650"]).output
+    text = runner.invoke(app, ["labs", "overhead", "--days", "3650"]).output
     assert "estimated" in text and "read again on later turns" in text and "sav" not in text.lower()

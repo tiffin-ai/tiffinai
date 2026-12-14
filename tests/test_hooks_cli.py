@@ -464,3 +464,8 @@ def test_new_and_removed_instruction_files_are_noticed_without_listing_every_tim
     (repo.root / "CLAUDE.md").unlink()
     git(repo.root, "add", "-A")
     assert "integer cents" not in agent_context(repo, "codex", "Change how the ledger stores amounts again")
+
+
+import pytest as _pytest  # noqa: E402
+
+pytestmark = _pytest.mark.slow  # many git repos and processes: skipped by `pytest -m "not slow"`

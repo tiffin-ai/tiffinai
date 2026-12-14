@@ -1,5 +1,5 @@
 # Rules from Saleor's own AGENTS.md that a script can check in the lines a change adds.
-# `tiffinai bench rules saleor` shows how often Saleor's own commits break each one.
+# `tiffinai labs bench rules saleor` shows how often Saleor's own commits break each one.
 rules:
   - id: imports-at-top
     says: Use global import statements. Place all imports at the top of the file.

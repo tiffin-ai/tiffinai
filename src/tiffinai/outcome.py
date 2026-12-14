@@ -1,4 +1,4 @@
-"""`tiffinai eval outcome`: does Tiffin AI make a real agent cheaper, faster or better on this repo?
+"""`tiffinai labs eval outcome`: does Tiffin AI make a real agent cheaper, faster or better on this repo?
 
 Each recent commit is a task: its subject line is the request, and the files it changed are what
 the agent should end up editing. For every task and condition, the harness:
@@ -17,7 +17,7 @@ model and Claude Code version of every run are recorded. ``repeats`` runs each t
 so a real difference can be told from an agent's run-to-run variation. An eval stopped by Claude's
 usage limit can be resumed.
 
-`tiffinai bench` runs the same harness on other people's repos (``external``). Those are not trusted:
+`tiffinai labs bench` runs the same harness on other people's repos (``external``). Those are not trusted:
 see ``prepare``.
 
 The pilot in the design doc compares the full context file (C1) with Tiffin AI's routed rules,
@@ -958,7 +958,7 @@ class OutcomeReport:
             )
         if self.results_dir:
             lines.append(f"Every run's transcript and results.json: {self.results_dir}")
-            lines.append("(`tiffinai report --transcript <file>` shows where one run's tokens went.)")
+            lines.append("(`tiffinai labs report --transcript <file>` shows where one run's tokens went.)")
         return "\n".join(lines)
 
     def rows(self) -> list[dict]:
@@ -1128,7 +1128,7 @@ def run_outcome(
     for another reason are results, and are never redone. ``stop`` is asked before each run.
     """
     if opts.external and (judge is None or opts.setup_cmd or opts.test_cmd or opts.allow_bash):
-        raise ValueError("This is an external benchmark repo. Use `tiffinai bench`, which runs its code in Docker.")
+        raise ValueError("This is an external benchmark repo. Use `tiffinai labs bench`, which runs its code in Docker.")
     if resume:
         out_dir, tasks = Path(resume.results_dir), resume.tasks
     out_dir = out_dir or project.cache_dir / "eval" / time.strftime("outcome-%Y%m%d-%H%M%S")

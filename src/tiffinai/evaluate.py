@@ -1,4 +1,4 @@
-"""`tiffinai eval map`: score the task map on the repo's own history.
+"""`tiffinai labs eval map`: score the task map on the repo's own history.
 
 Each recent commit is a test case: its message is the task, and the files it
 changed are the answer. The map is built only from what existed just before

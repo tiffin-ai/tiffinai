@@ -8,14 +8,16 @@ The checker uses patterns and commands you approve. It runs without a model, API
 
 ## Install
 
-You need Python 3.10 or later and Git. The [PyPI package](https://pypi.org/project/tiffinboxai/0.4.3/) is named **tiffinboxai**. The command is **tiffinai**.
+You need Python 3.10 or later and Git. The [PyPI package](https://pypi.org/project/tiffinboxai/0.5.0/) is named **tiffinboxai**. The command is **tiffinai**.
 
 ```bash
-uv tool install tiffinboxai==0.4.3
+uv tool install tiffinboxai==0.5.0
 tiffinai --help
 ```
 
-With pipx, use `pipx install tiffinboxai==0.4.3` instead. To run a one-off check, use `uvx --from tiffinboxai==0.4.3 tiffinai check`.
+With pipx, use `pipx install tiffinboxai==0.5.0` instead. To run a one-off check, use `uvx --from tiffinboxai==0.5.0 tiffinai check`.
+
+**Upgrading on Windows.** Close Claude Code and Codex before you run `uv tool upgrade tiffinboxai` (or install the new version). While an agent is open, its hooks or MCP server keep `tiffinai.exe` in use, and the upgrade fails with "file in use" or "access denied". Close them, upgrade, then open the agent again.
 
 ## Check your contribution
 
@@ -76,7 +78,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: tiffin-ai/tiffinai@v0.4.3
+      - uses: tiffin-ai/tiffinai@v0.5.0
         with:
           trial: "true"
 ```
@@ -100,9 +102,11 @@ Run `tiffinai init` once in the project. It sets up Claude Code and Codex, index
 
 **Automatic refresh.** Hooks and MCP also read the project's own instruction files, such as `CLAUDE.md`, `AGENTS.md` and Cursor rules, and follow their changes, branch switches included. Each agent gets only what it doesn't read itself: Codex gets `CLAUDE.md`, Claude Code an `AGENTS.md` that its `CLAUDE.md` doesn't include, and both get Cursor's rules. The files themselves and anything you imported by hand stay as they are. See [agent setup](https://github.com/tiffin-ai/tiffinai/blob/master/docs/agents.md) for setup options and scope.
 
+Imported instructions guide agents; they do not become executable checks. To report or block a violation, add a rule with a supported `enforce` check. Use linters, Semgrep and tests for checks that need syntax, data flow or runtime behavior, and keep human review for judgment calls.
+
 **Rework reports.** `tiffinai rework` counts checked Claude Code edits, repeated rule violations and fixes observed within the same request. It starts collecting when the hooks are active. It stores local counts and hashes, with rule IDs and agent types. See [what is recorded and how to disable it](https://github.com/tiffin-ai/tiffinai/blob/master/docs/measuring.md#rework).
 
-The [measurement guide](https://github.com/tiffin-ai/tiffinai/blob/master/docs/measuring.md) covers optional local reports and the history-based starting map. Pattern rules are line-based. Use a linter for checks that need to parse code, and keep human review for judgement calls.
+Pattern rules are line-based. Experimental local reports live under `tiffinai labs`; they can change between releases and are covered in the [measurement guide](https://github.com/tiffin-ai/tiffinai/blob/master/docs/measuring.md).
 
 ## Contributing
 

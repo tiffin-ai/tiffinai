@@ -1,4 +1,4 @@
-"""`tiffinai report`: where did Claude Code's tokens go?
+"""`tiffinai labs report`: where did Claude Code's tokens go?
 
 `report` reads one Claude Code transcript (.jsonl): provider usage, plus an estimate of how many
 tokens each tool's output added to the context.

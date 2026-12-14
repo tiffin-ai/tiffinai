@@ -2,7 +2,7 @@
 
 Besides checking rules, Tiffin AI can give a coding agent context: the text of a rule when the agent first opens a file it is about, and, if you ask for it, a starting map of files that similar past changes touched, learned from your git history. It uses no AI for this, only git and a local index.
 
-**What to expect.** In our tests on open-source projects, the map listed more of the right files than searching the code for the task's words. We have not seen that make an agent's work cheaper, so it is no longer sent with every prompt. Use `tiffinai eval map` and `tiffinai eval outcome` to see for your own project ([measuring](measuring.md)).
+**What to expect.** In our tests on open-source projects, the map listed more of the right files than searching the code for the task's words. We have not seen that make an agent's work cheaper, so it is no longer sent with every prompt. Use `tiffinai labs eval map` and `tiffinai labs eval outcome` to see for your own project ([measuring](measuring.md)).
 
 ## Setting up
 
@@ -67,7 +67,7 @@ There is nothing to keep up by hand:
 ## How good is the map on your repo?
 
 ```bash
-tiffinai eval map
+tiffinai labs eval map
 ```
 
 This scores the map on your own history. Each recent commit is a test: its subject line is the task, and the files it edited are the answer. The map sees only what existed before that commit: earlier history, and the code at its parent. On one 127-commit TypeScript repo:

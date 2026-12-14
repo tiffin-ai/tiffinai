@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.5.0
+
+- The default `tiffinai --help` shows only the core: `init`, `check`, `replay`, `approve`, `build`, `export`, `import`, `map`, `rework`, `settings` and `version`. The experimental measuring commands (`report`, `savings`, `overhead`, `dashboard`, `eval`, `bench`) moved under `tiffinai labs`.
+- `tiffinai --version` prints the version, like `tiffinai version`.
+- `check --format json` includes the rule's `why` for each violation (`null` if the rule has none).
+- `check --fail-if-empty` exits 2 when nothing was checked. A run with no changes at all still passes. The GitHub Action has a matching `fail-if-empty` input, on by default.
+- The README explains the Windows "file in use" failure when upgrading while Claude Code or Codex is open.
+- Tests: `pytest -m "not slow"` runs a quick subset in under 2 minutes.
+
+### Upgrading from 0.4
+
+- **`tiffinai labs`.** Use `tiffinai labs savings`, `tiffinai labs report` and so on. The old names still work, hidden from `--help`, and print a note to stderr. They will be removed in a later release, so update scripts now.
+- **`fail-if-empty` is on by default in the Action.** A run where nothing was checked, for example because no rule is about the changed files, now fails with exit 2 instead of passing. Set `fail-if-empty: "false"` to keep the old behaviour, which you will want for the pull request that adds your first rules. `trial: "true"` still never fails. The command-line flag is off by default.
+- On Windows, close Claude Code and Codex before `uv tool upgrade tiffinboxai`.
+
 ## 0.4.3
 
 - One `tiffinai init` sets up Claude Code and Codex: hooks and MCP for both, without replacing other settings.

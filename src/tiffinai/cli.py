@@ -46,14 +46,64 @@ app = typer.Typer(
 )
 hook_app = typer.Typer(help="Entry points for Claude Code hooks (called by Claude Code, not by you).")
 app.add_typer(hook_app, name="hook", hidden=True)
+labs_app = typer.Typer(
+    help="Experimental: measuring usage, cost and results. These can change or go away between releases.",
+    no_args_is_help=True,
+)
+app.add_typer(labs_app, name="labs")
 eval_app = typer.Typer(help="Measure how well Tiffin AI works on this repo.", no_args_is_help=True)
-app.add_typer(eval_app, name="eval")
-
-
 bench_app = typer.Typer(
     help="Run the outcome eval on other people's repos, judged by their own tests in Docker.", no_args_is_help=True
 )
-app.add_typer(bench_app, name="bench")
+
+
+def _moved(name: str) -> str:
+    return f"`tiffinai {name}` is now `tiffinai labs {name}`; the old name will be removed in a later release."
+
+
+def _moved_callback(name: str):
+    def notice() -> None:
+        typer.secho(_moved(name), err=True)
+
+    return notice
+
+
+def labs_command(name: str):
+    """Put a command under `tiffinai labs`, and keep its old top-level name as a hidden alias that says so."""
+
+    def register(fn):
+        labs_app.command(name)(fn)
+
+        @functools.wraps(fn)
+        def alias(*args, **kwargs):
+            typer.secho(_moved(name), err=True)
+            return fn(*args, **kwargs)
+
+        app.command(name, hidden=True)(alias)
+        return fn
+
+    return register
+
+
+def _version_flag(show: bool) -> None:
+    if show:
+        typer.echo(f"tiffinai {__version__}")
+        raise typer.Exit()
+
+
+@app.callback()
+def _main(
+    version_flag: bool = typer.Option(
+        False, "--version", callback=_version_flag, is_eager=True, help="Show the version and exit."
+    ),
+) -> None:
+    pass
+
+
+labs_app.add_typer(eval_app, name="eval")
+app.add_typer(eval_app, name="eval", hidden=True, callback=_moved_callback("eval"))
+labs_app.add_typer(bench_app, name="bench")
+app.add_typer(bench_app, name="bench", hidden=True, callback=_moved_callback("bench"))
 SUITE_OPTION = typer.Option(bench.DEFAULT_SUITE, "--suite", help="The suite file.")
 
 
@@ -216,7 +266,7 @@ def build() -> None:
     )
 
 
-@app.command()
+@app.command(hidden=True)
 def learn(max_commits: int = typer.Option(5000, help="How many recent commits to read.")) -> None:
     """Learn which files change together, and for what kind of task, from the git history."""
     project = _project()
@@ -241,7 +291,7 @@ def map_cmd(
     typer.echo(render_map(entries) or "No similar past changes or code matches found.")
 
 
-@app.command()
+@app.command(hidden=True)
 def route(
     task: str = typer.Argument(..., help="What the agent is about to do."),
     file: List[str] = typer.Option([], "--file", "-f", help="A file the task touches (repeatable)."),
@@ -256,7 +306,7 @@ def route(
     typer.secho(f"\n(~{context.tokens} tokens of {budget} budget)", fg="cyan", err=True)
 
 
-@app.command()
+@app.command(hidden=True)
 def explain(
     task: str = typer.Argument(..., help="What the agent is about to do."),
     file: List[str] = typer.Option([], "--file", "-f", help="A file the task touches (repeatable)."),
@@ -309,6 +359,11 @@ def check(
     ),
     trial: bool = typer.Option(False, "--trial", help="Report problems, but always succeed."),
     allow_commands: bool = typer.Option(False, "--allow-commands", help="In CI only: run the rules' commands without asking."),
+    fail_if_empty: bool = typer.Option(
+        False,
+        "--fail-if-empty",
+        help="Exit 2 when nothing was checked (no rule applied, or none could run). No changes at all still passes. --trial wins.",
+    ),
     output: str = typer.Option("text", "--format", help="text, github (annotations on a pull request) or json."),
 ) -> None:
     """Check your changes against the project's rules. It changes nothing in the repository."""
@@ -341,6 +396,8 @@ def check(
         typer.secho(contribution.to_text(report), fg="red" if report.failed else None if report.nothing or report.result.elsewhere else "green")
     if report.failed:
         raise typer.Exit(1)
+    if fail_if_empty and not trial and report.nothing and not report.no_changes:
+        raise typer.Exit(2)
 
 
 @app.command()
@@ -422,7 +479,7 @@ def export_cmd(
     typer.secho(f"Wrote {len(written)} file(s).", fg="green")
 
 
-@app.command()
+@labs_command("report")
 def report(
     transcript: Optional[Path] = typer.Option(None, help="A Claude Code transcript (.jsonl). Default: this project's latest."),
     all_sessions: bool = typer.Option(
@@ -465,7 +522,7 @@ def report(
     typer.echo(analyse(path).render())
 
 
-@app.command("savings")
+@labs_command("savings")
 def savings_cmd(
     days: int = typer.Option(30, "--days", min=1, help="How many days of work to look at, today included."),
     as_json: bool = typer.Option(False, "--json", help="Print the numbers as JSON."),
@@ -524,7 +581,7 @@ def rework_cmd(
     typer.echo(json.dumps(found.to_dict(), indent=2) if as_json else found.render())
 
 
-@app.command()
+@labs_command("overhead")
 def overhead(
     days: int = typer.Option(30, "--days", min=1, help="How many days of sessions to measure, today included."),
     as_json: bool = typer.Option(False, "--json", help="Print the numbers as JSON."),
@@ -721,7 +778,7 @@ def _resume_outcome(project: Project, folder: Path, claude: str, dry_run: bool, 
 def _show_outcome(result: outcome.OutcomeReport, as_json: bool) -> None:
     typer.echo(result.to_json() if as_json else "\n" + result.render())
     if result.stopped:
-        _to_stderr(f"\nTo carry on later: tiffinai eval outcome --resume \"{result.results_dir}\"")
+        _to_stderr(f"\nTo carry on later: tiffinai labs eval outcome --resume \"{result.results_dir}\"")
 
 
 def _bench_repos(suite: Path, names: Optional[List[str]] = None) -> List[bench.Repo]:
@@ -863,7 +920,7 @@ def bench_run(
         )
         reports[repo.name] = report
         if report.stopped:
-            _to_stderr(f"\nStopped: {report.stopped} To carry on later: tiffinai bench run {' '.join(repos)} --resume")
+            _to_stderr(f"\nStopped: {report.stopped} To carry on later: tiffinai labs bench run {' '.join(repos)} --resume")
             break
     typer.echo("\n" + bench.render_suite(reports))
 
@@ -882,11 +939,11 @@ def bench_report(
             if report:
                 reports[repo.name] = report
     if not reports:
-        raise bench.BenchError("No benchmark results yet. Start with `tiffinai bench run`.")
+        raise bench.BenchError("No benchmark results yet. Start with `tiffinai labs bench run`.")
     typer.echo(bench.render_suite(reports))
 
 
-@app.command()
+@app.command(hidden=True)
 def serve() -> None:
     """Run the MCP server over stdio (Claude Code starts this for you via .mcp.json)."""
     from .mcp_server import serve as run_server
@@ -894,7 +951,7 @@ def serve() -> None:
     run_server(_project())
 
 
-@app.command()
+@labs_command("dashboard")
 def dashboard(
     port: int = typer.Option(7717, help="Port on this computer. 0 picks a free one."),
     no_open: bool = typer.Option(False, "--no-open", help="Don't open the browser."),

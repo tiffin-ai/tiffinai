@@ -129,19 +129,19 @@ def test_report_all_cli_and_sessions_started_above_the_project(repo, monkeypatch
     parent = repo.root.parent
     write_jsonl(claude_project_dir(parent, home) / "p1.jsonl", session_lines())
 
-    r = runner.invoke(app, ["report", "--all"])
+    r = runner.invoke(app, ["labs", "report", "--all"])
     assert r.exit_code == 1
     assert f"1 were started in {parent}" in r.output and "--include-parents" in r.output
 
-    r = runner.invoke(app, ["report", "--all", "--include-parents"])
+    r = runner.invoke(app, ["labs", "report", "--all", "--include-parents"])
     assert r.exit_code == 0, r.output
     assert "Claude Code sessions for this project: 1, plus 0 subagent runs; 4 prompts" in r.output
 
     write_jsonl(claude_project_dir(repo.root, home) / "s1.jsonl", [prompt("fix the login redirect"), turn("m1", 100, text="ok")])
-    r = runner.invoke(app, ["report", "--all"])
+    r = runner.invoke(app, ["labs", "report", "--all"])
     assert r.exit_code == 0, r.output
     assert "1 prompts" in r.output and "Not counted: 1 sessions started in" in r.output
     assert "No prompt has had Tiffin AI's map yet" in r.output
 
-    r = runner.invoke(app, ["report", "--all", "--transcript", "x.jsonl"])
+    r = runner.invoke(app, ["labs", "report", "--all", "--transcript", "x.jsonl"])
     assert r.exit_code == 1 and "not both" in r.output

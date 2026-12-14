@@ -1,4 +1,4 @@
-# Written by `tiffinai bench verify`. Each task's tests fail before the commit and pass after it,
+# Written by `tiffinai labs bench verify`. Each task's tests fail before the commit and pass after it,
 # in this folder's Docker image. Remove a task by deleting its line.
 tasks:
   - {commit: a3e61542c6beb9b425059a61b754037c82db048a}  # Fix OrderingFilter labels for annotations with ordering_fields='__all__' (#10073)

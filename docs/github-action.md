@@ -16,7 +16,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: tiffin-ai/tiffinai@v0.4.3
+      - uses: tiffin-ai/tiffinai@v0.5.0
 ```
 
 `fetch-depth: 0` is needed: to know what a pull request adds, git has to know where it started.
@@ -29,6 +29,7 @@ Like any action, this one runs code from another repository in yours. Put a full
 | --- | --- | --- |
 | `trial` | `"false"` | `"true"` reports findings without blocking. Setup and execution errors can still fail the run |
 | `allow-commands` | `"false"` | `"true"` also runs `lint` and `script` rules |
+| `fail-if-empty` | `"true"` | `"true"` fails the run (exit 2) when nothing was checked, for example when no rule applies to the changed files, so a check that checks nothing can't pass unnoticed. A pull request with no changes at all still passes. `trial` wins over it |
 | `rules-from` | the base branch | Whose rules: `base`, `here` (the pull request's own) or a branch |
 | `base` | the base branch | What to compare with |
 
@@ -40,7 +41,7 @@ On a push instead of a pull request, it checks what the push added, with the rul
 2. Watch a few pull requests. Fix rules that flag good code, or put single ones on trial with `mode: trial`.
 3. Remove `trial`. If you want, make the check required in your branch protection.
 
-The pull request that brings in your first rules is checked with the rules of the branch it goes to, which has none yet. It says "Nothing was checked". That is expected.
+The pull request that brings in your first rules is checked with the rules of the branch it goes to, which has none yet. It says "Nothing was checked", which fails the run unless you set `fail-if-empty: "false"` (or `trial: "true"`) for that one pull request.
 
 ## Security
 
@@ -59,7 +60,7 @@ Any CI system can run the same check:
 
 ```bash
 git fetch origin main
-uvx --from tiffinboxai==0.4.3 tiffinai check --base origin/main --rules-from base
+uvx --from tiffinboxai==0.5.0 tiffinai check --base origin/main --rules-from base
 ```
 
-`--format json` prints the result for other tools. `--allow-commands` works only where the `CI` environment variable is set.
+`--format json` prints the result for other tools. Each entry in `violations` and `on_unchanged_lines` has the rule's `rule_id`, `file`, `line` and `message`, and its `why`: the reason the rule exists, or `null` if the rule gives none. `--allow-commands` works only where the `CI` environment variable is set.

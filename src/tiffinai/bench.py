@@ -1,4 +1,4 @@
-"""`tiffinai bench`: the outcome eval on other people's repos, judged by their own tests.
+"""`tiffinai labs bench`: the outcome eval on other people's repos, judged by their own tests.
 
 A suite (benchmarks/suite.yaml) lists repos, each pinned to a commit, with a Dockerfile that holds
 the tools its tests need. A task is a past commit that changed both source and tests. The agent gets
@@ -166,7 +166,7 @@ def candidates(repo: Repo, project: Project, n: int) -> list[Task]:
 def verified_tasks(repo: Repo, project: Project, n: int | None = None) -> list[Task]:
     commits = repo.tasks()
     if not commits:
-        raise BenchError(f"{repo.name} has no verified tasks yet. Run `tiffinai bench verify {repo.name}` first.")
+        raise BenchError(f"{repo.name} has no verified tasks yet. Run `tiffinai labs bench verify {repo.name}` first.")
     by_hash = {c["hash"]: c for c in read_history(project, rev_range=repo.rev)}
     tasks = []
     for commit in commits[:n]:
@@ -457,7 +457,7 @@ def verify(repo: Repo, project: Project, image: str, n: int, progress: Callable[
 
 def save_tasks(repo: Repo, tasks: Iterable[Task]) -> None:
     lines = [
-        "# Written by `tiffinai bench verify`. Each task's tests fail before the commit and pass after it,",
+        "# Written by `tiffinai labs bench verify`. Each task's tests fail before the commit and pass after it,",
         "# in this folder's Docker image. Remove a task by deleting its line.",
         "tasks:",
     ]
