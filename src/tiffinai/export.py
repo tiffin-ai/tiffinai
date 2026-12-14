@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import yaml
-
 from .chunk import Chunk
 from .project import Project
 
@@ -33,6 +31,8 @@ def _write_prefixed(folder: Path, files: dict[str, str]) -> list[Path]:
 
 
 def _frontmatter(meta: dict) -> str:
+    import yaml
+
     return "---\n" + yaml.safe_dump(meta, sort_keys=False, allow_unicode=True).strip() + "\n---\n\n"
 
 

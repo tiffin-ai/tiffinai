@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
@@ -138,11 +139,13 @@ def build_context(
     edited: list[str] | None = None,
     guess_files: bool = True,
     told: Callable[[str, str], bool] = lambda _name, _text: False,
+    agent: str | None = None,
 ) -> Context:
     """``edited``: files the agent already edited this session. They steer the map, and rules
     attached to their paths apply, just like files the task names. ``guess_files``: also send the
     rules for the map's top files. The hooks don't: those rules come once the agent opens the files.
-    ``told`` says which texts the agent has already, by name: they are left out.
+    ``told`` says which texts the agent has already, by name: they are left out. ``agent``: "claude" or "codex",
+    which gets nothing from the instruction files it reads by itself. None for MCP and the commands.
 
     Without the map, or once core.md has been sent, the room they would take stays empty."""
     edited = [project.rel(f) for f in (edited or [])]
@@ -156,16 +159,19 @@ def build_context(
     # Only the map's best guesses bring their path rules along: a file ranked 6th is too weak a
     # guess to justify sending the rules attached to it.
     likely = [e.path for e in entries[:MAP_FILES_FOR_RULES] if e.path not in files] if guess_files else []
-    from .compile import RULE_CORE
+    from .compile import RULE_AGENT_CORES, RULE_CORE
 
-    core = index.get_meta(RULE_CORE)
+    core = json.loads(index.get_meta(RULE_AGENT_CORES) or "{}").get(agent) if agent else None
+    if core is None:
+        core = index.get_meta(RULE_CORE)
     if core is None:  # callers that construct an index directly for replay and evaluation
         core = project.core_text()
     rule_budget = max(0, budget - estimate_tokens(core) - map_tokens)
-    picked, overflow = select_rules(index.all_chunks(), index, task, files, rule_budget, likely, told)
+    chunks = [c for c in index.all_chunks() if c.for_agent(agent)]
+    picked, overflow = select_rules(chunks, index, task, files, rule_budget, likely, told)
     return Context(task, "" if told("core", core) else core, entries, picked, overflow, budget)
 
 
-def essentials(project: Project, index: Index, told: Callable[[str, str], bool]) -> Context:
+def essentials(project: Project, index: Index, told: Callable[[str, str], bool], agent: str | None = None) -> Context:
     """What applies whatever the task is: core.md and the rules for the whole project."""
-    return build_context(project, index, "", with_map=False, told=told)
+    return build_context(project, index, "", with_map=False, told=told, agent=agent)

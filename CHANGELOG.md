@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.3
+
+- One `tiffinai init` sets up Claude Code and Codex: hooks and MCP for both, without replacing other settings.
+- Hooks and MCP read the project's instruction files themselves, such as `CLAUDE.md`, `AGENTS.md` and Cursor rules, and follow their changes. Each agent gets only what it doesn't read by itself. Files imported by hand stay as they are. `--no-auto-import` turns it off.
+- A `.claude/rules/` file without `paths` is imported as a rule for every task, as Claude Code reads it.
+- At the end of a Codex turn, Tiffin AI shows you what the project's rules found, once until it changes.
+
 ## 0.4.2
 
 - Documented how to turn recurring review comments into rules, replay them against Git history and roll them out in trial mode.

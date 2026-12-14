@@ -5,7 +5,9 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import posixpath
 import re
+import sqlite3
 import stat
 from collections import Counter
 from collections.abc import Collection, Mapping
@@ -21,8 +23,10 @@ from .text import any_glob, estimate_tokens
 
 CORE_TOKEN_CAP = 400
 CORE = f"{CONTEXT_DIR}/{CORE_FILE}"
-RULE_DIGEST = "rule_files_v2"
+RULE_DIGEST = "rule_files_v4"
 RULE_CORE = "rule_core"
+RULE_AGENT_CORES = "rule_agent_cores"
+LISTING = "auto_import_listing"
 RULE_NOTICES = "rule_notices"
 SEEN_NOTICES = "seen_rule_notices"
 SAMPLE_IDS = {"example-small-functions", "example-no-breakpoints"}  # written by older `tiffinai init`
@@ -129,6 +133,8 @@ class BuildResult:
     rejected: dict[str, str] = field(default_factory=dict)
     core: str = ""
     imports: dict[str, set[str]] = field(default_factory=dict)
+    import_warnings: list[str] = field(default_factory=list)
+    agent_cores: dict[str, str] = field(default_factory=dict)  # core.md with what each agent doesn't read by itself
 
     @property
     def enforced(self) -> int:
@@ -264,13 +270,179 @@ def import_notices(project: Project, imports: Mapping[str, Collection[str]]) -> 
     ]
 
 
-def _write_rules(index: Index, files: dict[str, bytes | None], result: BuildResult) -> None:
+@dataclass
+class _Inputs:
+    rules: dict[str, bytes | None]
+    sources: dict[str, bytes | None] = field(default_factory=dict)
+    tracked: list[str] | None = None  # the project's files, when they had to be listed
+    listed: str = ""  # a fingerprint of that list
+    links: dict[str, str] = field(default_factory=dict)  # instruction files that are links to others in the project
+
+    def digest(self) -> str:
+        if not self.sources and not self.links:
+            return _fingerprint(self.rules)
+        return provenance.digest(json.dumps([_fingerprint(self.rules), _fingerprint(self.sources), self.listed, sorted(self.links.items())]))
+
+
+def _listing_stamp(project: Project) -> list[int] | None:
+    """What changes when instruction files may have come or gone: git's index, and the folders where they are kept.
+    None where that can't be told, such as in a worktree, whose index is elsewhere."""
+    if not (project.root / ".git").is_dir():
+        return None
+    stamp = []
+    for path in (project.root / ".git" / "index", project.root, project.root / ".claude" / "rules", project.root / ".cursor" / "rules"):
+        try:
+            stamp.append(path.stat().st_mtime_ns)
+        except FileNotFoundError:
+            stamp.append(0)
+        except OSError:
+            return None
+    return stamp
+
+
+def _inputs(project: Project, index: Index | None = None, remember: bool = True) -> _Inputs:
+    """The rule files, and the instruction files to import. With ``index``, which instruction files there are is
+    taken from the last time, if nothing says they changed: listing the project's files takes git a while, and
+    each hook would wait for it."""
+    from .settings import auto_import_enabled
+
+    inputs = _Inputs(rule_files(project))
+    if CONTEXT_DIR in inputs.rules or not auto_import_enabled(project):
+        return inputs
+    stamp = _listing_stamp(project) if index is not None else None
+    saved = json.loads(index.get_meta(LISTING) or "{}") if stamp else {}
+    if stamp and saved.get("stamp") == stamp:
+        names, inputs.listed = saved["sources"], saved["listed"]
+    else:
+        from .importer import find_sources
+
+        inputs.tracked = project.tracked_files()
+        names, inputs.listed = find_sources(project, inputs.tracked), provenance.digest("\n".join(inputs.tracked))
+        if stamp and remember:
+            try:
+                index.set_meta(LISTING, json.dumps({"stamp": stamp, "sources": names, "listed": inputs.listed}))
+            except sqlite3.Error:
+                pass  # it is only to save time
+    for rel in names:
+        path = project.root / rel
+        try:
+            if (target := _link_in(project, path)) is not None:
+                inputs.links[rel] = target
+            elif not path.is_relative_to(project.root) or path.resolve() != path or _linked(path.lstat()):
+                inputs.sources[rel] = None
+            elif path.is_file():
+                inputs.sources[rel] = path.read_bytes()
+        except FileNotFoundError:
+            continue  # a tracked source may have been deleted in the working tree
+        except (OSError, RuntimeError, ValueError):
+            inputs.sources[rel] = None
+    return inputs
+
+
+def _link_in(project: Project, path: Path) -> str | None:
+    """Where a link to another file of the project points, as Claude Code would follow it."""
+    try:
+        if not _linked(path.lstat()):
+            return None
+        target = path.resolve()
+        return target.relative_to(project.root).as_posix() if target.is_file() and target.is_relative_to(project.root) else None
+    except (OSError, RuntimeError, ValueError):
+        return None
+
+
+def _inspect_inputs(project: Project, inputs: _Inputs, tracked: list[str] | None = None) -> BuildResult:
+    result = inspect_rules(inputs.rules, tracked)
+    if not inputs.sources:
+        return result
+    from .importer import plan_import
+
+    def warn(source: str, reason: str) -> None:
+        safe = visible(source).replace(chr(10), " ")
+        result.import_warnings.append(f"Automatic import skipped {safe} ({reason}).")
+
+    texts: dict[str, str] = {}  # every instruction file there is, to know what each agent reads by itself
+    sources: dict[str, str] = {}  # those to take rules from
+    for rel, raw in inputs.sources.items():
+        mine = rel not in result.imports  # an explicit import owns its source
+        if raw is None:
+            if mine:
+                warn(rel, "cannot read a regular file here")
+            continue
+        try:
+            text = raw.decode("utf-8-sig").replace("\r\n", "\n")
+        except UnicodeDecodeError:
+            if mine:
+                warn(rel, "file is not UTF-8")
+            continue
+        texts[rel] = text
+        if not mine:
+            continue
+        if issues := scan_text(rel, text):
+            warn(rel, issues[0].message)
+            continue
+        sources[rel] = text
+    # A link to another instruction file, also as git writes one where it can't make links: the file's name as its text.
+    for rel, text in list(texts.items()):
+        named = (PurePosixPath(rel).parent / text.strip()).as_posix().removeprefix("./")
+        if "\n" not in text.strip() and named != rel and named in inputs.sources:
+            inputs.links[rel] = named
+            sources.pop(rel, None)
+    for rel, target in inputs.links.items():
+        texts[rel] = "@" + posixpath.relpath(target, posixpath.dirname(rel) or ".")  # as if it included its target
+    if not sources:
+        return result
+    if inputs.tracked is None:
+        inputs.tracked = project.tracked_files()
+    from .chunk import AGENTS, TOOLS
+    from .importer import _norm, load_source, plan_import, read_by_itself, source_units
+
+    def plan(agent: str | None):
+        """What an agent doesn't have yet: the files it doesn't read, less what is also in those it does."""
+        read = {rel for rel in texts if agent and read_by_itself(agent, rel, texts)}
+        own = {rel: text for rel, text in sources.items() if rel not in read}
+        if not own:
+            return None
+        known = [
+            Chunk(f"\0{rel}\0{n}", unit.body, f"\0{rel}")
+            for rel in sorted(read) for n, unit in enumerate(source_units(load_source(project, rel, texts[rel])))
+        ]
+        return plan_import(
+            project, list(own), source_texts=own, tracked=inputs.tracked, existing=[*result.chunks, *known], core_now=result.core,
+        )
+
+    def core_of(plan) -> str:
+        if plan and plan.core and CORE not in result.rejected and not scan_text(CORE, plan.core):
+            return plan.core
+        return own_core
+
+    own_core, every = result.core, plan(None)
+    per_agent = {agent: plan(agent) for agent in AGENTS}
+    result.core = core_of(every)
+    result.core_tokens = estimate_tokens(result.core)
+    result.agent_cores = {agent: core_of(p) for agent, p in per_agent.items()}
+    wanted = {agent: {_norm(d.chunk.body) for d in p.drafts} if p else set() for agent, p in per_agent.items()}
+    for draft in every.drafts:
+        if draft.chunk.source in inputs.rules:
+            continue
+        if issue := next((i for i in validate([draft.chunk], []) if i.level == "error"), None):
+            warn(next(iter(draft.source_hashes)), issue.message)
+            continue
+        # Read hints should point to the original instructions, which the agent can open.
+        draft.chunk.source = next(iter(draft.source_hashes))
+        draft.chunk.agents = [TOOLS, *(agent for agent in AGENTS if _norm(draft.chunk.body) in wanted[agent])]
+        result.chunks.append(draft.chunk)
+    return result
+
+
+def _write_rules(index: Index, digest: str, result: BuildResult) -> None:
     index.replace_chunks(result.chunks, {
-        RULE_DIGEST: _fingerprint(files),
+        RULE_DIGEST: digest,
         RULE_CORE: result.core,
+        RULE_AGENT_CORES: json.dumps(result.agent_cores),
         RULE_NOTICES: json.dumps({
             "rejected": [rejected_line(src, why) for src, why in result.rejected.items()],
             "imports": {src: sorted(hashes) for src, hashes in result.imports.items()},
+            "auto_import": result.import_warnings,
             "rules": [PurePosixPath(src).stem for src in result.rejected if src != CORE],
         }),
     })
@@ -278,14 +450,15 @@ def _write_rules(index: Index, files: dict[str, bytes | None], result: BuildResu
 
 def refresh_rules(project: Project, index: Index) -> None:
     """Rebuild from the live files only when their names or bytes change."""
-    if index.get_meta(RULE_DIGEST) == _fingerprint(rule_files(project)):
+    if index.get_meta(RULE_DIGEST) == _inputs(project, index).digest():
         return
     with index.db:
         index.db.execute("BEGIN IMMEDIATE")
         # Another hook may have indexed this edit while we waited for the writer.
-        files = rule_files(project)
-        if index.get_meta(RULE_DIGEST) != _fingerprint(files):
-            _write_rules(index, files, inspect_rules(files))
+        inputs = _inputs(project, index, remember=False)  # writing now would end this transaction
+        digest = inputs.digest()
+        if index.get_meta(RULE_DIGEST) != digest:
+            _write_rules(index, digest, _inspect_inputs(project, inputs))
 
 
 def rejected_rules(index: Index) -> list[str]:
@@ -308,7 +481,7 @@ def rule_notices(project: Project, index: Index, limit: int | None = None) -> st
     """Say each active problem once per checkout, even with concurrent hooks or MCP calls."""
     def active() -> list[str]:
         data = json.loads(index.get_meta(RULE_NOTICES) or "{}")
-        return data.get("rejected", []) + import_notices(project, data.get("imports", {}))
+        return data.get("rejected", []) + data.get("auto_import", []) + import_notices(project, data.get("imports", {}))
 
     seen = json.loads(index.get_meta(SEEN_NOTICES) or "[]")
     if active() == seen:
@@ -330,17 +503,17 @@ def rule_notices(project: Project, index: Index, limit: int | None = None) -> st
 
 def build_rules(project: Project) -> BuildResult:
     """Validate .context/ and manually rebuild the rule index, including after repair."""
-    files = rule_files(project)
-    tracked = project.tracked_files()
-    result = inspect_rules(files, tracked)
+    inputs = _inputs(project)
+    tracked = inputs.tracked or project.tracked_files()
+    result = _inspect_inputs(project, inputs, tracked)
     if not result.errors:
         with Index(project.db_path) as index, index.db:
             index.db.execute("BEGIN IMMEDIATE")
-            current = rule_files(project)
-            if current != files:
-                files = current
-                result = inspect_rules(files, tracked)
+            current = _inputs(project)
+            if current != inputs:
+                inputs = current
+                result = _inspect_inputs(project, inputs, inputs.tracked or tracked)
             if not result.errors:
-                _write_rules(index, files, result)
-    result.warnings += import_notices(project, result.imports)
+                _write_rules(index, inputs.digest(), result)
+    result.warnings += result.import_warnings + import_notices(project, result.imports)
     return result

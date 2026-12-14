@@ -98,8 +98,9 @@ def _claimed(context, sent: Sent, room: int = LIMIT - 100) -> str:
     return context.render().strip()
 
 
-def prompt_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> int:
-    """UserPromptSubmit: add the rules for the task as extra context, and the starting map if it is on."""
+def prompt_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout, agent: str = "claude") -> int:
+    """UserPromptSubmit: add the rules for the task as extra context, and the starting map if it is on.
+    ``agent``: Claude Code or Codex, which share the hook but read different instruction files themselves."""
     sent, notice = None, ""
     try:
         event = _read_event(stdin)
@@ -121,7 +122,7 @@ def prompt_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> int:
                 if with_map:
                     _refresh_quietly(project, index)
                 edited = edited_files(project, event.get("session_id"))
-                context = build_context(project, index, prompt, with_map=with_map, edited=edited, guess_files=False, told=sent.told)
+                context = build_context(project, index, prompt, with_map=with_map, edited=edited, guess_files=False, told=sent.told, agent=agent)
                 text = _claimed(context, sent, LIMIT - len(notice) - 100)
             if text or notice:
                 message = "\n\n".join(part for part in (CONTEXT_HEADER, notice, text) if part)
@@ -194,7 +195,7 @@ def _lacks_essentials(event: dict[str, Any], sent: Sent) -> bool:
 def _essentials(project: Project, index: Index, sent: Sent, room: int = LIMIT - 100) -> str:
     from .route import essentials
 
-    return _claimed(essentials(project, index, sent.told), sent, room)
+    return _claimed(essentials(project, index, sent.told, "claude"), sent, room)
 
 
 def _file_rules(chunks: list, rel: str, sent: Sent, room: int) -> str:
@@ -321,7 +322,7 @@ def file_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr, stdout: Te
         sent = _sent_to(project, event)
         with Index(project.db_path) as index:
             refresh_rules(project, index)
-            chunks = index.all_chunks()
+            chunks = [c for c in index.all_chunks() if c.for_agent("claude")]
             broken, parts, room = "", [], LIMIT
             rejected = rejected_rules(index)
             if changed and (rejected or any(c.enforced for c in chunks)):
@@ -371,3 +372,34 @@ def _rules_to_send(project: Project, index: Index, chunks: list, event: dict[str
     if any(c.paths and not c.enforced for c in chunks) and (text := _file_rules(chunks, rel, sent, room)):
         parts.append(text)
     return "\n\n".join([CONTEXT_HEADER, *parts]) if parts else ""
+
+
+def codex_stop_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> int:
+    """Show contribution findings at the end of a Codex turn, including shell edits."""
+    try:
+        event = _read_event(stdin)
+        if event.get("hook_event_name") != "Stop" or event.get("stop_hook_active") or event.get("permission_mode") == "plan":
+            return 0
+        project = Project.find(event.get("cwd") or None)
+        if not project.has_rule_inputs:
+            return 0
+        from .contribution import make_plan, permission, run_plan, to_text
+
+        plan = make_plan(project)
+        if not plan.enforced or not plan.changes:
+            return 0
+        report = run_plan(plan, permission(plan, allow_commands=False))
+        if report.result.violations or report.not_checked:
+            text = to_text(report)
+            if len(text) > LIMIT:
+                text = text[: LIMIT - 60].rpartition("\n")[0] + "\nSee all findings with `tiffinai check`."
+            # The same findings at the end of every turn would only be noise: say them again when they change.
+            sent = Sent(project, event.get("session_id"))
+            try:
+                if sent.claim("codex findings", text):
+                    _deliver(stdout, json.dumps({"systemMessage": text}), sent)
+            finally:
+                sent.close()
+    except Exception:  # noqa: BLE001 - never interrupt a Codex turn on failure
+        return 0
+    return 0

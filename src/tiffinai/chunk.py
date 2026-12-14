@@ -16,6 +16,8 @@ ENFORCE_KINDS = ("grep", "lint", "script")
 COMMAND_KINDS = ("lint", "script")  # these run something on the computer, so they need approval first
 MODES = ("block", "trial")
 PRIORITY_RANK = {"must": 0, "should": 1, "info": 2}
+AGENTS = ("claude", "codex")
+TOOLS = "tools"
 
 
 @dataclass
@@ -34,6 +36,12 @@ class Chunk:
     why: str = ""
     visibility: str = "public"
     generated: bool = False
+    # Read from an agent's own instruction files: only for those that don't read the files themselves, and "tools"
+    # (MCP and the commands). Empty for rules in .context/, which are for everyone.
+    agents: list[str] = field(default_factory=list)
+
+    def for_agent(self, agent: str | None) -> bool:
+        return not self.agents or (agent or TOOLS) in self.agents
 
     @property
     def tokens(self) -> int:

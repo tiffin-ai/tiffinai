@@ -278,10 +278,18 @@ def test_rule_files_keep_their_scope(repo):
     assert by_id["billing"].chunk.description == "Money rules"
     assert by_id["billing"].chunk.source == ".context/imported/cursor-rules/billing.md"
     assert by_id["style"].chunk.scope == "global"
-    assert by_id["auth"].chunk.paths == ["app/auth/**"]
+    assert by_id["auth"].chunk.paths == ["app/auth/**"] and by_id["auth"].chunk.scope == "path"
     assert by_id["auth"].chunk.description == "Auth sessions"
     assert by_id["auth"].chunk.body == "Sessions expire after 30 minutes."
     assert plan.core == ""  # rule files never go into core.md
+
+
+def test_a_claude_rule_without_paths_applies_everywhere(repo):
+    """As Claude Code reads it: at the start of every session."""
+    write(repo.root, ".claude/rules/money.md", "Store amounts as integer cents.\n")
+    write(repo.root, "app/.claude/rules/local.md", "Keep it local.\n")
+    by_id = drafts_by_id(plan_import(repo))
+    assert by_id["money"].chunk.scope == "global" and by_id["local"].chunk.scope == "path"
 
 
 def test_nested_file_applies_to_its_folder(repo):
