@@ -284,3 +284,8 @@ def test_report_days_and_json(repo, home, monkeypatch):
     assert r.exit_code == 0 and json.loads(r.output)["total_tokens"] == 1010
     assert "6,020" in runner.invoke(app, ["labs", "report", "--all"]).output
     assert runner.invoke(app, ["labs", "report", "--json"]).exit_code == 1
+
+
+import pytest as _pytest  # noqa: E402
+
+pytestmark = _pytest.mark.slow  # starts programs or runs whole evals: skipped by `pytest -m "not slow"`

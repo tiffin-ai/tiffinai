@@ -312,3 +312,8 @@ def test_repos_run_differently_are_not_added_up(repo, project, tmp_path):
     assert bench.combine({"a": one, "b": one}).summary("tiffin")["runs"] == 2
     with pytest.raises(BenchError, match="repeats"):
         bench.combine({"a": one, "b": two})
+
+
+import pytest as _pytest  # noqa: E402
+
+pytestmark = _pytest.mark.slow  # starts programs or runs whole evals: skipped by `pytest -m "not slow"`

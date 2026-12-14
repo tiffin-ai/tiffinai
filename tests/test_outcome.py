@@ -506,3 +506,8 @@ def test_cli_eval_outcome(repo, monkeypatch):
     assert r.exit_code == 0, r.output
     data = json.loads(r.stdout)
     assert data["conditions"] == ["full"] and data["cases"][0]["runs"]["full"]["ok"] is True
+
+
+import pytest as _pytest  # noqa: E402
+
+pytestmark = _pytest.mark.slow  # starts programs or runs whole evals: skipped by `pytest -m "not slow"`

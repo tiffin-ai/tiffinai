@@ -40,3 +40,4 @@ dev = ["pytest>=8"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["slow: takes a long (starts programs, runs whole evals, waits for time limits); skip with -m \"not slow\""]

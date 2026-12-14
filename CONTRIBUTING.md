@@ -14,6 +14,8 @@ uv run pytest -q
 uv run tiffinai check
 ```
 
+`uv run pytest -q` runs everything and takes about 10 minutes; CI runs it too. For a quick run while you work (about 2 minutes), use `uv run pytest -q -m "not slow"`.
+
 Read the check summary for skipped rules. Review command rules with `uv run tiffinai approve` if the check reports missing approval.
 
 ## Open a pull request

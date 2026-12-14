@@ -742,3 +742,8 @@ def test_json_violations_carry_the_rules_why_or_null(fork, monkeypatch):
     write(fork.root, "app/new.py", "x = 1\nprint('x')  # TODO\n")
     data = json.loads(run(fork, monkeypatch, "check", "--format", "json").output)
     assert {v["rule_id"]: v["why"] for v in data["violations"]} == {"no-print": "Output belongs in the log.", "no-todo": None}
+
+
+import pytest as _pytest  # noqa: E402
+
+pytestmark = _pytest.mark.slow  # many git repos and processes: skipped by `pytest -m "not slow"`

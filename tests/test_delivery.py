@@ -462,3 +462,8 @@ def test_the_commands_show_the_map_whatever_the_setting(repo, monkeypatch):
     set_map_with_prompts(repo, True)
     with Index(repo.db_path) as index:
         assert estimate_tokens(build_context(repo, index, TASK).render()) > 0
+
+
+import pytest as _pytest  # noqa: E402
+
+pytestmark = _pytest.mark.slow  # many git repos and processes: skipped by `pytest -m "not slow"`

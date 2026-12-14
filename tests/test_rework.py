@@ -490,3 +490,8 @@ def test_reading_the_report_writes_nothing(repo, monkeypatch):
     monkeypatch.chdir(repo.root)
     assert runner.invoke(app, ["rework"]).exit_code == 0 and runner.invoke(app, ["rework", "--stored"]).exit_code == 0
     assert not repo.cache_dir.exists() and not Path.home().joinpath(".tiffinai").exists()
+
+
+import pytest as _pytest  # noqa: E402
+
+pytestmark = _pytest.mark.slow  # many git repos and processes: skipped by `pytest -m "not slow"`
