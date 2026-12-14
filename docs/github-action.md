@@ -16,7 +16,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: tiffin-ai/tiffinai@v0.4.3
+      - uses: tiffin-ai/tiffinai@v0.5.0
 ```
 
 `fetch-depth: 0` is needed: to know what a pull request adds, git has to know where it started.
@@ -60,7 +60,7 @@ Any CI system can run the same check:
 
 ```bash
 git fetch origin main
-uvx --from tiffinboxai==0.4.3 tiffinai check --base origin/main --rules-from base
+uvx --from tiffinboxai==0.5.0 tiffinai check --base origin/main --rules-from base
 ```
 
 `--format json` prints the result for other tools. Each entry in `violations` and `on_unchanged_lines` has the rule's `rule_id`, `file`, `line` and `message`, and its `why`: the reason the rule exists, or `null` if the rule gives none. `--allow-commands` works only where the `CI` environment variable is set.

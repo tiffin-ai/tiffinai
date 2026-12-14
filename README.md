@@ -8,14 +8,14 @@ The checker uses patterns and commands you approve. It runs without a model, API
 
 ## Install
 
-You need Python 3.10 or later and Git. The [PyPI package](https://pypi.org/project/tiffinboxai/0.4.3/) is named **tiffinboxai**. The command is **tiffinai**.
+You need Python 3.10 or later and Git. The [PyPI package](https://pypi.org/project/tiffinboxai/0.5.0/) is named **tiffinboxai**. The command is **tiffinai**.
 
 ```bash
-uv tool install tiffinboxai==0.4.3
+uv tool install tiffinboxai==0.5.0
 tiffinai --help
 ```
 
-With pipx, use `pipx install tiffinboxai==0.4.3` instead. To run a one-off check, use `uvx --from tiffinboxai==0.4.3 tiffinai check`.
+With pipx, use `pipx install tiffinboxai==0.5.0` instead. To run a one-off check, use `uvx --from tiffinboxai==0.5.0 tiffinai check`.
 
 **Upgrading on Windows.** Close Claude Code and Codex before you run `uv tool upgrade tiffinboxai` (or install the new version). While an agent is open, its hooks or MCP server keep `tiffinai.exe` in use, and the upgrade fails with "file in use" or "access denied". Close them, upgrade, then open the agent again.
 
@@ -78,7 +78,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: tiffin-ai/tiffinai@v0.4.3
+      - uses: tiffin-ai/tiffinai@v0.5.0
         with:
           trial: "true"
 ```
