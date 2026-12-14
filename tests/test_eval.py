@@ -40,16 +40,16 @@ def test_a_change_cannot_see_itself(repo):
 
 def test_cli_eval_map(repo, monkeypatch):
     monkeypatch.chdir(repo.root)
-    r = runner.invoke(app, ["eval", "map"])
+    r = runner.invoke(app, ["labs", "eval", "map"])
     assert r.exit_code == 1 and "No index yet" in r.output
     assert runner.invoke(app, ["learn"]).exit_code == 0
 
-    r = runner.invoke(app, ["eval", "map"])
+    r = runner.invoke(app, ["labs", "eval", "map"])
     assert r.exit_code == 0, r.output
     assert "Map scored on 2 past changes" in r.output and "commit subject" in r.output
     assert "Tiffin AI map, top 8" in r.output and "100.0%" in r.output
 
-    r = runner.invoke(app, ["eval", "map", "--json", "--full-message", "-k", "1"])
+    r = runner.invoke(app, ["labs", "eval", "map", "--json", "--full-message", "-k", "1"])
     data = json.loads(r.output)
     assert data["summary"]["k"] == 1 and data["summary"]["full_message"] is True
     assert data["summary"]["recall"] == 0.5  # one slot, two files per change

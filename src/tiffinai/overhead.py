@@ -1,4 +1,4 @@
-"""`tiffinai overhead`: what Tiffin AI itself adds to a session.
+"""`tiffinai labs overhead`: what Tiffin AI itself adds to a session.
 
 The first part says what it would add, from the project's rules and the MCP server's own answers. The
 second part is what it did add, from Claude Code's transcripts. Tokens are estimated at 4 characters each.

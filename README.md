@@ -104,7 +104,7 @@ Imported instructions guide agents; they do not become executable checks. To rep
 
 **Rework reports.** `tiffinai rework` counts checked Claude Code edits, repeated rule violations and fixes observed within the same request. It starts collecting when the hooks are active. It stores local counts and hashes, with rule IDs and agent types. See [what is recorded and how to disable it](https://github.com/tiffin-ai/tiffinai/blob/master/docs/measuring.md#rework).
 
-The [measurement guide](https://github.com/tiffin-ai/tiffinai/blob/master/docs/measuring.md) covers optional local reports and the history-based starting map. Pattern rules are line-based.
+Pattern rules are line-based. Experimental local reports live under `tiffinai labs`; they can change between releases and are covered in the [measurement guide](https://github.com/tiffin-ai/tiffinai/blob/master/docs/measuring.md).
 
 ## Contributing
 

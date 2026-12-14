@@ -1,14 +1,14 @@
 # External benchmark
 
-Does Tiffin AI help on repos it was not built on? `tiffinai bench` gives Claude Code real past tasks from open-source repos, with and without Tiffin AI, and checks the work with the tests the real change came with.
+Does Tiffin AI help on repos it was not built on? `tiffinai labs bench` gives Claude Code real past tasks from open-source repos, with and without Tiffin AI, and checks the work with the tests the real change came with.
 
 ```bash
-tiffinai bench list
-tiffinai bench verify django-rest-framework -n 10                    # find good tasks; uses Docker, not Claude
-tiffinai bench run django-rest-framework -n 3 --repeat 1 --model claude-sonnet-5-5 --dry-run
-tiffinai bench run django-rest-framework -n 3 --repeat 1 --model claude-sonnet-5-5
-tiffinai bench run django-rest-framework --resume                    # after a usage limit
-tiffinai bench report
+tiffinai labs bench list
+tiffinai labs bench verify django-rest-framework -n 10                    # find good tasks; uses Docker, not Claude
+tiffinai labs bench run django-rest-framework -n 3 --repeat 1 --model claude-sonnet-5-5 --dry-run
+tiffinai labs bench run django-rest-framework -n 3 --repeat 1 --model claude-sonnet-5-5
+tiffinai labs bench run django-rest-framework --resume                    # after a usage limit
+tiffinai labs bench report
 ```
 
 You need Docker, set to Linux containers, and Claude Code. Runs use your Claude account: tasks x conditions x repeats. Downloads and results are kept in `~/.tiffinai/bench/`.
@@ -25,7 +25,7 @@ You need Docker, set to Linux containers, and Claude Code. Runs use your Claude 
 
 Passing the tests is not the only aim of a rulebook. If a repo has a `rules.yaml` here, each change is also checked against rules from that repo's own instructions: "imports at the top", "use `pk`, not `id`", "given/when/then tests". Only lines the change adds count, and each rule counts once per run. The report shows them as "rules broken".
 
-Only rules a script can check are scored, so this is a sample of the rulebook. `tiffinai bench rules saleor` shows how often the repo's own commits break each one. A rule its authors often break isn't fair to score.
+Only rules a script can check are scored, so this is a sample of the rulebook. `tiffinai labs bench rules saleor` shows how often the repo's own commits break each one. A rule its authors often break isn't fair to score.
 
 ## What to keep in mind
 
@@ -64,7 +64,7 @@ Estimated tokens, before (`9541f23`) and after the map stopped going along with 
 
 The main conversation got exactly the same rules both times. The general-purpose helper got two more, which it had been missing.
 
-**This is not a saving on your bill.** It is only what Tiffin AI adds, which is a small part of a session. Whether an agent without the map reads more files to find its way is not measured here: that takes `tiffinai eval outcome` with `--map` and `--no-map`.
+**This is not a saving on your bill.** It is only what Tiffin AI adds, which is a small part of a session. Whether an agent without the map reads more files to find its way is not measured here: that takes `tiffinai labs eval outcome` with `--map` and `--no-map`.
 
 ## Adding a repo
 
@@ -80,6 +80,6 @@ Add an entry to `suite.yaml`:
 | `runnable` | Globs for test files the command can be given, if not all of `tests` |
 | `run` | The test command. `{tests}` becomes the task's test files |
 
-Add `<name>/rules.yaml` if the repo has written rules worth scoring. Then write `<name>/Dockerfile` with the tools and packages the tests need. Its build sees the repo at `rev`. Pin versions, end with a non-root `USER` and a `WORKDIR` that user can write to, and don't copy the code in: it arrives when the tests run. Then run `tiffinai bench verify <name>`.
+Add `<name>/rules.yaml` if the repo has written rules worth scoring. Then write `<name>/Dockerfile` with the tools and packages the tests need. Its build sees the repo at `rev`. Pin versions, end with a non-root `USER` and a `WORKDIR` that user can write to, and don't copy the code in: it arrives when the tests run. Then run `tiffinai labs bench verify <name>`.
 
 Good repos have a long history, tests that finish within a minute or two, and no need for outside services.

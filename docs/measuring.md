@@ -2,6 +2,8 @@
 
 These commands show how you use coding agents and whether a change makes a difference. You don't need them to check a project's rules. They read what Claude Code and Codex keep on your computer, and send nothing anywhere.
 
+Apart from `rework`, these commands are experimental and live under `tiffinai labs`. They can change or go away between releases. The old top-level names (`tiffinai savings`, `tiffinai report` and so on) still work for now, hidden, and print a note to stderr.
+
 `eval outcome` and `bench run` start Claude Code and use your account. Everything else is free to run.
 
 ## Rework
@@ -45,10 +47,10 @@ The setting is in your home folder (`~/.tiffinai/settings.json`), so a project c
 ## Overhead
 
 ```bash
-tiffinai overhead
+tiffinai labs overhead
 ```
 
-Shows what Tiffin AI itself adds to your sessions: what a new session would get, and what earlier ones got according to Claude Code's transcripts. That includes the MCP server's instructions and tool names, and how often all of it was read again: what is added stays in the conversation, and every later turn reads it, mostly from the cache at a lower price. `tiffinai report` and the dashboard show the same.
+Shows what Tiffin AI itself adds to your sessions: what a new session would get, and what earlier ones got according to Claude Code's transcripts. That includes the MCP server's instructions and tool names, and how often all of it was read again: what is added stays in the conversation, and every later turn reads it, mostly from the cache at a lower price. `tiffinai labs report` and the dashboard show the same.
 
 **These are estimates**, at 4 characters per token. The definitions of the MCP tools are not in the transcripts, so they are only in the first part. Whether a session would have gone better or worse without Tiffin AI, these numbers can't say.
 
@@ -56,12 +58,12 @@ To compare two versions of Tiffin AI on the same made-up sessions, see [benchmar
 
 ## Reports
 
-`tiffinai report` shows where the tokens of your latest Claude Code session went. `tiffinai report --all` adds up every session of a project, and compares the work before Claude's first edit for prompts with and without the starting map. Sessions started in a folder above the project are counted with `--include-parents`, and `--days 30 --json` gives the last 30 days as JSON.
+`tiffinai labs report` shows where the tokens of your latest Claude Code session went. `tiffinai labs report --all` adds up every session of a project, and compares the work before Claude's first edit for prompts with and without the starting map. Sessions started in a folder above the project are counted with `--include-parents`, and `--days 30 --json` gives the last 30 days as JSON.
 
 ## Savings
 
 ```
-tiffinai savings
+tiffinai labs savings
 ```
 
 Shows what your Claude Code and Codex sessions of the last 30 days spent tokens on, at list prices: reading the conversation again, new input and output.
@@ -80,7 +82,7 @@ It also shows what your sessions start with, and what the same tokens would cost
 ## Dashboard
 
 ```bash
-tiffinai dashboard
+tiffinai labs dashboard
 ```
 
 This opens a local web page, for when you would rather look than type commands:
@@ -90,17 +92,17 @@ This opens a local web page, for when you would rather look than type commands:
 - **Rules at work:** the numbers of `tiffinai rework`, with buttons to see all that is kept, delete it, or stop counting.
 - **Experiment Lab:** set up an outcome eval, preview its tasks and likely cost, start it, watch it, stop or resume it, compare results side by side, and export them as JSON, CSV or HTML.
 
-It shows the same numbers as `tiffinai report --all`, `tiffinai rework` and `tiffinai eval outcome`, because it calls the same code. It runs on your computer only: it listens on 127.0.0.1, loads nothing from the web and sends nothing anywhere. The address it prints holds a secret, so other sites can't start experiments with your Claude usage. To open quickly, it keeps counts from your transcripts (never their text) in `~/.tiffinai/dashboard.db`, which you can delete at any time.
+It shows the same numbers as `tiffinai labs report --all`, `tiffinai rework` and `tiffinai labs eval outcome`, because it calls the same code. It runs on your computer only: it listens on 127.0.0.1, loads nothing from the web and sends nothing anywhere. The address it prints holds a secret, so other sites can't start experiments with your Claude usage. To open quickly, it keeps counts from your transcripts (never their text) in `~/.tiffinai/dashboard.db`, which you can delete at any time.
 
-Shell access and setup or test commands can't be set from the page; use `tiffinai eval outcome` for those. Its results show up in the page too.
+Shell access and setup or test commands can't be set from the page; use `tiffinai labs eval outcome` for those. Its results show up in the page too.
 
 ## Does it make a difference? (outcome eval)
 
 `eval map` scores the map alone. `eval outcome` runs a real agent and compares what each task costs:
 
 ```bash
-tiffinai eval outcome --dry-run          # list the tasks and what each condition gets
-tiffinai eval outcome -n 10 --repeat 3 --model claude-sonnet-5-5
+tiffinai labs eval outcome --dry-run          # list the tasks and what each condition gets
+tiffinai labs eval outcome -n 10 --repeat 3 --model claude-sonnet-5-5
 ```
 
 Each recent commit is a task, and its subject line is the prompt. For each task and condition, Tiffin AI clones the repo at the commit's parent into a temporary folder, with every later commit, branch and tag removed, so the agent can't look up the real fix. It then runs Claude Code headless (`claude -p`) and records:
@@ -124,15 +126,15 @@ Every run starts from the same place: your own Claude Code settings, plugins, sk
 
 **Usage.** Runs use your Claude account's usage. `-n 10 --repeat 3` with two conditions is 60 runs, so start with `--dry-run` and a small `-n`. If you reach your usage limit, the eval stops and keeps what it finished. Carry on later with `--resume <folder>`, which runs only what is missing. It refuses if `.context/` or the Tiffin AI version has changed since.
 
-Results and each run's transcript are saved under `.tiffinai/eval/` as the eval goes; `tiffinai report --transcript <file>` breaks a run's tokens down by source. Use `--commit <hash>` (repeatable) to pick tasks yourself, for example to skip version bumps.
+Results and each run's transcript are saved under `.tiffinai/eval/` as the eval goes; `tiffinai labs report --transcript <file>` breaks a run's tokens down by source. Use `--commit <hash>` (repeatable) to pick tasks yourself, for example to skip version bumps.
 
 ## Does it hold up on other repos? (benchmark)
 
-`eval outcome` measures your own repo. `tiffinai bench` runs the same comparison on well-known open-source repos, and judges the work by the tests the real change came with:
+`eval outcome` measures your own repo. `tiffinai labs bench` runs the same comparison on well-known open-source repos, and judges the work by the tests the real change came with:
 
 ```bash
-tiffinai bench list
-tiffinai bench run django-rest-framework -n 3 --repeat 1 --model claude-sonnet-5-5 --dry-run
+tiffinai labs bench list
+tiffinai labs bench run django-rest-framework -n 3 --repeat 1 --model claude-sonnet-5-5 --dry-run
 ```
 
 Other people's code never runs on your computer, only in Docker containers with no network and no access to your files. See [benchmarks/README.md](../benchmarks/README.md) for how it works and how to add a repo.

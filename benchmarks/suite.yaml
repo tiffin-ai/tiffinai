@@ -1,4 +1,4 @@
-# Repos for `tiffinai bench`. See benchmarks/README.md.
+# Repos for `tiffinai labs bench`. See benchmarks/README.md.
 repos:
   - name: django-rest-framework
     url: https://github.com/encode/django-rest-framework

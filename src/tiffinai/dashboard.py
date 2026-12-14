@@ -1,4 +1,4 @@
-"""`tiffinai dashboard`: a local web page over the same engine the commands use.
+"""`tiffinai labs dashboard`: a local web page over the same engine the commands use.
 
 Nothing here measures anything. Usage comes from `report`, experiments from `outcome`, so the page
 and the commands always agree. This module finds the projects, remembers what `report` has read,

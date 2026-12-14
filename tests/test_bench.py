@@ -146,7 +146,7 @@ def test_nothing_of_an_external_repo_can_run_here(repo, project, tmp_path):
     assert "four spaces" in rules and "Keep functions small" in rules
     assert "-m tiffinai hook prompt" in settings.read_text()
 
-    with pytest.raises(ValueError, match="tiffinai bench"):  # such as resuming it from the dashboard
+    with pytest.raises(ValueError, match="tiffinai labs bench"):  # such as resuming it from the dashboard
         run_outcome(project, [task], Options(external=True), runner=fake_agent(), out_dir=tmp_path / "out")
 
 
@@ -279,27 +279,27 @@ def test_bench_commands(repo, project, tmp_path, monkeypatch):
     write(repo.folder, "rules.yaml", "rules:\n  - {id: ship-a-test, says: Ship a test., files: ['tests/**'], needs_new_test: true}\n")
     runner = CliRunner()
 
-    r = runner.invoke(app, ["bench", "run", "shop", "--model", "claude-x"])
+    r = runner.invoke(app, ["labs", "bench", "run", "shop", "--model", "claude-x"])
     assert r.exit_code == 1 and "no verified tasks yet" in r.output
-    r = runner.invoke(app, ["bench", "verify", "shop", "-n", "1"])
+    r = runner.invoke(app, ["labs", "bench", "verify", "shop", "-n", "1"])
     assert r.exit_code == 0 and "1 tasks saved" in r.output, r.output
-    assert "1 verified task " in runner.invoke(app, ["bench", "list"]).output
-    assert "Pass --model" in runner.invoke(app, ["bench", "run", "shop"]).output
-    assert "No benchmark results yet" in runner.invoke(app, ["bench", "report"]).output
-    r = runner.invoke(app, ["bench", "run", "shop", "--model", "claude-x", "--repeat", "2", "--dry-run"])
+    assert "1 verified task " in runner.invoke(app, ["labs", "bench", "list"]).output
+    assert "Pass --model" in runner.invoke(app, ["labs", "bench", "run", "shop"]).output
+    assert "No benchmark results yet" in runner.invoke(app, ["labs", "bench", "report"]).output
+    r = runner.invoke(app, ["labs", "bench", "run", "shop", "--model", "claude-x", "--repeat", "2", "--dry-run"])
     assert "Dry run: 4 Claude Code runs" in r.output and not agent.calls
 
-    r = runner.invoke(app, ["bench", "run", "shop", "--model", "claude-x", "--repeat", "2", "--yes"])
+    r = runner.invoke(app, ["labs", "bench", "run", "shop", "--model", "claude-x", "--repeat", "2", "--yes"])
     assert r.exit_code == 0 and len(agent.calls) == 4, r.output
     assert agent.calls[0]["prompt"].startswith("Add up the prices")
     report = bench.latest(project)
     assert report.summary("tiffin")["tests_passed"] == 2 and report.summary("full")["tests_passed"] == 0
     assert report.options["image"] == bench.image_name(repo)
     assert report.summary("tiffin")["violations"] == 2 and "ship-a-test" in report.cases[0].runs["full"].violations[0]
-    assert "ship-a-test" in runner.invoke(app, ["bench", "rules", "shop", "-n", "5"]).output
-    shown = runner.invoke(app, ["bench", "report"]).output
+    assert "ship-a-test" in runner.invoke(app, ["labs", "bench", "rules", "shop", "-n", "5"]).output
+    shown = runner.invoke(app, ["labs", "bench", "report"]).output
     assert "0/2" in shown and "2/2" in shown and "Solved" in shown
-    assert "nothing to resume" in runner.invoke(app, ["bench", "run", "shop", "--resume", "--yes"]).output
+    assert "nothing to resume" in runner.invoke(app, ["labs", "bench", "run", "shop", "--resume", "--yes"]).output
 
 
 def test_repos_run_differently_are_not_added_up(repo, project, tmp_path):

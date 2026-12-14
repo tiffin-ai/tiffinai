@@ -1,4 +1,4 @@
-# Written by `tiffinai bench verify`. Each task's tests fail before the commit and pass after it,
+# Written by `tiffinai labs bench verify`. Each task's tests fail before the commit and pass after it,
 # in this folder's Docker image. Remove a task by deleting its line.
 tasks:
   - {commit: f608b2407eb85b6874ba1b80c7fd4967bfef8164}  # Fixed #37519, Refs #31317 -- Preserved unrelated deferred SQL when removing unique_togethe

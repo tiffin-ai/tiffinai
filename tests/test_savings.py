@@ -472,16 +472,16 @@ def test_the_command_remembers_its_forecast(tmp_path, monkeypatch):
     day = date.today().isoformat()
     folder(where, s=[{**request("m1", day, input_tokens=50_000), "cwd": str(tmp_path)}])
     for _ in range(2):
-        r = CliRunner().invoke(app, ["savings"])
+        r = CliRunner().invoke(app, ["labs", "savings"])
         assert r.exit_code == 0, r.output
     assert "1 requests in 1 sessions" in r.output
     memory = tmp_path / ".tiffinai" / "savings.json"
     assert load_runs(memory) == [{"first": day, "last": day, "windows": {}, "forecast": None}]
-    assert json.loads(CliRunner().invoke(app, ["savings", "--json"]).output)["Claude Code"]["requests"] == 1
+    assert json.loads(CliRunner().invoke(app, ["labs", "savings", "--json"]).output)["Claude Code"]["requests"] == 1
     for broken in ("{", "[]", '{"runs": [1]}', '{"runs": [{"windows": 1, "first": "x", "last": "y"}]}'):
         memory.write_text(broken, encoding="utf-8")
         assert load_runs(memory) == []
-        assert CliRunner().invoke(app, ["savings"]).exit_code == 0
+        assert CliRunner().invoke(app, ["labs", "savings"]).exit_code == 0
 
 
 def test_the_command_keeps_a_real_forecast_through_a_change(tmp_path, monkeypatch):
@@ -492,11 +492,11 @@ def test_the_command_keeps_a_real_forecast_through_a_change(tmp_path, monkeypatc
     settings = tmp_path / ".claude" / "settings.json"
     settings.parent.mkdir()
     settings.write_text(json.dumps({"modelSettings": {OPUS: {"autoCompactWindow": 1_000_000}}}), encoding="utf-8")
-    assert "/autocompact auto" in CliRunner().invoke(app, ["savings"]).output
+    assert "/autocompact auto" in CliRunner().invoke(app, ["labs", "savings"]).output
     made = load_runs(tmp_path / ".tiffinai" / "savings.json")[0]["forecast"]
     assert made["models"] == [OPUS] and 0 < made["low"] <= made["share"] <= made["high"]
     settings.write_text("{}", encoding="utf-8")
-    assert "went from 1M to auto" in CliRunner().invoke(app, ["savings"]).output
+    assert "went from 1M to auto" in CliRunner().invoke(app, ["labs", "savings"]).output
     runs = load_runs(tmp_path / ".tiffinai" / "savings.json")
     assert [r["windows"] for r in runs] == [{OPUS: 1_000_000}, {}] and runs[0]["forecast"] == made
 
@@ -532,11 +532,11 @@ def test_codex_gets_its_own_report_without_claude_codes_advice(tmp_path, monkeyp
         counted(1, 20_000, 0), counted(2, 30_000, 20_000),
     ]
     path.write_text("\n".join(map(json.dumps, lines)), encoding="utf-8")
-    out = CliRunner().invoke(app, ["savings"]).output
+    out = CliRunner().invoke(app, ["labs", "savings"]).output
     # 30K new at $8 a million, 20K cached at $0.40, 2K of output at $40
     assert "2 requests in 1 sessions, $0.33" in out
     assert "Claude Code" not in out and "autocompact" not in out
     assert "The same tokens on gpt-6.2-sol" in out
     assert out.count("List prices of") == 1
     path.unlink()
-    assert "No Claude Code or Codex requests found" in CliRunner().invoke(app, ["savings"]).output
+    assert "No Claude Code or Codex requests found" in CliRunner().invoke(app, ["labs", "savings"]).output

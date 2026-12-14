@@ -280,7 +280,7 @@ def test_report_days_and_json(repo, home, monkeypatch):
 
     folder.rename(claude_project_dir(repo.root, home))
     runner = CliRunner()
-    r = runner.invoke(app, ["report", "--all", "--days", "7", "--json"])
+    r = runner.invoke(app, ["labs", "report", "--all", "--days", "7", "--json"])
     assert r.exit_code == 0 and json.loads(r.output)["total_tokens"] == 1010
-    assert "6,020" in runner.invoke(app, ["report", "--all"]).output
-    assert runner.invoke(app, ["report", "--json"]).exit_code == 1
+    assert "6,020" in runner.invoke(app, ["labs", "report", "--all"]).output
+    assert runner.invoke(app, ["labs", "report", "--json"]).exit_code == 1

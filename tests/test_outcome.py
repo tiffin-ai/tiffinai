@@ -419,18 +419,18 @@ def test_cli_resume(repo, tmp_path, monkeypatch):
     add_context_files(repo.root)
     monkeypatch.setattr(outcome, "find_claude", lambda name: name)
     monkeypatch.setattr(outcome, "run_claude", limited_after(fake_agent(), 1))
-    r = runner.invoke(app, ["eval", "outcome", "-n", "2", "--yes"])
+    r = runner.invoke(app, ["labs", "eval", "outcome", "-n", "2", "--yes"])
     assert r.exit_code == 0 and "STOPPED EARLY" in r.output and "--resume" in r.output
     folder = next((repo.root / ".tiffinai" / "eval").iterdir())
 
-    r = runner.invoke(app, ["eval", "outcome", "--resume", str(folder), "--dry-run"])
+    r = runner.invoke(app, ["labs", "eval", "outcome", "--resume", str(folder), "--dry-run"])
     assert "3 Claude Code runs are left" in r.output
     monkeypatch.setattr(outcome, "run_claude", fake_agent())
-    r = runner.invoke(app, ["eval", "outcome", "--resume", str(folder)], input="y\n")
+    r = runner.invoke(app, ["labs", "eval", "outcome", "--resume", str(folder)], input="y\n")
     assert r.exit_code == 0 and "Start the 3 Claude Code runs" in r.output and "2 finished in every condition" in r.output
-    r = runner.invoke(app, ["eval", "outcome", "--resume", str(folder)])
+    r = runner.invoke(app, ["labs", "eval", "outcome", "--resume", str(folder)])
     assert "already complete" in r.output
-    r = runner.invoke(app, ["eval", "outcome", "--resume", str(tmp_path / "nope")])
+    r = runner.invoke(app, ["labs", "eval", "outcome", "--resume", str(tmp_path / "nope")])
     assert r.exit_code == 1 and "No results.json" in r.output
 
 
@@ -475,14 +475,14 @@ def test_cli_eval_outcome(repo, monkeypatch):
         raise AssertionError("no agent should run")
 
     monkeypatch.setattr(outcome, "run_claude", never)
-    r = runner.invoke(app, ["eval", "outcome", "--dry-run"])
+    r = runner.invoke(app, ["labs", "eval", "outcome", "--dry-run"])
     assert r.exit_code == 1 and "No .context/ here" in r.output
 
     add_context_files(repo.root)
-    r = runner.invoke(app, ["eval", "outcome", "-c", "bogus"])
+    r = runner.invoke(app, ["labs", "eval", "outcome", "-c", "bogus"])
     assert r.exit_code == 1 and "Unknown condition(s): bogus" in r.output
 
-    r = runner.invoke(app, ["eval", "outcome", "--dry-run", "-n", "2"])
+    r = runner.invoke(app, ["labs", "eval", "outcome", "--dry-run", "-n", "2"])
     assert r.exit_code == 0, r.output
     assert "Tasks (2)" in r.output and "Make session expiry configurable" in r.output
     assert "full (C1, full context file)" in r.output and "tiffin (C4, Tiffin AI)" in r.output
@@ -490,19 +490,19 @@ def test_cli_eval_outcome(repo, monkeypatch):
     assert "Dry run: 4 Claude Code runs would start" in r.output
 
     monkeypatch.setattr(outcome, "find_claude", lambda _name: None)
-    r = runner.invoke(app, ["eval", "outcome", "-n", "1"])
+    r = runner.invoke(app, ["labs", "eval", "outcome", "-n", "1"])
     assert r.exit_code == 1 and "was not found" in r.output
 
     monkeypatch.setattr(outcome, "find_claude", lambda name: name)
-    r = runner.invoke(app, ["eval", "outcome", "-n", "1"], input="n\n")
+    r = runner.invoke(app, ["labs", "eval", "outcome", "-n", "1"], input="n\n")
     assert r.exit_code == 1 and "Start 2 Claude Code runs" in r.output  # declined: nothing ran
 
     monkeypatch.setattr(outcome, "run_claude", fake_agent())
-    r = runner.invoke(app, ["eval", "outcome", "-n", "1", "--yes"])
+    r = runner.invoke(app, ["labs", "eval", "outcome", "-n", "1", "--yes"])
     assert r.exit_code == 0, r.output
     assert "Outcome eval: 1 past changes" in r.output and "-50%" in r.output
 
-    r = runner.invoke(app, ["eval", "outcome", "-n", "1", "--yes", "--json", "-c", "full"])
+    r = runner.invoke(app, ["labs", "eval", "outcome", "-n", "1", "--yes", "--json", "-c", "full"])
     assert r.exit_code == 0, r.output
     data = json.loads(r.stdout)
     assert data["conditions"] == ["full"] and data["cases"][0]["runs"]["full"]["ok"] is True

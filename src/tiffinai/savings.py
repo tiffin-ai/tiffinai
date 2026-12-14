@@ -1,4 +1,4 @@
-"""`tiffinai savings`: where did the money for your coding agent go, and would other settings have cost less?
+"""`tiffinai labs savings`: where did the money for your coding agent go, and would other settings have cost less?
 
 It reads the transcripts Claude Code and Codex keep on this computer, request by request. For Claude
 Code it also replays them with the conversation compacted at another size (Codex never waits longer than

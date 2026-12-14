@@ -148,7 +148,7 @@ async function call(path, body) {
       headers: { "X-Tiffinai-Token": sessionStorage.getItem("token") || "", ...(body ? { "Content-Type": "application/json" } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     });
-  } catch { throw new Error("The dashboard is not running. Start it again with: tiffinai dashboard"); }
+  } catch { throw new Error("The dashboard is not running. Start it again with: tiffinai labs dashboard"); }
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Error ${res.status}`);
   return res;
 }
