@@ -14,6 +14,11 @@ inputs:
       true: also run `lint` and `script` rules, which run commands of the project's. Only for the pull_request
       event, with a read-only token and no secrets: the commands run on code that anyone can send.
     default: "false"
+  fail-if-empty:
+    description: >-
+      true: fail the check (exit 2) when nothing was checked, for example when no rule applies to the changed files.
+      A pull request with no changes still passes. Ignored when trial is true.
+    default: "true"
   base:
     description: Branch or commit to compare with. Default, for a pull request, the commit it is based on.
     default: ""
@@ -35,6 +40,7 @@ runs:
       env:
         TRIAL: ${{ inputs.trial }}
         ALLOW_COMMANDS: ${{ inputs.allow-commands }}
+        FAIL_IF_EMPTY: ${{ inputs.fail-if-empty }}
         BASE: ${{ inputs.base }}
         RULES_FROM: ${{ inputs.rules-from }}
         PULL_REQUEST_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
@@ -42,7 +48,7 @@ runs:
       run: |
         set -euo pipefail
         args=(check --format github)
-        for setting in "trial=$TRIAL" "allow-commands=$ALLOW_COMMANDS"; do
+        for setting in "trial=$TRIAL" "allow-commands=$ALLOW_COMMANDS" "fail-if-empty=$FAIL_IF_EMPTY"; do
           case "${setting#*=}" in
             true) args+=("--${setting%%=*}") ;;
             false | "") ;;

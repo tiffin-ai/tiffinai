@@ -29,6 +29,7 @@ Like any action, this one runs code from another repository in yours. Put a full
 | --- | --- | --- |
 | `trial` | `"false"` | `"true"` reports findings without blocking. Setup and execution errors can still fail the run |
 | `allow-commands` | `"false"` | `"true"` also runs `lint` and `script` rules |
+| `fail-if-empty` | `"true"` | `"true"` fails the run (exit 2) when nothing was checked, for example when no rule applies to the changed files, so a check that checks nothing can't pass unnoticed. A pull request with no changes at all still passes. `trial` wins over it |
 | `rules-from` | the base branch | Whose rules: `base`, `here` (the pull request's own) or a branch |
 | `base` | the base branch | What to compare with |
 
@@ -40,7 +41,7 @@ On a push instead of a pull request, it checks what the push added, with the rul
 2. Watch a few pull requests. Fix rules that flag good code, or put single ones on trial with `mode: trial`.
 3. Remove `trial`. If you want, make the check required in your branch protection.
 
-The pull request that brings in your first rules is checked with the rules of the branch it goes to, which has none yet. It says "Nothing was checked". That is expected.
+The pull request that brings in your first rules is checked with the rules of the branch it goes to, which has none yet. It says "Nothing was checked", which fails the run unless you set `fail-if-empty: "false"` (or `trial: "true"`) for that one pull request.
 
 ## Security
 

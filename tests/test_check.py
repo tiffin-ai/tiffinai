@@ -353,6 +353,21 @@ def test_nothing_checked_is_never_called_a_pass(fork, repo, monkeypatch):
     assert run(fork, monkeypatch, "check", "--all", "missing.py").exit_code == 2
 
 
+def test_fail_if_empty_exits_2_only_when_nothing_could_be_checked(fork, monkeypatch):
+    assert run(fork, monkeypatch, "check", "--fail-if-empty").exit_code == 0  # no changes: a real pass
+    write(fork.root, "README.md", "# app\nMore.\n")
+    r = run(fork, monkeypatch, "check", "--fail-if-empty")
+    assert r.exit_code == 2 and "Nothing was checked" in r.output  # no rule is about this file
+    assert run(fork, monkeypatch, "check", "--fail-if-empty", "--trial").exit_code == 0
+    assert run(fork, monkeypatch, "check").exit_code == 0  # off by default
+    write(fork.root, "app/fine.py", "x = 1\n")
+    assert run(fork, monkeypatch, "check", "--fail-if-empty").exit_code == 0
+    write(fork.root, "app/bad.py", "print(1)\n")
+    assert run(fork, monkeypatch, "check", "--fail-if-empty").exit_code == 1  # a broken rule still says 1
+    shutil.rmtree(fork.root / ".context")
+    assert run(fork, monkeypatch, "check", "--fail-if-empty").exit_code == 2  # no rule has a check
+
+
 def test_folders_outside_git_need_files(tmp_path):
     plain = Project(tmp_path / "plain")
     write(plain.root, ".context/rules/no-print.md", NO_PRINT)

@@ -134,6 +134,11 @@ class Report:
         return bool(self.result.blocking) and not self.plan.trial
 
     @property
+    def no_changes(self) -> bool:
+        """Nothing to check because nothing changed: a genuine pass, unlike rules that did not apply."""
+        return bool(self.plan.enforced) and all(c.aside for c in self.plan.changes)
+
+    @property
     def nothing(self) -> str:
         """Why nothing was checked, if nothing was. Never to be mistaken for a pass."""
         plan = self.plan

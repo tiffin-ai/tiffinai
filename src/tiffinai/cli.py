@@ -359,6 +359,11 @@ def check(
     ),
     trial: bool = typer.Option(False, "--trial", help="Report problems, but always succeed."),
     allow_commands: bool = typer.Option(False, "--allow-commands", help="In CI only: run the rules' commands without asking."),
+    fail_if_empty: bool = typer.Option(
+        False,
+        "--fail-if-empty",
+        help="Exit 2 when nothing was checked (no rule applied, or none could run). No changes at all still passes. --trial wins.",
+    ),
     output: str = typer.Option("text", "--format", help="text, github (annotations on a pull request) or json."),
 ) -> None:
     """Check your changes against the project's rules. It changes nothing in the repository."""
@@ -391,6 +396,8 @@ def check(
         typer.secho(contribution.to_text(report), fg="red" if report.failed else None if report.nothing or report.result.elsewhere else "green")
     if report.failed:
         raise typer.Exit(1)
+    if fail_if_empty and not trial and report.nothing and not report.no_changes:
+        raise typer.Exit(2)
 
 
 @app.command()
