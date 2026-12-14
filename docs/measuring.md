@@ -135,4 +135,4 @@ tiffinai bench list
 tiffinai bench run django-rest-framework -n 3 --repeat 1 --model claude-sonnet-5-5 --dry-run
 ```
 
-Other people's code never runs on your computer, only in Docker containers with no network and no access to your files. See [benchmarks/README.md](benchmarks/README.md) for how it works and how to add a repo.
+Other people's code never runs on your computer, only in Docker containers with no network and no access to your files. See [benchmarks/README.md](../benchmarks/README.md) for how it works and how to add a repo.

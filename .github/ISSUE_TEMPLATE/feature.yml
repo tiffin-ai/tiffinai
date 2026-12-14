@@ -1,0 +1,17 @@
+name: Feature request
+description: Propose an improvement to a Tiffin AI workflow.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe where your current workflow gets stuck.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would make this workflow better?
+      description: Include examples or workarounds if you have them.
+    validations:
+      required: true

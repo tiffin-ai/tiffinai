@@ -89,6 +89,30 @@ Options: `-n` (how many changes, default 40), `-k` (map size), `--full-message` 
 
 `check` is available for the whole MCP session, including when enforced rules are first added after the server started. Tiffin AI only recommends calling it at startup if the project already has enforced rules.
 
+### Cursor and Codex
+
+Run the server from the project directory so it can find the checkout. Make sure `tiffinai` is on the client's PATH, or set `command` to its absolute executable path. Merge the entry into any existing configuration.
+
+For Cursor, in `.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "tiffinai": { "command": "tiffinai", "args": ["serve"] }
+  }
+}
+```
+
+For Codex, in a trusted project's `.codex/config.toml`:
+
+```toml
+[mcp_servers.tiffinai]
+command = "tiffinai"
+args = ["serve"]
+```
+
+These configurations expose tools the client can choose to call. Automatic rule delivery, edit feedback and rework counting described above depend on the Claude Code hooks. For native instruction files, run `tiffinai export -t cursor` or `tiffinai export -t agents`, and review the resulting files before committing them.
+
 ## Security
 
 The text in `.context/` becomes instructions for every agent that works on the repository, so review changes to it like code (`tiffinai init --codeowner @you` adds a CODEOWNERS entry). `tiffinai build` refuses rules that look like they contain secrets or try to override the agent's instructions.

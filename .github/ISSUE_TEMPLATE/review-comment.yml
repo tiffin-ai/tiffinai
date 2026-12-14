@@ -1,0 +1,17 @@
+name: Recurring review comment
+description: Share a review comment you wish your project could check automatically.
+body:
+  - type: textarea
+    id: comment
+    attributes:
+      label: Which review comment are you tired of writing?
+      description: Paraphrase if needed. Leave out people, private project names and proprietary code.
+    validations:
+      required: true
+  - type: textarea
+    id: examples
+    attributes:
+      label: When should it apply?
+      description: Share a small invented example that should be flagged and, if possible, one that should pass.
+    validations:
+      required: true
