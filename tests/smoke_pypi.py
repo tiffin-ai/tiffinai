@@ -18,6 +18,7 @@ def run(cwd, *args, status=0, contains=None):
 
 
 def smoke():
+    expected_version = os.environ["TIFFINAI_SMOKE_VERSION"]
     bin_dir = os.environ.get("UV_TOOL_BIN_DIR")
     exe_name = "tiffinai.exe" if os.name == "nt" else "tiffinai"
     cli = str(Path(bin_dir).resolve() / exe_name) if bin_dir else exe_name
@@ -25,7 +26,8 @@ def smoke():
     with TemporaryDirectory(prefix="tiffinai-pypi-") as folder:
         repo = Path(folder)
         run(repo, cli, "--help", contains="replay")
-        run(repo, cli, "version", contains="0.4.1")
+        actual_version = run(repo, cli, "version").strip()
+        assert actual_version == f"tiffinai {expected_version}", actual_version
         run(repo, "git", "init", "-b", "main")
         run(repo, "git", "config", "user.name", "Smoke Test")
         run(repo, "git", "config", "user.email", "smoke@example.invalid")

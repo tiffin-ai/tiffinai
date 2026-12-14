@@ -31,6 +31,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+    env:
+      TIFFINAI_SMOKE_VERSION: "0.4.1"
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
@@ -41,7 +43,7 @@ jobs:
         env:
           UV_TOOL_DIR: ${{ runner.temp }}/tiffinai-tools
           UV_TOOL_BIN_DIR: ${{ runner.temp }}/tiffinai-bin
-        run: uv tool install --python 3.10 --no-cache --no-build --default-index https://pypi.org/simple tiffinboxai==0.4.1
+        run: uv tool install --python 3.10 --no-cache --no-build --default-index https://pypi.org/simple tiffinboxai==${{ env.TIFFINAI_SMOKE_VERSION }}
       - name: Exercise the installed CLI in a clean repository
         env:
           UV_TOOL_BIN_DIR: ${{ runner.temp }}/tiffinai-bin
