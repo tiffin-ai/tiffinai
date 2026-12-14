@@ -123,6 +123,74 @@ def test_what_could_not_be_written_is_sent_next_time(repo, claude):
     assert "Sessions expire" in claude.file("app/auth/login.py") and claude.file("app/auth/login.py") == ""
 
 
+@pytest.mark.parametrize("fault", ["short write", "flush failure"])
+@pytest.mark.parametrize("kind", ["prompt", "helper", "read", "blocking edit"])
+def test_a_failed_delivery_retries_a_changed_version(repo, claude, kind, fault):
+    class BrokenOutput(io.StringIO):
+        def write(self, text):
+            return super().write(text[:len(text) // 2] if fault == "short write" else text)
+
+        def flush(self):
+            if fault == "flush failure":
+                raise BrokenPipeError
+            super().flush()
+
+    event = {"session_id": "s1", "cwd": str(repo.root)}
+    rel = "app/auth/login.py"
+    if kind == "prompt":
+        deliver, hook, details = claude.prompt, prompt_hook, {"prompt": TASK}
+    elif kind == "helper":
+        deliver, hook = lambda: claude.helper("h1"), helper_hook
+        details = {"agent_id": "h1", "agent_type": "general-purpose"}
+    else:
+        tool = "Edit" if kind == "blocking edit" else "Read"
+        deliver, hook = lambda: claude.file(rel, tool), file_hook
+        details = {"tool_name": tool, "tool_input": {"file_path": rel}}
+        if tool == "Edit":
+            rule(repo, "no-print", "Use logging.", "enforce: {kind: grep, pattern: 'print'}")
+            write(repo.root, rel, "print(1)\n")
+
+    if hook is file_hook:
+        assert "Sessions expire" in deliver()
+        replacement = "New session timeout."
+        rule(repo, "auth", replacement, 'paths: ["app/auth/**"]')
+    else:
+        assert "Use pytest." in deliver()
+        replacement = "Use unittest."
+        write(repo.root, ".context/core.md", f"# Project core\n{replacement}\n")
+
+    stream = BrokenOutput()
+    streams = (stream, io.StringIO()) if kind == "blocking edit" else (
+        (io.StringIO(), stream) if hook is file_hook else (stream,)
+    )
+    assert hook(io.StringIO(json.dumps({**event, **details})), *streams) == 0
+    assert replacement in deliver()
+    assert replacement not in deliver()
+
+
+def test_a_core_read_hint_leaves_the_full_text_eligible_for_retry(repo, claude):
+    core = "# Project core\n" + "Current core. " * 640 + "\nEnd of the current core.\n"
+    write(repo.root, ".context/core.md", core)
+    for n in range(12):
+        write(repo.root, f".context/rules/broken-{n}.md", "---\nunclosed: [\n---\n")
+    first = claude.prompt()
+    assert "Read .context/core.md" in first and "End of the current core." not in first
+    assert "End of the current core." in claude.prompt()
+    assert "End of the current core." not in claude.prompt()
+
+
+def test_a_file_rule_read_hint_keeps_the_last_delivered_instructions(repo, claude):
+    path = repo.context_dir / "rules/auth.md"
+    original = path.read_bytes()
+    rel = "app/auth/login.py"
+    assert "Sessions expire" in claude.file(rel)
+    rule(repo, "auth", "Oversized text. " * 500, 'paths: ["app/auth/**"]')
+    assert "too long to send" in claude.file(rel)
+    assert claude.file(rel) == ""
+    path.write_bytes(original)
+    assert claude.file(rel) == ""
+
+
 def test_an_expired_hook_cannot_finish_a_new_hooks_claim(repo, monkeypatch):
     stopped = Sent(repo, "s1")
     assert stopped.claim("rule", "text")  # and then nothing: neither confirmed nor released

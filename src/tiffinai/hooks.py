@@ -6,7 +6,7 @@
 - When a helper (subagent) starts: core.md and the rules for the whole project, which it has no other way
   to know. It starts with a context of its own, and doesn't see what went along with your prompts.
 
-Everything is sent once to each agent, and again after its conversation was compacted.
+Each rule is sent to each agent when its text changes or after its conversation was compacted.
 
 Hooks must never block the user because of a Tiffin AI problem, so every error
 is swallowed and the hook exits 0. Only real rule violations exit 2.
@@ -67,22 +67,31 @@ def _sent_to(project: Project, event: dict[str, Any]) -> Sent:
     return sent
 
 
-def _tell(stdout: TextIO, event_name: str, text: str, sent: Sent) -> None:
-    stdout.write(json.dumps({"hookSpecificOutput": {"hookEventName": event_name, "additionalContext": text}}))
-    stdout.flush()
+def _deliver(stream: TextIO, payload: str, sent: Sent) -> bool:
+    """Confirm reservations only once the complete output has been written and flushed."""
+    if stream.write(payload) != len(payload):
+        return False
+    stream.flush()
     sent.confirm()
+    return True
+
+
+def _tell(stdout: TextIO, event_name: str, text: str, sent: Sent) -> bool:
+    payload = json.dumps({"hookSpecificOutput": {"hookEventName": event_name, "additionalContext": text}})
+    return _deliver(stdout, payload, sent)
 
 
 def _claimed(context, sent: Sent, room: int = LIMIT - 100) -> str:
     """The text of a context, less what doesn't fit in ``room`` characters or another hook is sending already."""
-    core = context.core
+    core_name = "core"
     if len(context.render()) > room:
         context.map, context.overflow = [], []
-    if len(context.render()) > room and core:
+    if len(context.render()) > room and context.core:
         context.core = f"The project's core notes are too long to send. Read {CONTEXT_DIR}/{CORE_FILE} before you start."
+        core_name = "read hint for core"
     while context.picked and len(context.render()) > room:
         context.picked.pop()
-    if not core.strip() or not sent.claim("core", core):
+    if not context.core.strip() or not sent.claim(core_name, context.core):
         context.core = ""
     context.picked = [p for p in context.picked if sent.claim("rule " + p.chunk.id, p.chunk.render())]
     context.overflow = [p for p in context.overflow if sent.claim("summary of " + p.chunk.id, p.chunk.summary())]
@@ -115,7 +124,9 @@ def prompt_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> int:
                 context = build_context(project, index, prompt, with_map=with_map, edited=edited, guess_files=False, told=sent.told)
                 text = _claimed(context, sent, LIMIT - len(notice) - 100)
             if text or notice:
-                _tell(stdout, "UserPromptSubmit", "\n\n".join(part for part in (CONTEXT_HEADER, notice, text) if part), sent)
+                message = "\n\n".join(part for part in (CONTEXT_HEADER, notice, text) if part)
+                if not _tell(stdout, "UserPromptSubmit", message, sent):
+                    return 0
         notice = ""
     except Exception:  # noqa: BLE001 - a hook must never break the session
         return 0
@@ -195,12 +206,13 @@ def _file_rules(chunks: list, rel: str, sent: Sent, room: int) -> str:
     lines, left = [], FILE_BUDGET
     room -= len(title) + 1
     for c in rules_for_file(chunks, rel):
-        text = c.render()
+        name, text = "rule " + c.id, c.render()
         if len(text) > LIMIT // 2:
+            name = "read hint for " + name
             text = f"{c.summary()} (too long to send: read {c.source})"
         line = f"- [{c.id}] {text}"
         cost = estimate_tokens(text)
-        if len(line) < room and (cost <= left or not lines) and sent.claim("rule " + c.id, c.render()):
+        if len(line) < room and (cost <= left or not lines) and sent.claim(name, text):
             lines.append(line)
             left -= cost
             room -= len(line) + 1
@@ -335,11 +347,10 @@ def file_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr, stdout: Te
         parts = [part for part in parts if part]
         if broken:
             # With exit code 2, Claude sees only this stream.
-            stderr.write("\n\n".join([broken, *parts]) + "\n")
-            stderr.flush()
-            sent.confirm()
-        elif parts:
-            _tell(stdout, "PostToolUse", "\n\n".join(parts), sent)
+            if not _deliver(stderr, "\n\n".join([broken, *parts]) + "\n", sent):
+                return 0
+        elif parts and not _tell(stdout, "PostToolUse", "\n\n".join(parts), sent):
+            return 0
         notice = ""
         if checked:
             _count_quietly(project, event, rel, checked, chunks)
