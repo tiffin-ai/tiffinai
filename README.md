@@ -81,7 +81,7 @@ jobs:
           trial: "true"
 ```
 
-The Action annotates changed lines and uses rules from the pull request's base branch by default. Rules introduced by a pull request begin applying to later pull requests once merged. Review workflow changes separately. See the [Action guide](docs/github-action.md).
+The Action annotates changed lines. By default it uses rules from the base branch, the branch the pull request goes to. A pull request can still change the workflow file, so review changes to `.github/`. Rules introduced by a pull request begin applying to later pull requests once merged. See the [Action guide](docs/github-action.md).
 
 ## Commands that rules run
 
