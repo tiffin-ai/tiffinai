@@ -105,7 +105,8 @@ def test_written_chunks_load_and_build(repo):
     text = (repo.root / ".context/imported/claude-md/store-money-integer-cents.md").read_text()
     assert "# Imported from CLAUDE.md" in text and "Set scope: global" in text
     # One field per line, even with no list in the frontmatter, so a reviewer can read and edit it.
-    assert "{" not in text and "\nid: store-money-integer-cents\n" in text and "\npriority: should\n" in text
+    frontmatter = "\n".join(line for line in text.split("---", 2)[1].splitlines() if not line.startswith("#"))
+    assert "{" not in frontmatter and "\nid: store-money-integer-cents\n" in frontmatter and "\npriority: should" in frontmatter
     sessions = (repo.root / ".context/imported/claude-md/sessions-trusted-without-calling-session.md").read_text()
     assert "\npaths: [app/auth/session.py]\n" in sessions and "It names" not in sessions
     module_map = (repo.root / ".context/imported/claude-md/module-map.md").read_text()

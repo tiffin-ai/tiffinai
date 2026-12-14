@@ -75,7 +75,7 @@ def rule_problems(chunk: Chunk) -> list[str]:
         else:
             try:
                 re.compile(str(enforce["pattern"]))
-            except re.error as exc:
+            except (re.error, OverflowError, RecursionError) as exc:
                 problems.append(f"grep pattern is not a valid regex: {exc}")
     return problems
 

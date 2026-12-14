@@ -17,7 +17,7 @@ from . import __version__, bench, contribution, outcome, rework, savings
 from .approval import Approvals, named_files, visible
 from .chunk import Chunk, load_chunks
 from .codex_usage import read_codex_ledger
-from .compile import BuildResult, build_rules
+from .compile import BuildResult, build_rules, refresh_rules, rule_notices
 from .contribution import in_ci
 from .evaluate import score_map
 from .export import TARGETS, export
@@ -60,18 +60,25 @@ def _project() -> Project:
 
 def _index(project: Project, need_chunks: bool = False, need_history: bool = False, fresh: bool = False) -> Index:
     """Open the index. ``fresh`` first catches the learned git history up with any new commits."""
-    if not project.db_path.exists():
+    if not project.has_rule_inputs:
         typer.secho("No index yet. Run `tiffinai init` (or `tiffinai build` and `tiffinai learn`).", fg="red", err=True)
         raise typer.Exit(1)
     index = Index(project.db_path)
-    if fresh:
-        n = refresh_history(project, index)
-        if n:
-            typer.secho(f"(read {n} commit{'s' if n != 1 else ''} from git history)", fg="cyan", err=True)
-    if need_history and index.commit_count() == 0:
-        typer.secho("No git history learned yet; run `tiffinai learn`. Using code search only.", fg="yellow", err=True)
-    if need_chunks and not index.all_chunks():
-        typer.secho("No rules indexed yet; run `tiffinai build`.", fg="yellow", err=True)
+    try:
+        refresh_rules(project, index)
+        if notice := rule_notices(project, index):
+            typer.secho(notice, fg="yellow", err=True)
+        if fresh:
+            n = refresh_history(project, index)
+            if n:
+                typer.secho(f"(read {n} commit{'s' if n != 1 else ''} from git history)", fg="cyan", err=True)
+        if need_history and index.commit_count() == 0:
+            typer.secho("No git history learned yet; run `tiffinai learn`. Using code search only.", fg="yellow", err=True)
+        if need_chunks and not index.all_chunks():
+            typer.secho("No rules indexed yet; run `tiffinai build`.", fg="yellow", err=True)
+    except Exception:
+        index.close()
+        raise
     return index
 
 
@@ -100,12 +107,9 @@ def init(
     result = build_rules(project)
     if _report_build(result):
         typer.echo(f"  indexed {len(result.chunks)} rules")
-    if project.is_git:
-        with Index(project.db_path) as index:
-            typer.echo(f"  learned from {learn_history(project, index)} commits of git history")
     typer.echo(
         "\nNext: run `tiffinai import` to bring in an existing CLAUDE.md or AGENTS.md, or edit .context/core.md.\n"
-        "Run `tiffinai build` after you change rules. The git history keeps itself up to date."
+        "Rules refresh automatically. Run `tiffinai build` to validate them. Git history is read when the map is needed."
     )
 
 
@@ -180,7 +184,7 @@ def import_cmd(
         return
     typer.secho(f"\nWrote {len(written)} file(s).", fg="green")
     typer.echo(
-        "Next: review them (they are drafts: check each type, priority and paths), then run `tiffinai build`.\n"
+        "Next: review the drafts and run `tiffinai build` to check them.\n"
         f"Then cut the imported text from {', '.join(plan.sources)}, or the agent reads it twice."
     )
 
@@ -231,7 +235,7 @@ def route(
 ) -> None:
     """Print the full context a task would get: core, starting map and rules."""
     project = _project()
-    with _index(project, fresh=True) as index:
+    with _index(project, fresh=not no_map) as index:
         context = build_context(project, index, task, file, budget, with_map=not no_map)
     typer.echo(context.render())
     typer.secho(f"\n(~{context.tokens} tokens of {budget} budget)", fg="cyan", err=True)

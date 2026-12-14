@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 
+from .compile import refresh_rules
 from .index import Index
 from .project import Project
 from .report import OWN_TOOLS, ProjectReport, own_lines
@@ -32,8 +33,9 @@ def mcp_tokens(project: Project) -> dict:
 
 
 def expected(project: Project) -> dict:
-    """What a session gets, from what is indexed now."""
+    """What a session gets, from the rules as they are now."""
     with Index(project.db_path) as index:
+        refresh_rules(project, index)
         chunks = index.all_chunks()
         always = essentials(project, index, lambda _name, _text: False)
     some = [c for c in chunks if not c.enforced and c.scope != "global"]

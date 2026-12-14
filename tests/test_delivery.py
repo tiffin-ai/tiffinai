@@ -2,7 +2,6 @@
 
 import io
 import json
-import os
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -19,7 +18,7 @@ from tiffinai.session import Sent
 from tiffinai.settings import set_map_with_prompts
 from tiffinai.text import estimate_tokens
 
-from .conftest import commit, write
+from .conftest import commit, git, write
 
 runner = CliRunner()
 TASK = "fix the session timeout in the login flow"
@@ -124,16 +123,138 @@ def test_what_could_not_be_written_is_sent_next_time(repo, claude):
     assert "Sessions expire" in claude.file("app/auth/login.py") and claude.file("app/auth/login.py") == ""
 
 
-def test_a_hook_that_was_stopped_halfway_holds_nothing_back_for_long(repo):
+@pytest.mark.parametrize("fault", ["short write", "flush failure"])
+@pytest.mark.parametrize("kind", ["prompt", "helper", "read", "blocking edit"])
+def test_a_failed_delivery_retries_a_changed_version(repo, claude, kind, fault):
+    class BrokenOutput(io.StringIO):
+        def write(self, text):
+            return super().write(text[:len(text) // 2] if fault == "short write" else text)
+
+        def flush(self):
+            if fault == "flush failure":
+                raise BrokenPipeError
+            super().flush()
+
+    event = {"session_id": "s1", "cwd": str(repo.root)}
+    rel = "app/auth/login.py"
+    if kind == "prompt":
+        deliver, hook, details = claude.prompt, prompt_hook, {"prompt": TASK}
+    elif kind == "helper":
+        deliver, hook = lambda: claude.helper("h1"), helper_hook
+        details = {"agent_id": "h1", "agent_type": "general-purpose"}
+    else:
+        tool = "Edit" if kind == "blocking edit" else "Read"
+        deliver, hook = lambda: claude.file(rel, tool), file_hook
+        details = {"tool_name": tool, "tool_input": {"file_path": rel}}
+        if tool == "Edit":
+            rule(repo, "no-print", "Use logging.", "enforce: {kind: grep, pattern: 'print'}")
+            write(repo.root, rel, "print(1)\n")
+
+    if hook is file_hook:
+        assert "Sessions expire" in deliver()
+        replacement = "New session timeout."
+        rule(repo, "auth", replacement, 'paths: ["app/auth/**"]')
+    else:
+        assert "Use pytest." in deliver()
+        replacement = "Use unittest."
+        write(repo.root, ".context/core.md", f"# Project core\n{replacement}\n")
+
+    stream = BrokenOutput()
+    streams = (stream, io.StringIO()) if kind == "blocking edit" else (
+        (io.StringIO(), stream) if hook is file_hook else (stream,)
+    )
+    assert hook(io.StringIO(json.dumps({**event, **details})), *streams) == 0
+    assert replacement in deliver()
+    assert replacement not in deliver()
+
+
+def test_a_core_read_hint_leaves_the_full_text_eligible_for_retry(repo, claude):
+    core = "# Project core\n" + "Current core. " * 640 + "\nEnd of the current core.\n"
+    write(repo.root, ".context/core.md", core)
+    for n in range(12):
+        write(repo.root, f".context/rules/broken-{n}.md", "---\nunclosed: [\n---\n")
+    first = claude.prompt()
+    assert "Read .context/core.md" in first and "End of the current core." not in first
+    assert "End of the current core." in claude.prompt()
+    assert "End of the current core." not in claude.prompt()
+
+
+def test_a_file_rule_read_hint_keeps_the_last_delivered_instructions(repo, claude):
+    path = repo.context_dir / "rules/auth.md"
+    original = path.read_bytes()
+    rel = "app/auth/login.py"
+    assert "Sessions expire" in claude.file(rel)
+    rule(repo, "auth", "Oversized text. " * 500, 'paths: ["app/auth/**"]')
+    assert "too long to send" in claude.file(rel)
+    assert claude.file(rel) == ""
+    path.write_bytes(original)
+    assert claude.file(rel) == ""
+
+
+def test_an_expired_hook_cannot_finish_a_new_hooks_claim(repo, monkeypatch):
     stopped = Sent(repo, "s1")
     assert stopped.claim("rule", "text")  # and then nothing: neither confirmed nor released
-    assert not Sent(repo, "s1").claim("rule", "text")  # it may still be writing
-    for file in stopped.folder.glob("*.wait"):
-        os.utime(file, (time.time() - 120, time.time() - 120))
     after = Sent(repo, "s1")
-    assert after.claim("rule", "text")
-    after.confirm()
-    assert Sent(repo, "s1").told("rule", "text") and not Sent(repo, "s1").claim("rule", "text")
+    try:
+        assert not after.claim("rule", "new text")
+        later = time.time() + 120
+        monkeypatch.setattr("tiffinai.session.time.time", lambda: later)
+        assert after.claim("rule", "new text")
+        stopped.confirm()
+        assert not after.told("rule", "new text")
+        after.confirm()
+        assert after.told("rule", "new text") and not after.claim("rule", "new text")
+        assert not after.told("rule", "text")
+    finally:
+        stopped.close()
+        after.close()
+
+
+def test_returning_to_a_branch_resends_restored_text_to_each_agent(repo, claude):
+    def write_version(version):
+        write(repo.root, ".context/core.md", f"# Core\nCore from {version}.\n")
+        rule(repo, "auth", f"Auth from {version}.", 'paths: ["app/auth/**"]')
+        rule(repo, "global", f"Global from {version}.")
+
+    git(repo.root, "switch", "-qc", "rules-a")
+    rule(repo, "stable-file", "Stable file rule.", 'paths: ["app/auth/**"]')
+    write_version("A")
+    git(repo.root, "add", "-f", "--", ".context")
+    git(repo.root, "commit", "-qm", "Keep rule version A")
+    git(repo.root, "switch", "-qc", "rules-b")
+    write_version("B")
+    git(repo.root, "add", "-f", "--", ".context")
+    git(repo.root, "commit", "-qm", "Keep rule version B")
+
+    for turn, version in enumerate(("A", "B", "A")):
+        git(repo.root, "switch", "-q", f"rules-{version.lower()}")
+        helper = {"agent_id": "h1", "agent_type": "general-purpose"}
+        main = claude.prompt() + claude.file("app/auth/login.py")
+        resumed = claude.helper("h1") + claude.file("app/auth/login.py", **helper)
+        for said in (main, resumed):
+            assert all(f"{kind} from {version}." in said for kind in ("Core", "Auth", "Global"))
+            assert ("Stable file rule." in said) == (turn == 0)
+            assert ("Ask before adding" in said) == (turn == 0)
+        fork = {"agent_id": "f1", "agent_type": "fork"}
+        if turn == 1:
+            assert claude.helper("f1", "fork") == claude.file("app/auth/login.py", **fork) == ""
+        elif turn == 2:
+            said = claude.file("app/auth/login.py", **fork)
+            assert all(f"{kind} from A." in said for kind in ("Core", "Auth", "Global"))
+            assert "Stable file rule." not in said and "Ask before adding" not in said
+
+
+def test_reverting_a_manual_edit_resends_the_rule_once(repo, claude):
+    path = repo.context_dir / "rules/auth.md"
+    original = path.read_bytes()
+    assert "Sessions expire" in claude.file("app/auth/login.py")
+    rule(repo, "auth", "New timeout.", 'paths: ["app/auth/**"]')
+    assert "New timeout." in claude.file("app/auth/login.py")
+    path.write_bytes(original)
+    with ThreadPoolExecutor(2) as pool:
+        said = "".join(pool.map(claude.file, ["app/auth/login.py", "app/auth/session.py"]))
+    assert said.count("Sessions expire") == 1 and "New timeout." not in said
+    assert claude.file("app/auth/login.py") == ""
 
 
 def test_a_failing_check_does_not_lose_the_rules(repo, claude, monkeypatch):
@@ -299,6 +420,14 @@ def test_a_fork_has_only_what_was_sent_before_it_started(claude):
     assert claude.helper("f1", "fork") == ""
     claude.file("app/auth/login.py")  # sent to the main conversation afterwards
     assert "Sessions expire" in claude.file("app/auth/login.py", agent_id="f1", agent_type="fork")
+
+
+def test_a_fork_resumed_after_an_upgrade_gets_the_current_rules(repo, claude):
+    claude.prompt()
+    old = Sent(repo, "s1", "old")
+    (old.folder / f"{old.who}.fork").touch()  # recorded before the parent's new delivery state
+    assert "Use pytest." in claude.helper("old", "fork")
+    assert claude.helper("old", "fork") == ""
 
 
 def test_the_helper_hook_never_fails(tmp_path, claude):

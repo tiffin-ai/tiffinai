@@ -7,6 +7,7 @@ try:  # mcp 2.x renamed FastMCP to MCPServer; the parts used here are the same i
 except ImportError:  # mcp 1.x
     from mcp.server.fastmcp import FastMCP
 
+from .compile import RULE_CORE, for_agent, inspect_rules, refresh_rules, rule_files, rule_notices
 from .contribution import make_plan, permission, run_plan, to_text
 from .history import refresh, render_map, task_map
 from .index import Index
@@ -31,39 +32,46 @@ CHECK_INSTRUCTIONS = " Call check before you finish, and fix every violation it 
 
 
 def has_enforced_rules(project: Project) -> bool:
-    if not project.db_path.exists():
-        return False
-    with Index(project.db_path) as index:
-        return any(c.enforced for c in index.all_chunks())
+    return bool(inspect_rules(rule_files(project)).enforced)
 
 
 def create_server(project: Project) -> FastMCP:
-    """``check`` is offered only if the project has rules to enforce: without any it can find nothing,
-    but agents call it all the same. (Rules added later are still enforced, by the edit hook.)"""
+    """Advertise ``check`` without prompting agents to call it in projects without enforced rules."""
     enforced = has_enforced_rules(project)
     instructions = MAP_INSTRUCTIONS if map_with_prompts(project) else INSTRUCTIONS
     server = FastMCP("tiffinai", instructions=instructions + (CHECK_INSTRUCTIONS if enforced else ""))
 
     def index(fresh: bool = False) -> Index:
-        if not project.db_path.exists():
+        if not project.has_rule_inputs:
             raise RuntimeError("No Tiffin AI index yet. Run `tiffinai init` first.")
         ix = Index(project.db_path)
-        if fresh:
-            refresh(project, ix)  # catch up with commits made since the last map
+        try:
+            refresh_rules(project, ix)
+            if fresh:
+                refresh(project, ix)
+        except Exception:
+            ix.close()
+            raise
         return ix
+
+    def with_notices(ix: Index, text: str) -> str:
+        notice = for_agent(rule_notices(project, ix))
+        return "\n\n".join(part for part in (notice, text) if part)
 
     @server.tool()
     def get_context(task: str, files: list[str] | None = None, budget: int = DEFAULT_BUDGET) -> str:
         """The files most likely to matter for a task, and the project rules that apply. Not needed for
         what a "Context from Tiffin AI" section already told you."""
         with index(fresh=True) as ix:
-            return build_context(project, ix, task, files, budget).render() or "No context found for this task."
+            text = build_context(project, ix, task, files, budget).render()
+            return with_notices(ix, text or "No context found for this task.")
 
     @server.tool()
     def map_files(task: str, k: int = 8) -> str:
         """Only the starting map: files and symbols similar past changes touched."""
         with index(fresh=True) as ix:
-            return render_map(task_map(project, ix, task, k=k)) or "No similar past changes found."
+            text = render_map(task_map(project, ix, task, k=k))
+            return with_notices(ix, text or "No similar past changes found.")
 
     @server.tool()
     def expand(chunk_id: str) -> str:
@@ -71,12 +79,12 @@ def create_server(project: Project) -> FastMCP:
         with index() as ix:
             chunk = ix.get_chunk(chunk_id)
             if not chunk:
-                return f"No chunk with id '{chunk_id}'."
+                return with_notices(ix, f"No chunk with id '{chunk_id}'.")
             linked = [ix.get_chunk(link) for link in chunk.links]
             text = f"[{chunk.id}] {chunk.render()}"
             if any(linked):
                 text += "\n\nLinked:\n" + "\n".join(f"- {c.summary()}" for c in linked if c)
-            return text
+            return with_notices(ix, text)
 
     @server.tool()
     def search(query: str, k: int = 5) -> str:
@@ -84,8 +92,10 @@ def create_server(project: Project) -> FastMCP:
         with index() as ix:
             hits = ix.search_chunks(query, k)
             chunks = [ix.get_chunk(chunk_id) for chunk_id, _ in hits]
-        return "\n".join(f"- {c.summary()}" for c in chunks if c) or "Nothing found."
+            text = "\n".join(f"- {c.summary()}" for c in chunks if c)
+            return with_notices(ix, text or "Nothing found.")
 
+    @server.tool()
     def check(files: list[str] | None = None, whole_files: bool = False) -> str:
         """Run the project's rules on what you changed since the main branch, in all files or the given ones.
         Fix every problem it lists. `whole_files` also looks at lines you did not change."""
@@ -95,13 +105,13 @@ def create_server(project: Project) -> FastMCP:
         except (ValueError, RuntimeError, OSError) as error:
             return f"Nothing was checked. {error}"
 
-    if enforced:
-        server.tool()(check)
-
     @server.resource("context://core")
     def core() -> str:
         """The project's always-on core notes."""
-        return project.core_text()
+        if not project.has_rule_inputs:
+            return ""
+        with index() as ix:
+            return with_notices(ix, ix.get_meta(RULE_CORE) or "")
 
     return server
 

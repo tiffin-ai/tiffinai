@@ -6,7 +6,7 @@
 - When a helper (subagent) starts: core.md and the rules for the whole project, which it has no other way
   to know. It starts with a context of its own, and doesn't see what went along with your prompts.
 
-Everything is sent once to each agent, and again after its conversation was compacted.
+Each rule is sent to each agent when its text changes or after its conversation was compacted.
 
 Hooks must never block the user because of a Tiffin AI problem, so every error
 is swallowed and the hook exits 0. Only real rule violations exit 2.
@@ -30,6 +30,7 @@ MIN_PROMPT_CHARS = 12
 # Claude Code gives an agent at most 10,000 characters from a hook. Of anything longer it gets the first
 # 2,000 and the name of a file, so a longer text has not been sent.
 LIMIT = 9_800
+NOTICE_LIMIT = 1_200
 # Claude Code starts these without the project's instructions, to keep looking things up cheap. So do we.
 # They still get the rules for the files they open.
 LEAN_HELPERS = ("Explore", "Plan", "web-fetch")
@@ -66,57 +67,95 @@ def _sent_to(project: Project, event: dict[str, Any]) -> Sent:
     return sent
 
 
-def _tell(stdout: TextIO, event_name: str, text: str, sent: Sent) -> None:
-    stdout.write(json.dumps({"hookSpecificOutput": {"hookEventName": event_name, "additionalContext": text}}))
-    stdout.flush()
+def _deliver(stream: TextIO, payload: str, sent: Sent) -> bool:
+    """Confirm reservations only once the complete output has been written and flushed."""
+    if stream.write(payload) != len(payload):
+        return False
+    stream.flush()
     sent.confirm()
+    return True
+
+
+def _tell(stdout: TextIO, event_name: str, text: str, sent: Sent) -> bool:
+    payload = json.dumps({"hookSpecificOutput": {"hookEventName": event_name, "additionalContext": text}})
+    return _deliver(stdout, payload, sent)
 
 
 def _claimed(context, sent: Sent, room: int = LIMIT - 100) -> str:
     """The text of a context, less what doesn't fit in ``room`` characters or another hook is sending already."""
-    core = context.core
+    core_name = "core"
     if len(context.render()) > room:
         context.map, context.overflow = [], []
-    if len(context.render()) > room and core:
+    if len(context.render()) > room and context.core:
         context.core = f"The project's core notes are too long to send. Read {CONTEXT_DIR}/{CORE_FILE} before you start."
+        core_name = "read hint for core"
     while context.picked and len(context.render()) > room:
         context.picked.pop()
-    if not core.strip() or not sent.claim("core", core):
+    if not context.core.strip() or not sent.claim(core_name, context.core):
         context.core = ""
-    context.picked = [p for p in context.picked if sent.claim(p.chunk.id, p.chunk.render())]
+    context.picked = [p for p in context.picked if sent.claim("rule " + p.chunk.id, p.chunk.render())]
     context.overflow = [p for p in context.overflow if sent.claim("summary of " + p.chunk.id, p.chunk.summary())]
     return context.render().strip()
 
 
 def prompt_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> int:
     """UserPromptSubmit: add the rules for the task as extra context, and the starting map if it is on."""
-    sent = None
+    sent, notice = None, ""
     try:
         event = _read_event(stdin)
         prompt = str(event.get("prompt") or "")
-        if len(prompt.strip()) < MIN_PROMPT_CHARS:
-            return 0
         project = Project.find(event.get("cwd") or None)
-        if not project.db_path.exists():
+        if not project.has_rule_inputs:
             return 0
+        from .compile import refresh_rules
         from .route import build_context
         from .settings import map_with_prompts
 
         sent = _sent_to(project, event)
         with_map = map_with_prompts(project)
         with Index(project.db_path) as index:
-            if with_map:
-                _refresh_quietly(project, index)
-            edited = edited_files(project, event.get("session_id"))
-            context = build_context(project, index, prompt, with_map=with_map, edited=edited, guess_files=False, told=sent.told)
-        if text := _claimed(context, sent):
-            _tell(stdout, "UserPromptSubmit", f"{CONTEXT_HEADER}\n\n{text}", sent)
+            refresh_rules(project, index)
+            notice = _notice(project, index, event)
+            text = ""
+            if len(prompt.strip()) >= MIN_PROMPT_CHARS:
+                if with_map:
+                    _refresh_quietly(project, index)
+                edited = edited_files(project, event.get("session_id"))
+                context = build_context(project, index, prompt, with_map=with_map, edited=edited, guess_files=False, told=sent.told)
+                text = _claimed(context, sent, LIMIT - len(notice) - 100)
+            if text or notice:
+                message = "\n\n".join(part for part in (CONTEXT_HEADER, notice, text) if part)
+                if not _tell(stdout, "UserPromptSubmit", message, sent):
+                    return 0
+        notice = ""
     except Exception:  # noqa: BLE001 - a hook must never break the session
         return 0
     finally:
-        if sent:
-            sent.release()
+        _clean_up(project if notice else None, sent)
     return 0
+
+
+def _notice(project: Project, index: Index, event: dict[str, Any]) -> str:
+    """What is wrong with the rule files, said once. Only to the main conversation: the user reads that, and
+    not what a helper is told."""
+    if event.get("agent_id"):
+        return ""
+    from .compile import for_agent, rule_notices
+
+    return for_agent(rule_notices(project, index, NOTICE_LIMIT))
+
+
+def _clean_up(unsaid: Project | None, sent: Sent | None) -> None:
+    """After a hook: what didn't go out may go out next time. ``unsaid``: the project whose notice didn't."""
+    if sent:
+        sent.close()
+    if unsaid:
+        try:
+            from .compile import forget_notices
+
+            forget_notices(unsaid)
+        except Exception:  # noqa: BLE001 - `tiffinai check` says it too
+            pass
 
 
 def helper_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> int:
@@ -125,19 +164,22 @@ def helper_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> int:
     try:
         event = _read_event(stdin)
         project = Project.find(event.get("cwd") or None)
-        if not project.db_path.exists() or not event.get("agent_id") or not event.get("agent_type"):
+        if not project.has_rule_inputs or not event.get("agent_id") or not event.get("agent_type"):
             return 0
+        from .compile import refresh_rules
+
         sent = _sent_to(project, event)
         if not _lacks_essentials(event, sent):
             return 0
         with Index(project.db_path) as index:
+            refresh_rules(project, index)
             if text := _essentials(project, index, sent):
                 _tell(stdout, "SubagentStart", f"{CONTEXT_HEADER}\n\n{text}", sent)
     except Exception:  # noqa: BLE001 - likewise
         return 0
     finally:
         if sent:
-            sent.release()
+            sent.close()
     return 0
 
 
@@ -164,12 +206,13 @@ def _file_rules(chunks: list, rel: str, sent: Sent, room: int) -> str:
     lines, left = [], FILE_BUDGET
     room -= len(title) + 1
     for c in rules_for_file(chunks, rel):
-        text = c.render()
+        name, text = "rule " + c.id, c.render()
         if len(text) > LIMIT // 2:
+            name = "read hint for " + name
             text = f"{c.summary()} (too long to send: read {c.source})"
         line = f"- [{c.id}] {text}"
         cost = estimate_tokens(text)
-        if len(line) < room and (cost <= left or not lines) and sent.claim(c.id, c.render()):
+        if len(line) < room and (cost <= left or not lines) and sent.claim(name, text):
             lines.append(line)
             left -= cost
             room -= len(line) + 1
@@ -185,10 +228,11 @@ class _Checked:
     clean: bool = False  # the file is the same as in that commit
 
 
-def _check_edit(project: Project, chunks: list, rel: str) -> _Checked:
-    """Check a file's lines that are new since the last commit."""
+def _check_edit(project: Project, chunks: list, rel: str, rejected: list[str]) -> _Checked:
+    """Check a file's lines that are new since the last commit. ``rejected``: rules that can't be read."""
     from .approval import Approvals
     from .changes import changes_since, whole_file
+    from .chunk import Chunk
     from .checks import check
 
     head = ""
@@ -200,16 +244,21 @@ def _check_edit(project: Project, chunks: list, rel: str) -> _Checked:
         whole = whole_file(project, rel)  # nothing to compare with: all of it is new
         changes = [whole] if whole else []
     result = check(project, chunks, changes, Approvals(project).allows)
-    return _Checked(result, head, all(c.aside for c in changes))
+    clean = all(c.aside for c in changes)
+    if not clean:
+        # Nobody can say which files a broken rule is about, so no edit counts as fully checked until it is mended.
+        result.unchecked += [Chunk(name, "", "", enforce={"kind": "unknown"}) for name in rejected]
+    return _Checked(result, head, clean)
 
 
-def _also_found(result, sent: Sent, room: int) -> str:
+def _also_found(project: Project, result, sent: Sent, room: int) -> str:
     """What else the agent should know about its edit: commands that may not run, what rules on trial found,
     and old problems. Of the last, only those that fit in ``room`` characters are said, and count as said."""
+    from .approval import fingerprint
     from .checks import ELSEWHERE
 
     parts = []
-    if waiting := [c for c in result.waiting if sent.claim("waiting " + c.id, c.command)]:
+    if waiting := [c for c in result.waiting if sent.claim("waiting " + c.id, fingerprint(project, c))]:
         names = ", ".join(c.id for c in waiting)
         parts.append(f"Not checked: {names}. {UNALLOWED} Only they can, with `tiffinai approve` in a terminal.")
         room -= len(parts[-1]) + 2
@@ -223,8 +272,9 @@ def _also_found(result, sent: Sent, room: int) -> str:
     room -= len(title)
     old = []
     for v in result.elsewhere:
-        line = f"- {v}"
-        if len(line) < room and sent.claim("elsewhere", str(v)):
+        problem = str(v)
+        line = f"- {problem}"
+        if len(line) < room and sent.claim("elsewhere " + problem, problem):
             old.append(line)
             room -= len(line) + 1
     if old:
@@ -249,6 +299,7 @@ def file_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr, stdout: Te
     """PostToolUse on reading or changing a file: send the rules for such files, once. After a change,
     also note the file for later maps and run the enforced rules on it; exit 2 to show violations."""
     sent = checked = None
+    notice = ""
     try:
         event = _read_event(stdin)
         tool_input = event.get("tool_input") or {}
@@ -256,8 +307,10 @@ def file_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr, stdout: Te
         if not file_path:
             return 0
         project = Project.find(event.get("cwd") or None)
-        if not project.db_path.exists():
+        if not project.has_rule_inputs:
             return 0
+        from .compile import refresh_rules, rejected_rules
+
         rel = project.rel(str(file_path))
         changed = event.get("tool_name") != "Read"
         if changed:
@@ -267,38 +320,45 @@ def file_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr, stdout: Te
                 pass
         sent = _sent_to(project, event)
         with Index(project.db_path) as index:
+            refresh_rules(project, index)
             chunks = index.all_chunks()
             broken, parts, room = "", [], LIMIT
-            if changed and any(c.enforced for c in chunks):
+            rejected = rejected_rules(index)
+            if changed and (rejected or any(c.enforced for c in chunks)):
                 try:
-                    checked = _check_edit(project, chunks, rel)
+                    checked = _check_edit(project, chunks, rel, rejected)
                     if checked.result.blocking:
                         broken = f"{BROKEN} Fix them before continuing:\n" + "\n".join(f"- {v}" for v in checked.result.blocking)
                         room -= len(broken) + 2
-                    parts.append(_also_found(checked.result, sent, room))
+                    parts.append(_also_found(project, checked.result, sent, room))
                 except Exception:  # noqa: BLE001 - the rules still go out if a check fails
                     sent.release()
+            if room - sum(map(len, parts)) > NOTICE_LIMIT + 200:
+                try:
+                    notice = _notice(project, index, event)
+                    parts.append(notice)
+                except Exception:  # noqa: BLE001 - a notice must not suppress a violation
+                    pass
             claimed = len(sent.claimed)
             try:
-                parts.append(_rules_to_send(project, index, chunks, event, rel, sent, room - sum(map(len, parts)) - 2))
+                parts.append(_rules_to_send(project, index, chunks, event, rel, sent, room - sum(map(len, parts)) - 4))
             except Exception:  # noqa: BLE001 - and a violation is still reported if the rules can't be read
                 sent.release(claimed)
         parts = [part for part in parts if part]
         if broken:
             # With exit code 2, Claude sees only this stream.
-            stderr.write("\n\n".join([broken, *parts]) + "\n")
-            stderr.flush()
-            sent.confirm()
-        elif parts:
-            _tell(stdout, "PostToolUse", "\n\n".join(parts), sent)
+            if not _deliver(stderr, "\n\n".join([broken, *parts]) + "\n", sent):
+                return 0
+        elif parts and not _tell(stdout, "PostToolUse", "\n\n".join(parts), sent):
+            return 0
+        notice = ""
         if checked:
             _count_quietly(project, event, rel, checked, chunks)
         return 2 if broken else 0
     except Exception:  # noqa: BLE001
         return 0
     finally:
-        if sent:
-            sent.release()
+        _clean_up(project if notice else None, sent)
 
 
 def _rules_to_send(project: Project, index: Index, chunks: list, event: dict[str, Any], rel: str, sent: Sent, room: int) -> str:

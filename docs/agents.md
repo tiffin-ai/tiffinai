@@ -9,7 +9,7 @@ Besides checking rules, Tiffin AI can give a coding agent context: the text of a
 In the repo you want to use it with:
 
 ```bash
-tiffinai init      # creates .context/, hooks and the MCP server, indexes the rules, learns the git history
+tiffinai init      # creates .context/, configures hooks and MCP, and indexes the rules
 tiffinai import    # optional: bring in an existing CLAUDE.md or AGENTS.md
 tiffinai map "users get logged out after the session times out"
 ```
@@ -43,8 +43,9 @@ It takes 200 to 500 tokens per prompt. When it is off, its room stays empty: no 
 
 ## What is sent, and when it is sent again
 
-- **Everything is sent once** to each agent. What it already has takes no room from what it doesn't.
-- **Only what went out counts as sent.** If a hook is stopped or fails halfway, its rules come next time. Claude Code passes on at most 10,000 characters per hook, so what doesn't fit comes with the next file, and a rule of more than about 5,000 characters is replaced by a line that says where to read it.
+- **Each agent gets a rule again when its text changes.** This also applies to `core.md` and to restored text after an edit or branch switch. Rules whose text matches what the agent last received stay out of the next message.
+- **Removing a rule does not send a notice.** An agent may still have the earlier text in its conversation.
+- **Only fully written and flushed output counts as sent.** If a hook stops or its output fails, the next eligible hook retries the rules. Claude Code passes on at most 10,000 characters per hook, so text that exceeds the available room can come in a later hook. A read hint for a long rule counts as delivery of the hint alone.
 - **After a compaction** it is all sent again when next needed. `core.md` and the rules for the whole project come back with the next file Claude opens, without waiting for your next prompt.
 - **Going back in a conversation** (`/rewind`) is not noticed: a rule that was sent after the point you go back to is not sent again until the next compaction or session.
 
@@ -55,9 +56,10 @@ It takes 200 to 500 tokens per prompt. When it is off, its room stays empty: no 
 
 There is nothing to keep up by hand:
 
-- **New commits are picked up on their own.** The prompt hook (with the map on), the MCP tools and `map`/`route`/`explain` read any commits added since the last run. A rebase or a switch to an unrelated branch triggers a full relearn. `tiffinai learn` still forces one.
+- **History is read when the starting map is needed.** The prompt hook (with the map on), MCP's `get_context` and `map_files`, and the CLI map commands then pick up new commits. A rebase or a switch to an unrelated branch triggers a full relearn. `tiffinai learn` still forces one.
 - **The map follows the agent's edits.** Once the agent has edited files in a session, later prompts favour files that changed alongside them in the past, and leave out the files it already has.
-- **Rules are the exception:** run `tiffinai build` after you change `.context/`.
+- **Rules follow the checked-out files.** Hooks and MCP compare the names and contents in `.context/` when they run. Edits, additions, deletions, pulls, merges and branch switches take effect on the next use, whichever Git client you use. A fresh clone with `.context/` builds the rule index on first use. `tiffinai build` remains the way to validate the files and manually rebuild the index.
+- **Broken or unsafe rule files are skipped.** The agent is asked to tell you about each problem once per checkout. Helpers are not told, as you don't see what they read. Until the file is mended, no edit counts as fully checked in `tiffinai rework`, because nobody can say which files the rule is about. `tiffinai check` lists skipped rules in its “Not checked” results, and `tiffinai build` reports validation errors each time you run it.
 
 **With the map on, describe the change in your prompt.** The map is built from your words, so "the jobs page still shows removed vacancies" gets a good one. "Continue with my Jira tickets" has nothing to go on: Tiffin AI then adds no map, rather than guessing from words like "remaining" or "parts". For ticket-driven work, paste the ticket's title and summary, or tell the agent to call the `get_context` tool with each ticket's summary once it has read it.
 
@@ -85,7 +87,7 @@ Options: `-n` (how many changes, default 40), `-k` (map size), `--full-message` 
 
 `get_context`, `map_files`, `expand`, `search`, `check`, and the `context://core` resource.
 
-`check` is offered only when the project has enforced rules. Claude is also told not to call `get_context` for rules that the hooks send anyway. Both exist because every needless call costs a turn.
+`check` is available for the whole MCP session, including when enforced rules are first added after the server started. Tiffin AI only recommends calling it at startup if the project already has enforced rules.
 
 ## Security
 

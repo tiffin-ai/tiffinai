@@ -102,6 +102,8 @@ Call `sign_in()` to log someone in. `old_login()` is only there for the mobile a
 
 Contributors see the `message` at the line and the `why` below it. `tiffinai build` checks your rule files for mistakes, and `tiffinai replay use-sign-in` replays the finished rule. Everything a rule can hold is in [docs/rules.md](docs/rules.md).
 
+Hooks and MCP pick up the checked-out `.context/` files automatically, including on first use in a fresh clone. Git history is read when the starting map is needed. Use `tiffinai build` to validate the rule files and manually rebuild the index.
+
 ### 3. Start on trial
 
 `mode: trial` reports what the rule finds and blocks nothing. Delete the line when you trust the rule. To put every rule on trial at once, use `tiffinai check --trial` or the action's `trial` setting.

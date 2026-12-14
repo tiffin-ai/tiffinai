@@ -59,13 +59,18 @@ def test_prompt_hook_sees_new_commits_without_learn(repo, monkeypatch):
     assert "app/billing/refund.py" in context
 
 
-def test_init_builds_and_learns(repo, monkeypatch):
+def test_init_builds_and_the_first_map_learns(repo, monkeypatch):
     monkeypatch.chdir(repo.root)
     r = runner.invoke(app, ["init"])
     assert r.exit_code == 0, r.output
-    assert "indexed 0 rules" in r.output and "learned from 5 commits" in r.output  # samples don't load
+    assert "indexed 0 rules" in r.output  # samples don't load
+    with Index(repo.db_path) as index:
+        assert index.commit_count() == 0
+    assert runner.invoke(app, ["route", "session timeout in login", "--no-map"]).exit_code == 0
+    with Index(repo.db_path) as index:
+        assert index.commit_count() == 0
     r = runner.invoke(app, ["map", "session timeout in login"])  # no build or learn needed
-    assert r.exit_code == 0 and "app/auth/session.py" in r.output and "No git history" not in r.output
+    assert r.exit_code == 0 and "app/auth/session.py" in r.output and "read 5 commits from git history" in r.output
 
     commit(repo.root, "Add refund handling to billing", REFUND, T + 5 * 86400)
     r = runner.invoke(app, ["map", "refund handling for billing"])

@@ -16,7 +16,7 @@ from pathlib import Path, PurePosixPath
 
 import yaml
 
-from . import scope
+from . import provenance, scope
 from .chunk import Chunk, ChunkError, _as_list, load_chunks, split_frontmatter
 from .export import END, PREFIX, START
 from .project import CONTEXT_DIR, Project
@@ -75,6 +75,7 @@ class Source:
     paths: list[str] = field(default_factory=list)
     always: bool = False  # Cursor's alwaysApply: keep sending it on every task
     description: str = ""
+    checksum: str = ""
 
 
 def _rules_dir_at(parts: tuple[str, ...]) -> int:
@@ -150,7 +151,7 @@ def _clean_source(text: str) -> str:
 def load_source(project: Project, rel: str) -> Source:
     p = PurePosixPath(rel)
     text = (project.root / rel).read_text(encoding="utf-8", errors="replace")
-    src = Source(rel=rel, text="", folder=_load_folder(p), is_rule_file=_rules_dir_at(p.parts) >= 0)
+    src = Source(rel=rel, text="", folder=_load_folder(p), is_rule_file=_rules_dir_at(p.parts) >= 0, checksum=provenance.digest(text))
     if src.is_rule_file:
         try:
             meta, text = split_frontmatter(text)
@@ -614,6 +615,7 @@ class Draft:
     origin: str  # e.g. 'CLAUDE.md, bullet "Module map"'
     status: str = "new"  # new | overwrite | exists (left alone)
     mentions: list[str] = field(default_factory=list)  # files it names and may be about: no paths were set
+    source_hashes: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -622,6 +624,7 @@ class ImportPlan:
     drafts: list[Draft] = field(default_factory=list)
     core: str = ""  # the new core.md ("" = leave core.md alone)
     core_from: list[str] = field(default_factory=list)
+    core_sources: dict[str, str] = field(default_factory=dict)
     duplicates: list[str] = field(default_factory=list)
     pointers: list[str] = field(default_factory=list)  # skipped: they only point at instruction files
 
@@ -702,8 +705,10 @@ def plan_import(project: Project, sources: list[str] | None = None, force: bool 
     existing, _ = load_chunks(project.context_dir, project.root)
     known_ids = {c.id: c.source for c in existing}
     core_now = project.core_text()
-    core_writable = not project.core_file.exists() or core_now.strip() == CORE_TEMPLATE.strip()
-    core_key = "" if core_writable else _norm(core_now)
+    core_body, prior_sources, core_hash = provenance.unpack(core_now)
+    replace_core = force and bool(prior_sources) and prior_sources.keys() <= set(rels) and provenance.digest(core_body) == core_hash
+    core_writable = not project.core_file.exists() or core_now.strip() == CORE_TEMPLATE.strip() or replace_core
+    core_key = "" if core_writable else _norm(core_body)
     core_units: list[Unit] = []
     core_used = 0
     seen: dict[str, str] = {}
@@ -730,6 +735,7 @@ def plan_import(project: Project, sources: list[str] | None = None, force: bool 
             cost = estimate_tokens(unit.body) + 2
             if unit.core and core_writable and not src.is_rule_file and not src.folder and core_used + cost <= CORE_BUDGET:
                 core_units.append(unit)
+                plan.core_sources[rel] = src.checksum
                 plan.core_from.append(origin)
                 core_used += cost
                 continue
@@ -755,10 +761,12 @@ def plan_import(project: Project, sources: list[str] | None = None, force: bool 
                 why=why,
             )
             status = "new" if not (project.root / target).exists() else ("overwrite" if force else "exists")
-            plan.drafts.append(Draft(chunk, origin, status, mentions))
+            plan.drafts.append(Draft(chunk, origin, status, mentions, {rel: src.checksum}))
 
     if core_units:
         plan.core = _render_core(core_units)
+    elif replace_core:
+        plan.core = CORE_TEMPLATE
     return plan
 
 
@@ -775,6 +783,8 @@ def names(files: list[str], limit: int = 3) -> str:
 def render_chunk_file(draft: Draft) -> str:
     c = draft.chunk
     notes = [f"# Imported from {draft.origin} by `tiffinai import`. Check type, priority and paths."]
+    if draft.source_hashes:
+        notes.append(f"# Tiffin import: {provenance.marker({'sources': draft.source_hashes})}")
     if c.paths:
         notes.append("# Sent when the agent first opens a file that matches its paths.")
     elif c.scope == "path":
@@ -800,6 +810,10 @@ def apply_import(project: Project, plan: ImportPlan) -> list[Path]:
         written.append(path)
     if plan.core:
         project.core_file.parent.mkdir(parents=True, exist_ok=True)
-        project.core_file.write_text(plan.core, encoding="utf-8")
+        core = plan.core
+        if plan.core_sources:
+            note = provenance.marker({"sources": plan.core_sources, "core": provenance.digest(core)})
+            core += f"<!-- Tiffin import: {note} -->\n"
+        project.core_file.write_text(core, encoding="utf-8")
         written.append(project.core_file)
     return written

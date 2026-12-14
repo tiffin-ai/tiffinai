@@ -94,7 +94,9 @@ def split_frontmatter(text: str) -> tuple[dict[str, Any], str]:
     lines = text.splitlines()
     for i in range(1, len(lines)):
         if lines[i].strip() == "---":
-            meta = yaml.safe_load("\n".join(lines[1:i])) or {}
+            meta = yaml.safe_load("\n".join(lines[1:i]))
+            if meta is None:
+                meta = {}
             if not isinstance(meta, dict):
                 raise ChunkError("frontmatter must be a mapping")
             return meta, "\n".join(lines[i + 1 :]).strip("\n")
@@ -158,7 +160,7 @@ def load_chunks_at(root: Path, rev: str) -> tuple[list[Chunk], list[str]]:
     errors: list[str] = []
     for rel, data in sorted(files_at(root, rev, CONTEXT_DIR).items()):
         name = PurePosixPath(rel).name
-        if not rel.endswith(".md") or rel == f"{CONTEXT_DIR}/{CORE_FILE}" or name.startswith("_"):
+        if data is None or not rel.endswith(".md") or rel == f"{CONTEXT_DIR}/{CORE_FILE}" or name.startswith("_"):
             continue
         try:
             chunks.append(parse_text(data.decode("utf-8").replace("\r\n", "\n"), rel))
