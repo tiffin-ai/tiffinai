@@ -17,6 +17,8 @@ tiffinai --help
 
 With pipx, use `pipx install tiffinboxai==0.4.3` instead. To run a one-off check, use `uvx --from tiffinboxai==0.4.3 tiffinai check`.
 
+**Upgrading on Windows.** Close Claude Code and Codex before you run `uv tool upgrade tiffinboxai` (or install the new version). While an agent is open, its hooks or MCP server keep `tiffinai.exe` in use, and the upgrade fails with "file in use" or "access denied". Close them, upgrade, then open the agent again.
+
 ## Check your contribution
 
 Run this in a clone that already has project rules:
