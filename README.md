@@ -8,14 +8,14 @@ The checker uses patterns and commands you approve. It runs without a model, API
 
 ## Install
 
-You need Python 3.10 or later and Git. The [PyPI package](https://pypi.org/project/tiffinboxai/0.4.2/) is named **tiffinboxai**. The command is **tiffinai**.
+You need Python 3.10 or later and Git. The [PyPI package](https://pypi.org/project/tiffinboxai/0.4.3/) is named **tiffinboxai**. The command is **tiffinai**.
 
 ```bash
-uv tool install tiffinboxai==0.4.2
+uv tool install tiffinboxai==0.4.3
 tiffinai --help
 ```
 
-With pipx, use `pipx install tiffinboxai==0.4.2` instead. To run a one-off check, use `uvx --from tiffinboxai==0.4.2 tiffinai check`.
+With pipx, use `pipx install tiffinboxai==0.4.3` instead. To run a one-off check, use `uvx --from tiffinboxai==0.4.3 tiffinai check`.
 
 ## Check your contribution
 
@@ -76,7 +76,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: tiffin-ai/tiffinai@v0.4.2
+      - uses: tiffin-ai/tiffinai@v0.4.3
         with:
           trial: "true"
 ```
@@ -89,16 +89,16 @@ Pattern checks read files. `lint` and `script` checks run commands supplied by t
 
 ## Coding agents
 
+Run `tiffinai init` once in the project. It sets up Claude Code and Codex, indexes existing instruction files and enables automatic refresh. Review and commit the generated project configuration so collaborators can use it in their clones. Each developer needs `tiffinai` on their agent's PATH and may have to approve the project hooks or MCP server in their agent.
+
 | Agent | Available integration |
 | --- | --- |
 | Claude Code | `tiffinai init` configures project hooks and MCP. Hooks deliver rules and give feedback on supported edits. |
 | Cursor | Export native rules with `tiffinai export -t cursor`. Configure the stdio MCP server separately to let Cursor call its tools. |
-| Codex | Export `AGENTS.md` with `tiffinai export -t agents`. Configure stdio MCP separately to let Codex call its tools. |
+| Codex | `tiffinai init` configures project hooks and MCP. Hooks supply context with prompts and show you rule findings at the end of a turn. Codex asks you to review the hooks once with `/hooks`. |
 | Other agents | Any agent with shell access can run `tiffinai check`. MCP clients that support local stdio can call the server if configured. |
 
-`init` writes project files. Its built-in hook setup targets Claude Code. Review the generated files before committing them. See [agent setup](https://github.com/tiffin-ai/tiffinai/blob/master/docs/agents.md) for MCP configuration and scope.
-
-**Automatic refresh.** Hooks and MCP read the checked-out rules on first use and pick up rule edits, additions, deletions and branch switches on their next use. The CLI check reads rules directly. Exported files are snapshots and need another export after changes.
+**Automatic refresh.** Hooks and MCP also read the project's own instruction files, such as `CLAUDE.md`, `AGENTS.md` and Cursor rules, and follow their changes, branch switches included. Each agent gets only what it doesn't read itself: Codex gets `CLAUDE.md`, Claude Code an `AGENTS.md` that its `CLAUDE.md` doesn't include, and both get Cursor's rules. The files themselves and anything you imported by hand stay as they are. See [agent setup](https://github.com/tiffin-ai/tiffinai/blob/master/docs/agents.md) for setup options and scope.
 
 **Rework reports.** `tiffinai rework` counts checked Claude Code edits, repeated rule violations and fixes observed within the same request. It starts collecting when the hooks are active. It stores local counts and hashes, with rule IDs and agent types. See [what is recorded and how to disable it](https://github.com/tiffin-ai/tiffinai/blob/master/docs/measuring.md#rework).
 

@@ -27,13 +27,16 @@ from .history import render_map, task_map
 from .hooks import file_hook, helper_hook, prompt_hook
 from .importer import apply_import, expand_sources, names, plan_import
 from .index import Index
-from .install import install_claude_hooks, install_mcp_config
+from .install import install_claude_hooks, install_codex_hooks, install_codex_mcp, install_mcp_config
 from .project import CACHE_DIR, Project
 from .replay import ReplayError, find_rule, pattern_rule, replay
 from .report import analyse, analyse_all, claude_folders, claude_projects, latest_transcript
 from .route import DEFAULT_BUDGET, build_context
 from .scaffold import init_project
-from .settings import counting, map_with_prompts, own_file, project_file, set_counting, set_map_with_prompts
+from .settings import (
+    auto_import_enabled, configure_auto_import, counting, map_with_prompts, own_file, project_file,
+    set_counting, set_map_with_prompts,
+)
 from .text import estimate_tokens
 
 app = typer.Typer(
@@ -90,27 +93,39 @@ def version() -> None:
 
 @app.command()
 def init(
-    hooks: bool = typer.Option(True, help="Add Claude Code hooks to .claude/settings.json."),
-    mcp: bool = typer.Option(True, help="Register the MCP server in .mcp.json."),
+    hooks: bool = typer.Option(True, help="Configure project hooks for Claude Code and Codex."),
+    mcp: bool = typer.Option(True, help="Register the project MCP server for Claude Code and Codex."),
+    codex: bool = typer.Option(True, help="Include the Codex project configuration."),
+    auto_import: Optional[bool] = typer.Option(None, "--auto-import/--no-auto-import", help="Keep agent context in sync with existing instruction files."),
     codeowner: Optional[str] = typer.Option(None, help="GitHub user or team that must review .context/ changes, e.g. @you."),
 ) -> None:
-    """Set up .context/ with starter files, and connect Claude Code."""
+    """Set up the project and connect Claude Code and Codex in one step."""
     project = _project()
-    notes = init_project(project, codeowner)
-    if hooks and install_claude_hooks(project):
-        notes.append("added Tiffin AI hooks to .claude/settings.json")
-    if mcp and install_mcp_config(project):
-        notes.append("registered the tiffinai MCP server in .mcp.json")
+    try:
+        notes = init_project(project, codeowner)
+        configure_auto_import(project, auto_import)
+        if hooks and install_claude_hooks(project):
+            notes.append("added Claude Code hooks to .claude/settings.json")
+        if mcp and install_mcp_config(project):
+            notes.append("registered the tiffinai MCP server in .mcp.json")
+        if codex and mcp and install_codex_mcp(project):
+            notes.append("registered the tiffinai MCP server in .codex/config.toml")
+        if codex and hooks and install_codex_hooks(project):
+            notes.append("added Codex hooks to .codex/hooks.json")
+    except (OSError, RuntimeError, ValueError) as error:
+        typer.secho(f"Setup could not finish: {error}", fg="red")
+        raise typer.Exit(1) from None
     for note in notes or ["already set up; nothing to change"]:
         typer.echo(f"  {note}")
 
     result = build_rules(project)
-    if _report_build(result):
-        typer.echo(f"  indexed {len(result.chunks)} rules")
-    typer.echo(
-        "\nNext: run `tiffinai import` to bring in an existing CLAUDE.md or AGENTS.md, or edit .context/core.md.\n"
-        "Rules refresh automatically. Run `tiffinai build` to validate them. Git history is read when the map is needed."
-    )
+    if not _report_build(result):
+        raise typer.Exit(1)
+    typer.echo(f"  indexed {len(result.chunks)} rules")
+    if auto_import_enabled(project):
+        typer.echo("Existing instruction files and .context/ rules refresh automatically.")
+    if hooks or mcp:
+        typer.echo("Open an agent from this checkout. Approve its project server or hooks if prompted.")
 
 
 def _report_build(result: BuildResult) -> bool:
@@ -900,6 +915,20 @@ def dashboard(
 def hook_prompt() -> None:
     """UserPromptSubmit hook."""
     raise typer.Exit(prompt_hook(sys.stdin, sys.stdout))
+
+
+@hook_app.command("codex-prompt")
+def hook_codex_prompt() -> None:
+    """UserPromptSubmit hook for Codex."""
+    raise typer.Exit(prompt_hook(sys.stdin, sys.stdout, agent="codex"))
+
+
+@hook_app.command("codex-stop")
+def hook_codex_stop() -> None:
+    """Stop hook for Codex."""
+    from .hooks import codex_stop_hook
+
+    raise typer.Exit(codex_stop_hook(sys.stdin, sys.stdout))
 
 
 @hook_app.command("subagent-start")

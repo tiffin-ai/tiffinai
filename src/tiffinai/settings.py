@@ -1,4 +1,4 @@
-"""The two things you can switch on and off.
+"""Project automation settings and the user's rework setting.
 
 Whether the starting map goes along with every prompt belongs to the project, so it is kept in
 `.context/settings.json` and shared with the repository. Whether edits are counted for `tiffinai rework`
@@ -14,7 +14,7 @@ from pathlib import Path
 from .project import CACHE_DIR, Project
 
 SETTINGS_FILE = "settings.json"
-MAP, REWORK = "map_with_prompts", "count_rework"
+MAP, REWORK, AUTO_IMPORT = "map_with_prompts", "count_rework", "auto_import"
 
 
 def _load(path: Path) -> dict:
@@ -56,6 +56,22 @@ def map_with_prompts(project: Project) -> bool:
 
 def set_map_with_prompts(project: Project, on: bool) -> None:
     _set(project_file(project), MAP, on)
+
+
+def auto_import_enabled(project: Project) -> bool:
+    try:
+        return _load(project_file(project)).get(AUTO_IMPORT) is True
+    except ValueError:
+        return False
+
+
+def configure_auto_import(project: Project, enabled: bool | None) -> None:
+    path = project_file(project)
+    current = _load(path).get(AUTO_IMPORT)
+    if enabled is None:
+        enabled = current if isinstance(current, bool) else True
+    if current is not enabled:
+        _set(path, AUTO_IMPORT, enabled)
 
 
 def counting(home: Path | None = None) -> bool:

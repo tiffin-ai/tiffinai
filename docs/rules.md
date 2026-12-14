@@ -77,6 +77,10 @@ Files whose names start with `_` are never loaded, which is handy for drafts. `t
 
 ## Starting from an existing CLAUDE.md
 
+After `tiffinai init`, hooks and MCP read the project's instruction files themselves and follow their changes. They leave the files alone, skip unsafe ones, and give each agent only what it doesn't read by itself: Claude Code reads `CLAUDE.md`, `.claude/rules/`, and `AGENTS.md` where no `CLAUDE.md` is beside it or the `CLAUDE.md` includes it (`@AGENTS.md`, or a link). Codex reads the `AGENTS.md` at the top of the project. MCP tools and the commands see all of it. Use `tiffinai init --no-auto-import` to turn this off.
+
+To create editable `.context/` drafts, use the explicit import commands:
+
 ```bash
 tiffinai import --dry-run   # show what it would write
 tiffinai import             # write the chunks under .context/imported/

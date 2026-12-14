@@ -9,12 +9,13 @@ Besides checking rules, Tiffin AI can give a coding agent context: the text of a
 In the repo you want to use it with:
 
 ```bash
-tiffinai init      # creates .context/, configures hooks and MCP, and indexes the rules
-tiffinai import    # optional: bring in an existing CLAUDE.md or AGENTS.md
+tiffinai init      # sets up Claude Code and Codex, imports context, and indexes the rules
 tiffinai map "users get logged out after the session times out"
 ```
 
-`import` is described in [rules.md](rules.md#starting-from-an-existing-claudemd). Example output of `map`:
+One setup per repository is enough. Share the generated configuration with teammates who have `tiffinai` on their PATH. Start the agent in the checkout and follow its project trust or hook review prompt if it shows one. Claude Code can list the hooks and MCP server with `/hooks` and `/mcp`. Codex also shows project hook review and MCP status in its client.
+
+Example output of `map`:
 
 ```
 Files most likely to matter for this task (from git history and code search):
@@ -22,7 +23,7 @@ Files most likely to matter for this task (from git history and code search):
 - `app/auth/login.py` (login_user): changed in 2 similar past changes (e.g. "Fix login redirect after session expiry")
 ```
 
-After `init`, Claude Code gets the rules automatically. If you set up an earlier version, run `tiffinai init` again to update the hooks.
+After `init`, Claude Code gets the rules automatically. Run `tiffinai init` again to upgrade an earlier setup. Use `--no-codex` to omit Codex configuration, or `--no-auto-import` to use only the rules you maintain in `.context/`.
 
 | When | What is sent | Hook |
 | --- | --- | --- |
@@ -58,7 +59,7 @@ There is nothing to keep up by hand:
 
 - **History is read when the starting map is needed.** The prompt hook (with the map on), MCP's `get_context` and `map_files`, and the CLI map commands then pick up new commits. A rebase or a switch to an unrelated branch triggers a full relearn. `tiffinai learn` still forces one.
 - **The map follows the agent's edits.** Once the agent has edited files in a session, later prompts favour files that changed alongside them in the past, and leave out the files it already has.
-- **Rules follow the checked-out files.** Hooks and MCP compare the names and contents in `.context/` when they run. Edits, additions, deletions, pulls, merges and branch switches take effect on the next use, whichever Git client you use. A fresh clone with `.context/` builds the rule index on first use. `tiffinai build` remains the way to validate the files and manually rebuild the index.
+- **Rules follow the checked-out files.** Hooks and MCP compare `.context/` and, after `init`, supported native instructions. Edits, additions, deletions, pulls, merges and branch switches take effect on the next use. A fresh clone builds its local index on first use. `tiffinai build` is available for manual validation.
 - **Broken or unsafe rule files are skipped.** The agent is asked to tell you about each problem once per checkout. Helpers are not told, as you don't see what they read. Until the file is mended, no edit counts as fully checked in `tiffinai rework`, because nobody can say which files the rule is about. `tiffinai check` lists skipped rules in its “Not checked” results, and `tiffinai build` reports validation errors each time you run it.
 
 **With the map on, describe the change in your prompt.** The map is built from your words, so "the jobs page still shows removed vacancies" gets a good one. "Continue with my Jira tickets" has nothing to go on: Tiffin AI then adds no map, rather than guessing from words like "remaining" or "parts". For ticket-driven work, paste the ticket's title and summary, or tell the agent to call the `get_context` tool with each ticket's summary once it has read it.
@@ -91,7 +92,9 @@ Options: `-n` (how many changes, default 40), `-k` (map size), `--full-message` 
 
 ### Cursor and Codex
 
-Run the server from the project directory so it can find the checkout. Make sure `tiffinai` is on the client's PATH, or set `command` to its absolute executable path. Merge the entry into any existing configuration.
+For Codex, `init` registers the server in `.codex/config.toml` and project hooks in `.codex/hooks.json`. Codex runs project hooks only in a trusted project, after you have reviewed them with `/hooks`, and again after they change. Then each prompt gets the rules, as in Claude Code. At the end of a turn, Tiffin AI checks what the work so far adds, and shows you what it found. Codex itself is not told, and the same findings are shown once until they change. Commands that rules run still need your approval with `tiffinai approve`. Feedback after each edit and rework counting are for Claude Code only, and rules are not sent again after Codex compacts a conversation.
+
+For a manual MCP setup, run the server from the checkout and make sure `tiffinai` is on the client's PATH, or set `command` to its absolute executable path. Merge the entry into the existing configuration.
 
 For Cursor, in `.cursor/mcp.json`:
 
@@ -103,7 +106,7 @@ For Cursor, in `.cursor/mcp.json`:
 }
 ```
 
-For Codex, in a trusted project's `.codex/config.toml`:
+For manual Codex setup, in a trusted project's `.codex/config.toml`:
 
 ```toml
 [mcp_servers.tiffinai]
@@ -111,7 +114,7 @@ command = "tiffinai"
 args = ["serve"]
 ```
 
-These configurations expose tools the client can choose to call. Automatic rule delivery, edit feedback and rework counting described above depend on the Claude Code hooks. For native instruction files, run `tiffinai export -t cursor` or `tiffinai export -t agents`, and review the resulting files before committing them.
+These MCP configurations expose tools the client can choose to call. To write a snapshot in an agent's native instruction format, use `tiffinai export -t cursor` or `tiffinai export -t agents`.
 
 ## Security
 

@@ -121,6 +121,21 @@ def write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
+AGENTS_MD = """# Working on the shop
+
+- Run `pytest -q` before you finish, and `ruff check` on what you changed.
+- Never log a customer's address or card number, not even while debugging.
+- A new endpoint gets a test that another customer can't read its data.
+- Prices shown to customers include tax. Totals in the database don't.
+"""
+CLAUDE_MD = """# Notes for Claude Code
+
+- Use the staging database for manual tests. Ask before running a migration.
+"""
+# What Claude Code itself reads besides: the same AGENTS.md through CLAUDE.md, or a CLAUDE.md of its own
+INSTRUCTIONS = {"CLAUDE.md that includes AGENTS.md": "@AGENTS.md\n", "CLAUDE.md and AGENTS.md apart": CLAUDE_MD}
+
+
 def make_shop(root: Path) -> None:
     root.mkdir()
     git(root, "init", "-q")
@@ -309,13 +324,23 @@ def main() -> None:
         assert (done := version.run(own, "init")).returncode == 0, done.stdout + done.stderr
         subjects = git(own, "log", "--no-merges", "-n", "10", "--format=%s", FIXED_REV).splitlines()
         results["this repository, ten requests"] = play(version, own, "own", [("prompt", s) for s in subjects])
+
+        for n, (name, claude_md) in enumerate(INSTRUCTIONS.items()):
+            shop = work / f"shop-{n}"
+            make_shop(shop)
+            write(shop / "AGENTS.md", AGENTS_MD)
+            write(shop / "CLAUDE.md", claude_md)
+            git(shop, "add", "-A")
+            git(shop, "commit", "-q", "-m", "Add instructions")
+            assert (done := version.run(shop, "init")).returncode == 0, done.stdout + done.stderr
+            results[f"{name}, five requests"] = play(version, shop, f"files-{n}", LONG)
         mcp = version.mcp(shop)
     if chosen.json:
         print(json.dumps({"sessions": results, "mcp": mcp}, indent=2))
         return
-    print(f"{'Estimated tokens added by the hooks':37}{'with prompts':>13}{'with files':>12}{'to helpers':>12}{'total':>9}{'read again':>12}{'rules sent':>12}")
+    print(f"{'Estimated tokens added by the hooks':45}{'with prompts':>13}{'with files':>12}{'to helpers':>12}{'total':>9}{'read again':>12}{'rules sent':>12}")
     for name, r in results.items():
-        print(f"{name:37}{r['prompts']:>13,}{r['files']:>12,}{r['helpers']:>12,}{r['prompts'] + r['files'] + r['helpers']:>9,}{r['again']:>12,}{'+'.join(str(len(x)) for x in r['rules'].values()):>12}")
+        print(f"{name:45}{r['prompts']:>13,}{r['files']:>12,}{r['helpers']:>12,}{r['prompts'] + r['files'] + r['helpers']:>9,}{r['again']:>12,}{'+'.join(str(len(x)) for x in r['rules'].values()):>12}")
     print("Rules sent: how many different ones the main conversation got, and each helper after it.")
     print(f"\nMCP server: {mcp['start']:,} tokens when a session starts (instructions and tool names), {mcp['all']:,} for all tool definitions.")
 

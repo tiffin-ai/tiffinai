@@ -14,8 +14,6 @@ from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path, PurePosixPath
 
-import yaml
-
 from . import provenance, scope
 from .chunk import Chunk, ChunkError, _as_list, load_chunks, split_frontmatter
 from .export import END, PREFIX, START
@@ -101,9 +99,31 @@ def is_importable(rel: str) -> bool:
     return _rules_dir_at(p.parts) >= 0 and p.suffix in (".md", ".mdc")
 
 
-def find_sources(project: Project) -> list[str]:
+CLAUDE_FILES = ("CLAUDE.md", "CLAUDE.local.md")
+INCLUDES_AGENTS = re.compile(r"(?m)^\s*@(?:\./)?AGENTS\.md\s*$")
+
+
+def read_by_itself(agent: str, rel: str, texts: dict[str, str]) -> bool:
+    """Whether an agent loads this instruction file without Tiffin AI. ``texts``: the project's instruction files.
+
+    Claude Code reads CLAUDE.md and .claude/rules/, and AGENTS.md where no CLAUDE.md is beside it, or one that
+    includes it. Codex reads the AGENTS.md at the top of the project. Neither reads Cursor's rules."""
+    p = PurePosixPath(rel)
+    at = _rules_dir_at(p.parts)
+    if agent == "claude":
+        if p.name in CLAUDE_FILES or (at >= 0 and p.parts[at] == ".claude"):
+            return True
+        if p.name == "AGENTS.md":
+            beside = [str(p.parent / ".claude" / "CLAUDE.md"), *(str(p.parent / n) for n in CLAUDE_FILES)]
+            claude = [texts[f] for f in (PurePosixPath(b).as_posix().removeprefix("./") for b in beside) if f in texts]
+            return not claude or any(INCLUDES_AGENTS.search(text) for text in claude)
+        return False
+    return agent == "codex" and rel == "AGENTS.md"
+
+
+def find_sources(project: Project, tracked: list[str] | None = None) -> list[str]:
     """CLAUDE.md, AGENTS.md, .cursorrules and rule folders in the repo; root files first."""
-    found = [rel for rel in project.tracked_files() if is_importable(rel)]
+    found = [rel for rel in (project.tracked_files() if tracked is None else tracked) if is_importable(rel)]
 
     def order(rel: str) -> tuple[int, int, str]:
         p = PurePosixPath(rel)
@@ -148,17 +168,23 @@ def _clean_source(text: str) -> str:
     return "\n".join(line for line in text.split("\n") if not INCLUDE_LINE.match(line))
 
 
-def load_source(project: Project, rel: str) -> Source:
+def load_source(project: Project, rel: str, text: str | None = None) -> Source:
     p = PurePosixPath(rel)
-    text = (project.root / rel).read_text(encoding="utf-8", errors="replace")
+    if text is None:
+        text = (project.root / rel).read_text(encoding="utf-8", errors="replace")
     src = Source(rel=rel, text="", folder=_load_folder(p), is_rule_file=_rules_dir_at(p.parts) >= 0, checksum=provenance.digest(text))
     if src.is_rule_file:
+        import yaml
+
         try:
             meta, text = split_frontmatter(text)
         except (ChunkError, yaml.YAMLError):
             meta = {}
         src.paths = _as_list(meta.get("globs")) + _as_list(meta.get("paths"))
         src.always = meta.get("alwaysApply") is True
+        # Claude Code loads a rule of its own without paths at the start of every session.
+        at = _rules_dir_at(p.parts)
+        src.always = src.always or (at == 0 and p.parts[0] == ".claude" and not src.paths)
         src.description = str(meta.get("description") or "").strip()
     if src.folder and not src.paths:
         src.paths = [f"{src.folder}/**"]
@@ -697,14 +723,20 @@ def _render_core(units: list[Unit]) -> str:
     return "\n\n".join(parts) + "\n"
 
 
-def plan_import(project: Project, sources: list[str] | None = None, force: bool = False) -> ImportPlan:
+def plan_import(
+    project: Project, sources: list[str] | None = None, force: bool = False, *,
+    source_texts: dict[str, str] | None = None, tracked: list[str] | None = None,
+    existing: list[Chunk] | None = None, core_now: str | None = None,
+) -> ImportPlan:
     """Work out every chunk an import would write, without writing anything."""
-    rels = find_sources(project) if sources is None else sources
+    rels = find_sources(project, tracked) if sources is None else sources
     plan = ImportPlan(sources=rels)
-    paths = PathIndex(project.tracked_files())
-    existing, _ = load_chunks(project.context_dir, project.root)
+    paths = PathIndex(project.tracked_files() if tracked is None else tracked)
+    if existing is None:
+        existing, _ = load_chunks(project.context_dir, project.root)
     known_ids = {c.id: c.source for c in existing}
-    core_now = project.core_text()
+    if core_now is None:
+        core_now = project.core_text()
     core_body, prior_sources, core_hash = provenance.unpack(core_now)
     replace_core = force and bool(prior_sources) and prior_sources.keys() <= set(rels) and provenance.digest(core_body) == core_hash
     core_writable = not project.core_file.exists() or core_now.strip() == CORE_TEMPLATE.strip() or replace_core
@@ -715,7 +747,7 @@ def plan_import(project: Project, sources: list[str] | None = None, force: bool 
     used_ids: set[str] = set()
 
     for rel in rels:
-        src = load_source(project, rel)
+        src = load_source(project, rel, None if source_texts is None else source_texts[rel])
         folder = import_folder(rel)
         # Chunks this source wrote last time are not duplicates; their files are checked below.
         others = {_norm(c.body): c.source for c in existing if not c.source.startswith(folder + "/")}
@@ -771,6 +803,8 @@ def plan_import(project: Project, sources: list[str] | None = None, force: bool 
 
 
 def _yaml(data: dict, flow_lists: bool = False) -> str:
+    import yaml
+
     # Block style keeps one field per line; flow style only for the paths list (`paths: [a, b]`).
     flow = None if flow_lists else False
     return yaml.safe_dump(data, sort_keys=False, allow_unicode=True, default_flow_style=flow, width=1000)

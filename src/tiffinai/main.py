@@ -22,6 +22,14 @@ def main() -> None:
         from .hooks import helper_hook
 
         sys.exit(helper_hook())
+    if sys.argv[1:] == ["hook", "codex-prompt"]:
+        from .hooks import prompt_hook
+
+        sys.exit(prompt_hook(agent="codex"))
+    if sys.argv[1:] == ["hook", "codex-stop"]:
+        from .hooks import codex_stop_hook
+
+        sys.exit(codex_stop_hook())
 
     from .cli import main as command_line
 
