@@ -17,7 +17,18 @@
         "hooks": [
           {
             "type": "command",
-            "command": "tiffinai hook prompt",
+            "command": "tiffinai hook codex-prompt",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "tiffinai hook codex-stop",
             "timeout": 30
           }
         ]

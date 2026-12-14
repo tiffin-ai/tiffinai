@@ -23,3 +23,7 @@ discussions/
 .DS_Store
 Thumbs.db
 .context
+
+# Coding agents: the project's settings are shared, each person's own are not
+.claude/settings.local.json
+.claude/*.lock
