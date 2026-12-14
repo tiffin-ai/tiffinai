@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.2
+
+- Documented how to turn recurring review comments into rules, replay them against Git history and roll them out in trial mode.
+- Added contributor and security guides, issue forms and a pull request template.
+- Added Windows and Linux clean-install checks for the published package.
+
 ## 0.4.1
 
 - Hooks and MCP refresh checked-out rules automatically, including on first use in a fresh clone. The starting map reads new Git history when needed.

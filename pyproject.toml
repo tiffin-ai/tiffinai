@@ -1,8 +1,8 @@
 [project]
 # PyPI name ("tiffinai" was not available); the command and the import package are still `tiffinai`.
 name = "tiffinboxai"
-version = "0.4.1"
-description = "Define project rules once, and check what each contribution adds against them, by people and by AI agents. No AI inside."
+version = "0.4.2"
+description = "Turn recurring code review comments into project rules. Replay them on Git history and check new lines locally or in pull requests."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
@@ -23,7 +23,6 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://tiffinai.dev"
 Repository = "https://github.com/tiffin-ai/tiffinai"
 
 [project.scripts]
