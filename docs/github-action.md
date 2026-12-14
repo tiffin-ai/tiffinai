@@ -62,4 +62,4 @@ git fetch origin main
 uvx --from tiffinboxai==0.4.3 tiffinai check --base origin/main --rules-from base
 ```
 
-`--format json` prints the result for other tools. `--allow-commands` works only where the `CI` environment variable is set.
+`--format json` prints the result for other tools. Each entry in `violations` and `on_unchanged_lines` has the rule's `rule_id`, `file`, `line` and `message`, and its `why`: the reason the rule exists, or `null` if the rule gives none. `--allow-commands` works only where the `CI` environment variable is set.

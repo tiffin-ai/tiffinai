@@ -234,6 +234,11 @@ def to_text(report: Report) -> str:
 
 def to_json(report: Report) -> str:
     plan = report.plan
+    why = {c.id: " ".join(c.why.split()) or None for c in plan.chunks}
+
+    def found(violations) -> list[dict]:
+        return [{**vars(v), "why": why.get(v.rule_id)} for v in violations]
+
     return json.dumps({
         "failed": report.failed,
         "nothing_checked": report.nothing,
@@ -241,8 +246,8 @@ def to_json(report: Report) -> str:
         "rules_from": plan.rules_from,
         "files": [c.path for c in plan.changes if c.path],
         "rules": [c.id for c in report.result.applied if c not in report.result.waiting],
-        "violations": [vars(v) for v in report.result.violations],
-        "on_unchanged_lines": [vars(v) for v in report.result.elsewhere],
+        "violations": found(report.result.violations),
+        "on_unchanged_lines": found(report.result.elsewhere),
         "not_checked": [
             *({"source": path, "reason": reason} for path, reason in plan.rejected.items()),
             *({"rule_id": c.id, "command": c.command} for c in report.result.waiting),

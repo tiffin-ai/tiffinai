@@ -494,6 +494,7 @@ def test_errors_on_unchanged_lines_of_changed_files_are_listed_and_do_not_block(
     assert "::warning file=app/old.py,line=2," in to_github(report) and "::error" not in to_github(report)
     data = json.loads(contribution.to_json(report))
     assert [v["line"] for v in data["on_unchanged_lines"]] == [1, 2] and data["violations"] == []
+    assert all("why" in v for v in data["on_unchanged_lines"])  # null when the rule gives none, never missing
     everything, _ = linter_run(linted, paths=["app/old.py"], whole=True)
     assert everything.failed
 
@@ -683,6 +684,7 @@ def test_github_format_writes_the_page_for_the_run(fork, monkeypatch, tmp_path):
     assert r.exit_code == 2 and r.output.startswith("::error title=Tiffin AI::Nothing was checked. There is no branch")
     data = json.loads(run(fork, monkeypatch, "check", "--format", "json").output)
     assert data["failed"] and data["violations"][0]["line"] == 2 and data["nothing_checked"] == ""
+    assert data["violations"][0]["why"] == "Output belongs in the log."
 
 
 def test_summary_says_what_was_compared(fork):
@@ -718,3 +720,10 @@ def test_a_crash_is_not_taken_for_a_broken_rule(fork, monkeypatch):
     monkeypatch.setattr(contribution, "changes_since", unreadable)
     r = run(fork, monkeypatch, "check")
     assert r.exit_code == 2 and "Nothing was checked. no access" in r.output
+
+
+def test_json_violations_carry_the_rules_why_or_null(fork, monkeypatch):
+    write(fork.root, ".context/rules/no-todo.md", "---\nid: no-todo\npaths: ['**/*.py']\nenforce: {kind: grep, pattern: 'TODO', message: Finish it}\n---\nNo TODO.\n")
+    write(fork.root, "app/new.py", "x = 1\nprint('x')  # TODO\n")
+    data = json.loads(run(fork, monkeypatch, "check", "--format", "json").output)
+    assert {v["rule_id"]: v["why"] for v in data["violations"]} == {"no-print": "Output belongs in the log.", "no-todo": None}
