@@ -2,22 +2,57 @@
 
 **Stop repeating yourself in code reviews.**
 
+[![PyPI](https://img.shields.io/pypi/v/tiffinboxai?label=PyPI)](https://pypi.org/project/tiffinboxai/)
+[![CI](https://github.com/tiffin-ai/tiffinai/actions/workflows/ci.yml/badge.svg)](https://github.com/tiffin-ai/tiffinai/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/tiffin-ai/tiffinai/blob/master/LICENSE)
+
 Turn a recurring review comment into a rule in your Git repository. Tiffin AI checks the lines a contribution adds and tells the author what to change and why. The same check works locally and on pull requests, for people and for coding agents.
 
 The checker uses patterns and commands you approve. It runs without a model, API key or Tiffin AI account.
 
+**See it working:** the [example project](https://github.com/tiffin-ai/tiffinai-example) shows a review comment that kept coming back, *use `clock.now()`, not `datetime.now()`*, turned into a rule. Its [demo pull request](https://github.com/tiffin-ai/tiffinai-example/pull/1) repeats the mistake, and the check flags the exact line.
+
+## What you get
+
+- **Rules that live in your repo.** One Markdown file per rule in `.context/rules/`: a regular expression or a command to run, the message to show, and *why* it matters. Reviewed and versioned like code.
+- **Replay before you enforce.** `tiffinai replay` runs a rule over your last 200 commits and shows where it would have fired, so you see false positives before anyone is blocked.
+- **Only new lines count.** Adopt a rule on an old codebase today: existing code isn't flagged, only what a change adds.
+- **Trial mode.** Start a rule with `mode: trial` to report without blocking, then switch it on when you trust it.
+- **One check everywhere.**
+  - Locally: `tiffinai check`, before you push.
+  - On pull requests: a GitHub Action that annotates the changed line.
+  - In coding agents: Claude Code and Codex hooks tell the agent the fix and the reason while it works.
+- **Works with your existing agent instructions.** `tiffinai init` reads `CLAUDE.md`, `AGENTS.md` and Cursor rules, and gives each agent only what it doesn't already read. `tiffinai import` splits them into rule drafts you can review.
+- **Plays well with other tools.** A rule can run your linter or any script; its findings on lines the change didn't touch are shown but don't block. `tiffinai export` writes rules in Claude, Cursor and `AGENTS.md` formats, so they work without Tiffin AI too.
+- **Safe by default.** Commands that rules run need each person's approval, stored outside the repository. Rule files are scanned for secrets and prompt injection. Nothing calls a model or a server.
+- **Made for scripts and CI.** Clear exit codes, `--format json` (with each rule's reason) and `--format github`, and `--fail-if-empty` when "nothing was checked" should fail.
+- **See what agents get wrong.** `tiffinai rework` counts how often agents break your rules and whether they fix it in the same request.
+- **Experiments in `tiffinai labs`.** Token and cost reports, a local dashboard, and an eval harness that replays real changes with and without Tiffin AI.
+
 ## Install
 
-You need Python 3.10 or later and Git. The [PyPI package](https://pypi.org/project/tiffinboxai/0.5.0/) is named **tiffinboxai**. The command is **tiffinai**.
+You need Python 3.10 or later and Git.
 
 ```bash
-uv tool install tiffinboxai==0.5.0
-tiffinai --help
+uv tool install tiffinai
+tiffinai --version
 ```
 
-With pipx, use `pipx install tiffinboxai==0.5.0` instead. To run a one-off check, use `uvx --from tiffinboxai==0.5.0 tiffinai check`.
+The command is **tiffinai**. On PyPI the project is published as [**tiffinboxai**](https://pypi.org/project/tiffinboxai/), and [**tiffinai**](https://pypi.org/project/tiffinai/) installs it, so either name works. To pin a version, use `uv tool install tiffinboxai==0.5.0`. With pipx, use `pipx install tiffinboxai`, so `pipx upgrade` updates it. For a one-off check, `uvx tiffinai check`.
 
-**Upgrading on Windows.** Close Claude Code and Codex before you run `uv tool upgrade tiffinboxai` (or install the new version). While an agent is open, its hooks or MCP server keep `tiffinai.exe` in use, and the upgrade fails with "file in use" or "access denied". Close them, upgrade, then open the agent again.
+**Upgrading on Windows.** Close Claude Code and Codex before you run `uv tool upgrade tiffinai` (or install the new version). While an agent is open, its hooks or MCP server keep `tiffinai.exe` in use, and the upgrade fails with "file in use" or "access denied". Close them, upgrade, then open the agent again.
+
+## Quick start
+
+```bash
+cd your-project
+tiffinai init                        # set up rules, Claude Code and Codex
+tiffinai replay --pattern 'print\(' --paths 'src/**'   # would this rule be noisy?
+# write the rule in .context/rules/ (see below), then:
+tiffinai check                       # check what your branch adds
+```
+
+Then add the [GitHub Action](#check-pull-requests) so pull requests are checked too.
 
 ## Check your contribution
 
@@ -29,7 +64,17 @@ tiffinai check
 
 By default it compares with the project's default branch and checks the lines your work adds, including uncommitted changes. In a fork it prefers the remote named `upstream` over `origin`. For a local-only repository, pass a base explicitly, for example `tiffinai check --base HEAD` for uncommitted changes. Pass paths to narrow the check or `--all` to check entire files. The check itself leaves the repository untouched.
 
-Exit status is 0 when there is nothing to fix, 1 for a blocking finding and 2 when the check cannot run. Read the summary to see what actually ran. “Nothing was checked” can also exit 0.
+Exit status is 0 when there is nothing to fix, 1 for a blocking finding and 2 when the check cannot run. Read the summary to see what actually ran. “Nothing was checked” can also exit 0; add `--fail-if-empty` to make it exit 2 instead.
+
+Useful options:
+
+| Option | What it does |
+| --- | --- |
+| `--trial` | Report problems, but always succeed |
+| `--format json` | Machine-readable result: each finding with file, line, message and the rule's `why` |
+| `--format github` | Annotations for GitHub Actions |
+| `--rules-from base` | Use the rules from the base branch, as pull requests do |
+| `--fail-if-empty` | Exit 2 when no rule applied to the change |
 
 ## Turn a review comment into a rule
 
@@ -62,6 +107,8 @@ Run `tiffinai build` to validate the rule and `tiffinai replay use-format-label`
 
 **Trial mode** reports matches without blocking. Remove `mode: trial` when the findings are ready to enforce. To try all rules together, use `tiffinai check --trial` or set `trial: "true"` in the Action. See [rule syntax and examples](https://github.com/tiffin-ai/tiffinai/blob/master/docs/rules.md).
 
+Besides `grep`, a rule's check can be `lint` or `script`: a command such as your linter. Its findings on lines the change didn't touch are shown but don't block; see [rule files](https://github.com/tiffin-ai/tiffinai/blob/master/docs/rules.md#checks) for the details.
+
 ## Check pull requests
 
 ```yaml
@@ -85,6 +132,14 @@ jobs:
 
 The Action annotates changed lines. By default it uses rules from the base branch, the branch the pull request goes to. A pull request can still change the workflow file, so review changes to `.github/`. Rules introduced by a pull request begin applying to later pull requests once merged. See the [Action guide](https://github.com/tiffin-ai/tiffinai/blob/master/docs/github-action.md).
 
+| Input | Default | |
+| --- | --- | --- |
+| `trial` | `"false"` | `"true"`: report problems, but never fail the check |
+| `fail-if-empty` | `"true"` | Fail when no rule applied. Set `"false"` for the pull request that adds your first rules, or when many pull requests touch no file a rule is about |
+| `allow-commands` | `"false"` | Let `lint` and `script` rules run their commands |
+| `base` | the pull request's base | Branch or commit to compare with |
+| `rules-from` | `base` | Whose rules: `base` (ones the pull request can't change), `here`, or a branch |
+
 ## Commands that rules run
 
 Pattern checks read files. `lint` and `script` checks run commands supplied by the project. Locally, review them using `tiffinai approve` or the prompt from `tiffinai check`. Approvals live outside the repository. In a noninteractive session unapproved commands are reported as skipped. In GitHub Actions commands require `allow-commands: "true"` in the workflow. Review both the command and the code it invokes before approving it.
@@ -104,9 +159,26 @@ Run `tiffinai init` once in the project. It sets up Claude Code and Codex, index
 
 Imported instructions guide agents; they do not become executable checks. To report or block a violation, add a rule with a supported `enforce` check. Use linters, Semgrep and tests for checks that need syntax, data flow or runtime behavior, and keep human review for judgment calls.
 
+**Starting map.** `tiffinai map "<task>"` shows the files most likely to matter for a task, and why. Agents can get it with their prompt; turn that on or off with `tiffinai settings`.
+
 **Rework reports.** `tiffinai rework` counts checked Claude Code edits, repeated rule violations and fixes observed within the same request. It starts collecting when the hooks are active. It stores local counts and hashes, with rule IDs and agent types. See [what is recorded and how to disable it](https://github.com/tiffin-ai/tiffinai/blob/master/docs/measuring.md#rework).
 
-Pattern rules are line-based. Experimental local reports live under `tiffinai labs`; they can change between releases and are covered in the [measurement guide](https://github.com/tiffin-ai/tiffinai/blob/master/docs/measuring.md).
+Pattern rules are line-based.
+
+## Experimental: `tiffinai labs`
+
+These commands measure usage, cost and results. They can change or go away between releases, and their numbers are estimates, not promises.
+
+| Command | What it shows |
+| --- | --- |
+| `tiffinai labs report` | Where Claude Code's tokens went: file reads, search, command output, prompts |
+| `tiffinai labs savings` | Where your Claude Code and Codex spend went, and which settings would have cost less |
+| `tiffinai labs overhead` | How many tokens Tiffin AI itself adds to your sessions (estimated) |
+| `tiffinai labs dashboard` | A local web page with your usage, to run and compare experiments |
+| `tiffinai labs eval` | Replays recent changes with Claude Code, with and without Tiffin AI |
+| `tiffinai labs bench` | Runs that eval on other projects, judged by their own tests in Docker |
+
+See the [measurement guide](https://github.com/tiffin-ai/tiffinai/blob/master/docs/measuring.md).
 
 ## Contributing
 
