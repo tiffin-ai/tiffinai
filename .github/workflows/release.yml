@@ -8,7 +8,7 @@
 # Run by hand (workflow_dispatch), it publishes only the `tiffinai` alias in
 # pypi-alias/, which installs tiffinboxai. The alias needs no new version for
 # new tiffinboxai releases. PyPI publisher: project `tiffinai`, same repository
-# and workflow.
+# and workflow, environment `pypi-alias` (or any).
 
 name: Release
 
@@ -95,7 +95,9 @@ jobs:
     needs: alias-build
     runs-on: ubuntu-latest
     environment:
-      name: pypi
+      # Not `pypi`: that also matches tiffinboxai's publisher, and PyPI then
+      # gives a token for tiffinboxai only.
+      name: pypi-alias
       url: https://pypi.org/project/tiffinai/
     permissions:
       id-token: write  # lets PyPI verify this workflow; no token needed
