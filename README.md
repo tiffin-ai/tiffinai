@@ -6,7 +6,7 @@
 [![CI](https://github.com/tiffin-ai/tiffinai/actions/workflows/ci.yml/badge.svg)](https://github.com/tiffin-ai/tiffinai/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/tiffin-ai/tiffinai/blob/master/LICENSE)
 
-Turn a recurring review comment into a rule in your Git repository. Tiffin AI checks the lines a contribution adds and tells the author what to change and why. The same check runs before you push, on pull requests, and inside Claude Code and Codex, where the agent sees the finding right after its edit and can fix it before you review.
+Turn a recurring review comment into a rule in your Git repository. Tiffin AI checks the lines a contribution adds and tells the author what to change and why. The same check runs before you push, on pull requests, and inside Claude Code and Codex, where the agent sees the finding right after its edit, or before it stops, and can fix it before you review.
 
 The checker uses patterns and commands you approve. It runs without a model, API key or Tiffin AI account.
 
@@ -21,7 +21,17 @@ Tiffin AI found rule violations in your last edit. Fix them before continuing:
 - app/billing/refunds.py:5: [use-clock] Use clock.now() from app/clock.py.
 ```
 
-The agent can put it right in the same turn, before you see the diff. [`tiffinai rework`](#coding-agents) counts how often agents break your rules and how often they fix it themselves. In Codex, you see the findings at the end of each turn, edits made through shell commands included.
+The agent can put it right in the same turn, before you see the diff.
+
+Some rules can't be judged after one edit: "a new model field needs a migration" only makes sense once the agent is done. So before Claude Code stops, Tiffin AI checks the work so far as one change, and Claude keeps working if something is missing:
+
+```text
+Tiffin AI checked your work so far as one change. The project's rules ask for more before you finish:
+- app/models/user.py:3: [model-needs-migration] Changed a model? Add a migration in app/migrations/.
+  Why: A model change without a migration breaks the next deploy.
+```
+
+[`tiffinai rework`](#coding-agents) counts how often agents break your rules and how often they fix it themselves. In Codex, you see the findings at the end of each turn, edits made through shell commands included.
 
 In Claude Code, rules reach the agent when they matter, not all at once:
 
@@ -33,11 +43,12 @@ In Claude Code, rules reach the agent when they matter, not all at once:
 
 | | `CLAUDE.md` / `AGENTS.md` | Linter | Tiffin AI |
 | --- | --- | --- | --- |
-| Checks the agent's work | No | Only if you run it | After each edit in Claude Code, each turn in Codex |
+| Checks the agent's work | No | Only if you run it | After each edit and before it stops in Claude Code; each turn in Codex |
 | Blocks a pull request | No | Yes | Yes, or reports only in trial mode |
 | What the agent reads | The whole file, every session | Nothing | A short `core.md`, then the rules for the files it touches |
 | Existing code | Not checked | Flagged, unless you keep a baseline | Not flagged: only new lines, and moved lines don't count |
 | Rules for your project | Prose | Plugins or config per tool | One Markdown file per rule, with the reason |
+| What a change leaves out | Not checked | Not checked | "Changed a model, so add a migration" |
 
 Keep your linter for syntax, types and data flow. Tiffin AI is for the project-specific comments a linter doesn't know about, and it can run your linter as one of its rules.
 
@@ -52,7 +63,7 @@ Keep your linter for syntax, types and data flow. Tiffin AI is for the project-s
 - **One check everywhere.**
   - Locally: `tiffinai check`, before you push.
   - On pull requests: a GitHub Action that annotates the changed line.
-  - In coding agents: Claude Code hooks show the agent the rules for the files it works on, and its mistakes right after it makes them. Codex gets the rules with each prompt and shows you its findings each turn.
+  - In coding agents: Claude Code hooks show the agent the rules for the files it works on, its mistakes right after it makes them, and what the whole change still lacks before it stops. Codex gets the rules with each prompt and shows you its findings each turn.
 - **Rules a pull request can't weaken.** The Action checks a pull request against the base branch's rules, not the ones it brings. `tiffinai init --codeowner @you` makes you the code owner of `.context/`; with code owner review required on your default branch, no rule changes without your approval.
 - **Works with your existing agent instructions.** `tiffinai init` reads `CLAUDE.md`, `AGENTS.md` and Cursor rules, and gives each agent only what it doesn't already read. `tiffinai import` splits them into rule drafts you can review.
 - **Plays well with other tools.** A rule can run your linter or any script; its findings on lines the change didn't touch are shown but don't block. `tiffinai export` writes rules in Claude, Cursor and `AGENTS.md` formats, so they work without Tiffin AI too.
@@ -79,6 +90,7 @@ The command is **tiffinai**. On PyPI the project is published as [**tiffinboxai*
 ```bash
 cd your-project
 tiffinai init                        # set up rules, Claude Code and Codex
+tiffinai mine                        # which review comments keep coming back?
 tiffinai replay --pattern 'print\(' --paths 'src/**'   # would this rule be noisy?
 # write the rule in .context/rules/ (see below), then:
 tiffinai check                       # check what your branch adds
@@ -116,7 +128,7 @@ Suppose your project asks contributors to use `format_label()` instead of `legac
 tiffinai replay --pattern '(?<!def )legacy_label\(' --paths 'app/**'
 ```
 
-Inspect the matched lines for false positives. Replay defaults to 200 non-merge commits and supports pattern rules. It reads Git history without running project commands.
+Inspect the matched lines for false positives. Replay defaults to 200 non-merge commits and supports pattern and `change` rules. It reads Git history without running project commands.
 
 Save the rule as `.context/rules/use-format-label.md`:
 
@@ -139,7 +151,25 @@ Run `tiffinai build` to validate the rule and `tiffinai replay use-format-label`
 
 **Trial mode** reports matches without blocking. Remove `mode: trial` when the findings are ready to enforce. To try all rules together, use `tiffinai check --trial` or set `trial: "true"` in the Action. See [rule syntax and examples](https://github.com/tiffin-ai/tiffinai/blob/master/docs/rules.md).
 
-Besides `grep`, a rule's check can be `lint` or `script`: a command such as your linter. Its findings on lines the change didn't touch are shown but don't block; see [rule files](https://github.com/tiffin-ai/tiffinai/blob/master/docs/rules.md#checks) for the details.
+**When the comment is about what's missing,** such as "this needs a migration" or "add a release note", use a `change` rule. When files in its `paths` change, a file in `require` must change too:
+
+```markdown
+---
+id: new-field-needs-migration
+paths: ["app/**/models.py"]
+why: A field without a migration breaks the next deploy.
+enforce:
+  kind: change
+  require: ["app/**/migrations/**"]
+  pattern: 'models\.\w+(Field|Key)\('
+  message: Added a model field? Add its migration.
+---
+Add the migration in the same pull request as the field.
+```
+
+`pattern` is optional: without it, any change to those files counts. Replay works for these too, one past commit at a time. See [rules about the whole change](https://github.com/tiffin-ai/tiffinai/blob/master/docs/rules.md#rules-about-the-whole-change).
+
+Besides `grep` and `change`, a rule's check can be `lint` or `script`: a command such as your linter. Its findings on lines the change didn't touch are shown but don't block; see [rule files](https://github.com/tiffin-ai/tiffinai/blob/master/docs/rules.md#checks) for the details.
 
 ## Check pull requests
 
