@@ -9,7 +9,7 @@ from typer.testing import CliRunner
 from tiffinai import __version__
 from tiffinai.cli import app
 
-CORE = ["init", "check", "replay", "approve", "build", "export", "import", "map", "rework", "settings", "version"]
+CORE = ["init", "check", "replay", "mine", "approve", "build", "export", "import", "map", "rework", "settings", "version"]
 MOVED = ["savings", "report", "overhead", "bench", "eval", "dashboard"]
 
 

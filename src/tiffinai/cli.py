@@ -29,6 +29,7 @@ from .importer import apply_import, expand_sources, names, plan_import
 from .index import Index
 from .install import install_claude_hooks, install_codex_hooks, install_codex_mcp, install_mcp_config
 from .project import CACHE_DIR, Project
+from .mine import Mined, MineError, fetch, github_repo, group, load, parse, write_drafts
 from .replay import ReplayError, find_rule, pattern_rule, replay
 from .report import analyse, analyse_all, claude_folders, claude_projects, latest_transcript
 from .route import DEFAULT_BUDGET, build_context
@@ -457,6 +458,56 @@ def replay_cmd(
         typer.secho(str(error), fg="red", err=True)
         raise typer.Exit(2) from None
     typer.echo(result.to_json() if as_json else result.render())
+
+
+def _github_repo_or_none(project: Project) -> str | None:
+    try:
+        return github_repo(project).lower()
+    except MineError:
+        return None
+
+
+@app.command("mine")
+def mine_cmd(
+    repo: Optional[str] = typer.Option(None, "--repo", help="owner/name on GitHub. Default: this clone's upstream, else origin."),
+    source: Optional[Path] = typer.Option(None, "--from", help="Read review comments saved from the GitHub API instead of asking GitHub."),
+    limit: int = typer.Option(1000, "--limit", min=1, help="How many of the newest review comments to read."),
+    least: int = typer.Option(2, "--min-prs", min=1, help="How many pull requests a comment must come back in."),
+    top: int = typer.Option(10, "--top", min=1, help="How many findings to show."),
+    everyone: bool = typer.Option(False, "--everyone", help="Count comments by anyone, not only maintainers."),
+    n: int = typer.Option(200, "-n", min=1, help="How many past commits to replay each pattern on."),
+    no_replay: bool = typer.Option(False, "--no-replay", help="Don't replay the patterns on this clone's history."),
+    write: bool = typer.Option(False, "--write", help="Save each finding as a draft rule, .context/rules/_<id>.md."),
+    as_json: bool = typer.Option(False, "--json", help="Print the findings as JSON."),
+) -> None:
+    """Find the review comments that keep coming back, and draft a rule for each, with its evidence."""
+    project = _project()
+    try:
+        if source:
+            raw, where = load(source), str(source)
+        else:
+            where = repo or github_repo(project)
+            raw = fetch(where, limit)
+        comments, read = parse(raw[:limit], everyone)
+        findings, about = group(comments, least)
+        findings = findings[:top]
+        # Replay on this clone's history only when the comments are about this clone's project.
+        here = source is not None or repo is None or repo.lower() == _github_repo_or_none(project)
+        if not no_replay and project.is_git and here:
+            for f in findings:
+                r = replay(project, pattern_rule(f.pattern, f.paths), n)
+                f.replay = {"commits": r.commits, "flagged": len(r.flagged), "today": r.today}
+    except (MineError, ReplayError, RuntimeError, OSError, json.JSONDecodeError) as error:
+        typer.secho(str(error), fg="red", err=True)
+        raise typer.Exit(2) from None
+    result = Mined(where, read, len(comments), about, findings)
+    typer.echo(result.to_json() if as_json else result.render())
+    if write and findings:
+        written, skipped = write_drafts(project, findings)
+        for path in written:
+            typer.secho(f"wrote {path.relative_to(project.root).as_posix()}", fg="green", err=True)
+        for path in skipped:
+            typer.secho(f"left {path.relative_to(project.root).as_posix()} alone: a rule of that name exists", fg="yellow", err=True)
 
 
 @app.command("export")

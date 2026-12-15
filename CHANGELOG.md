@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `tiffinai mine` finds the review comments that keep coming back and drafts a rule for each, with its evidence: how many comments in which pull requests, the reviewers' own words, a pattern from the code they were left on, and what that pattern would have flagged in past commits. It reads GitHub through the GitHub CLI (`gh`), or a file saved from its API with `--from`. It keeps maintainers' first comments, not replies or bots, and calls no model. `--write` saves drafts as `.context/rules/_<id>.md`, in trial mode, which are not loaded until you rename them.
+
 ## 0.5.0
 
 - The default `tiffinai --help` shows only the core: `init`, `check`, `replay`, `approve`, `build`, `export`, `import`, `map`, `rework`, `settings` and `version`. The experimental measuring commands (`report`, `savings`, `overhead`, `dashboard`, `eval`, `bench`) moved under `tiffinai labs`.

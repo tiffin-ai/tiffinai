@@ -44,6 +44,7 @@ Keep your linter for syntax, types and data flow. Tiffin AI is for the project-s
 ## What you get
 
 - **Rules that live in your repo.** One Markdown file per rule in `.context/rules/`: a regular expression or a command to run, the message to show, and *why* it matters. Reviewed and versioned like code.
+- **Find rules in your review comments.** `tiffinai mine` reads your pull requests' review comments, finds the ones that keep coming back, and drafts a rule for each with its evidence: which pull requests, the reviewers' words, and what the pattern would have caught. See [finding rules in your review comments](https://github.com/tiffin-ai/tiffinai/blob/master/docs/rules.md#finding-rules-in-your-review-comments).
 - **Safe to adopt on day one.**
   - **Replay before you enforce.** `tiffinai replay` runs a rule over your last 200 commits and shows where it would have fired, so you see false positives before anyone is blocked.
   - **Only new lines count.** Existing code isn't flagged, only what a change adds. Moving a block or reindenting it doesn't count as new.
