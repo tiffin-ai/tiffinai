@@ -242,7 +242,7 @@ def test_a_command_that_did_not_finish_is_not_checked(repo, monkeypatch):
     Approvals(repo).approve(chunks)
     from tiffinai import checks
 
-    monkeypatch.setattr(checks, "check", lambda *args, real=checks.check: real(*args, timeout=1))
+    monkeypatch.setattr(checks, "check", lambda *args, real=checks.check, **kw: real(*args, **{**kw, "timeout": 1}))
     assert edit(repo, "a = 1\n") == 2  # the agent is told, as before
     want = dict(checked=0, passed=0, unchecked=1, problems=0)
     assert numbers(repo, "lint", **want) == want
