@@ -5,6 +5,8 @@
 - When a file is first opened: the rules for such files.
 - When a helper (subagent) starts: core.md and the rules for the whole project, which it has no other way
   to know. It starts with a context of its own, and doesn't see what went along with your prompts.
+- When the agent is about to stop: the rules about the change as a whole (`change`), which no single edit
+  can be judged by. A missing migration keeps it working.
 
 Each rule is sent to each agent when its text changes or after its conversation was compacted.
 
@@ -38,6 +40,7 @@ LEAN_HELPERS = ("Explore", "Plan", "web-fetch")
 BROKEN = "Tiffin AI found rule violations in your last edit."
 UNALLOWED = "The user has not allowed the command yet."
 TRIAL = "Project rules on trial found this in your last edit."
+MISSING = "Tiffin AI checked your work so far as one change. The project's rules ask for more before you finish:"
 FORK = "fork"  # the type of a helper that starts with the whole conversation so far
 
 
@@ -372,6 +375,48 @@ def _rules_to_send(project: Project, index: Index, chunks: list, event: dict[str
     if any(c.paths and not c.enforced for c in chunks) and (text := _file_rules(chunks, rel, sent, room)):
         parts.append(text)
     return "\n\n".join([CONTEXT_HEADER, *parts]) if parts else ""
+
+
+def stop_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr) -> int:
+    """Stop: check the work so far as one change against the rules about the change as a whole, which the
+    edit hook leaves until then. Exit 2 keeps Claude working, and it reads ``stderr``. Each finding is said
+    once in a session, and never while Claude is already going on because of a stop hook: an agent that
+    can't put it right must still be able to stop."""
+    sent = None
+    try:
+        event = _read_event(stdin)
+        if event.get("hook_event_name") != "Stop" or event.get("stop_hook_active") or event.get("permission_mode") == "plan":
+            return 0
+        project = Project.find(event.get("cwd") or None)
+        if not project.has_rule_inputs or not project.is_git:
+            return 0
+        from .approval import visible
+        from .chunk import WHOLE_KINDS
+        from .contribution import make_plan, run_plan
+
+        plan = make_plan(project)
+        plan.chunks = [c for c in plan.chunks if c.enforced and c.kind in WHOLE_KINDS]
+        if not plan.chunks or not plan.changes:
+            return 0
+        report = run_plan(plan, lambda _rule: False)
+        if not report.result.blocking:
+            return 0
+        why = {c.id: c.why for c in plan.chunks}
+        lines = [MISSING]
+        for v in report.result.blocking:
+            lines.append(f"- {visible(str(v))}")
+            if why.get(v.rule_id):
+                lines.append(f"  Why: {visible(why[v.rule_id].strip())}")
+        text = "\n".join(lines)[:LIMIT] + "\n"
+        sent = Sent(project, event.get("session_id"))
+        if not sent.claim("whole change", text) or not _deliver(stderr, text, sent):
+            return 0
+        return 2
+    except Exception:  # noqa: BLE001 - never keep an agent from stopping because of a Tiffin AI problem
+        return 0
+    finally:
+        if sent is not None:
+            sent.close()
 
 
 def codex_stop_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> int:

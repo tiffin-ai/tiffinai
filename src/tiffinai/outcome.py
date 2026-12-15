@@ -407,7 +407,8 @@ def prepare(
             a = add_hook(hooks, "UserPromptSubmit", hook_command(python, "prompt"))
             b = add_hook(hooks, "PostToolUse", hook_command(python, "post-edit"), matcher=HOOKED_TOOLS)
             c = add_hook(hooks, "SubagentStart", hook_command(python, "subagent-start"))
-            return a or b or c
+            d = add_hook(hooks, "Stop", hook_command(python, "stop"))
+            return a or b or c or d
 
         merge_json(settings, add_hooks)
         servers["tiffinai"] = {"command": python, "args": ["-m", "tiffinai", "serve"]}

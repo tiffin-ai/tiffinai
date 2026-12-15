@@ -2,7 +2,12 @@
 
 ## Unreleased
 
-- `change` rules check what a change leaves out: when a rule's `paths` change, a file in `require` must change too ("a model field needs a migration", "a new API function needs a release note"). An optional `pattern` limits it to new lines that match. They run in `tiffinai check`, the GitHub Action and at the end of a Codex turn, and `tiffinai replay` replays them. The Claude Code edit hook leaves them for the whole change, and a check of named files says it could not judge them. `tiffinai build` warns when `require` matches no files.
+- `change` rules check what a change leaves out: when a rule's `paths` change, a file in `require` must change too ("a model field needs a migration", "a new API function needs a release note"). An optional `pattern` limits it to new lines that match. They run in `tiffinai check`, the GitHub Action and at the end of a Claude Code or Codex turn, and `tiffinai replay` replays them. The Claude Code edit hook leaves them for the whole change, and a check of named files says it could not judge them. `tiffinai build` warns when `require` matches no files.
+- Claude Code gets a `Stop` hook: before Claude stops, the work so far is checked as one change against the `change` rules, and Claude keeps working to put right what is missing. Each finding is said once in a session. Run `tiffinai init` again to add it.
+
+### Upgrading from 0.6
+
+- **Upgrade everyone before you commit the new hook.** `tiffinai init` adds `tiffinai hook stop` to `.claude/settings.json`. Tiffin AI 0.6 and older don't have it, so teammates on an older version would see an error each time Claude stops.
 
 ## 0.6.0
 

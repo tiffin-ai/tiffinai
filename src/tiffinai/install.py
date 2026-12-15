@@ -23,6 +23,7 @@ OLD_FILE_TOOLS = "Edit|Write|MultiEdit"  # what `init` installed before rules we
 PROMPT_COMMAND = "tiffinai hook prompt"
 POST_EDIT_COMMAND = "tiffinai hook post-edit"
 HELPER_COMMAND = "tiffinai hook subagent-start"
+STOP_COMMAND = "tiffinai hook stop"
 CODEX_PROMPT_COMMAND = "tiffinai hook codex-prompt"  # Codex reads other instruction files than Claude Code
 CODEX_STOP_COMMAND = "tiffinai hook codex-stop"
 CODEX_MCP = '[mcp_servers.tiffinai]\ncommand = "tiffinai"\nargs = ["serve"]\n'
@@ -72,7 +73,8 @@ def install_claude_hooks(project: Project) -> bool:
         a = add_hook(hooks, "UserPromptSubmit", PROMPT_COMMAND)
         b = add_hook(hooks, "PostToolUse", POST_EDIT_COMMAND, matcher=FILE_TOOLS)
         c = add_hook(hooks, "SubagentStart", HELPER_COMMAND)
-        return a or b or c
+        d = add_hook(hooks, "Stop", STOP_COMMAND)
+        return a or b or c or d
 
     return merge_json(project.root / ".claude" / "settings.json", update)
 
