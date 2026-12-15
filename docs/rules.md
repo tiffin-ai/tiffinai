@@ -75,6 +75,28 @@ A rule with neither `paths` nor `scope` counts as `global` and is sent on every 
 
 Files whose names start with `_` are never loaded, which is handy for drafts. `tiffinai init` writes two samples this way (`_example-small-functions.md`, `_example-no-breakpoints.md`): copy one to a name without the `_` to use it.
 
+## Finding rules in your review comments
+
+```bash
+tiffinai mine                 # this clone's GitHub repository: upstream, else origin
+tiffinai mine --write         # also save each finding as a draft rule
+tiffinai mine --repo acme/app --limit 3000
+```
+
+`mine` reads the newest inline review comments on the repository's pull requests (1,000 by default) with the GitHub CLI, so `gh` must be installed and signed in. To work offline or with a saved export, pass `--from comments.json`, a file saved from `gh api --paginate repos/OWNER/NAME/pulls/comments`.
+
+It counts a comment when:
+
+- it is the first in its thread, not a reply, and not from a bot;
+- a reviewer wrote it: a maintainer, as GitHub says, or someone who commented on 3 pull requests or more (GitHub calls an organisation's members whose membership is private contributors). `--everyone` counts all comments;
+- it names code that is on the line it was left on, in backticks or as a call: "use `clock.now()`, not `datetime.now()`" on a line that calls `datetime.now()`. A comment with a suggested change also counts for the call the change takes away. Snippets and words every language has (`if`, `None`, `self`) don't count.
+
+Comments about the same code in 2 pull requests or more (`--min-prs`) are one finding. For each, `mine` shows the pull requests and dates, the reviewers' shortest comment, the code they named alongside it, a pattern and the folder and file type the comments were in. When the comments are about this clone's repository, it also replays the pattern on the last 200 commits.
+
+Findings are leads, not rules: the pattern is literal and may be too wide or too narrow. `--write` saves each as `.context/rules/_<id>.md`, in trial mode, with the evidence and up to three quotes under it. Files that start with `_` are never loaded, so nothing reaches an agent until you have read the draft, written its `why`, and renamed it. Quotes are other people's words, which is one more reason to read them first.
+
+Most comments name no code, or ask for something a pattern can't check. On busy open-source projects, bots now write many of the inline comments. Expect a few findings from a thousand comments, more on a team's own repositories.
+
 ## Starting from an existing CLAUDE.md
 
 After `tiffinai init`, hooks and MCP read the project's instruction files themselves and follow their changes. They leave the files alone, skip unsafe ones, and give each agent only what it doesn't read by itself: Claude Code reads `CLAUDE.md`, `.claude/rules/`, and `AGENTS.md` where no `CLAUDE.md` is beside it or the `CLAUDE.md` includes it (`@AGENTS.md`, or a link). Codex reads the `AGENTS.md` at the top of the project. MCP tools and the commands see all of it. Use `tiffinai init --no-auto-import` to turn this off.
