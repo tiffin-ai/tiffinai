@@ -182,7 +182,7 @@ Run `tiffinai init` once in the project. It sets up Claude Code and Codex, index
 
 | Agent | Available integration |
 | --- | --- |
-| Claude Code | `tiffinai init` configures project hooks and MCP. Hooks deliver rules and give feedback on supported edits. |
+| Claude Code | `tiffinai init` configures project hooks and MCP. Hooks deliver rules, give feedback on supported edits, and check the whole change before Claude stops. |
 | Cursor | Export native rules with `tiffinai export -t cursor`. Configure the stdio MCP server separately to let Cursor call its tools. |
 | Codex | `tiffinai init` configures project hooks and MCP. Hooks supply context with prompts and show you rule findings at the end of a turn. Codex asks you to review the hooks once with `/hooks`. |
 | Other agents | Any agent with shell access can run `tiffinai check`. MCP clients that support local stdio can call the server if configured. |

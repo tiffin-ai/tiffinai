@@ -22,6 +22,10 @@ def main() -> None:
         from .hooks import helper_hook
 
         sys.exit(helper_hook())
+    if sys.argv[1:] == ["hook", "stop"]:
+        from .hooks import stop_hook
+
+        sys.exit(stop_hook())
     if sys.argv[1:] == ["hook", "codex-prompt"]:
         from .hooks import prompt_hook
 

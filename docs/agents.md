@@ -31,6 +31,9 @@ After `init`, Claude Code gets the rules automatically. Run `tiffinai init` agai
 | Claude first opens a file | The rules for such files | `PostToolUse` |
 | Claude edits a file | What the enforced rules found | `PostToolUse` |
 | A helper starts | `core.md` and the rules for the whole project | `SubagentStart` |
+| Claude is about to stop | What [`change` rules](rules.md#rules-about-the-whole-change) found in the work so far, such as a missing migration. Claude keeps working to put it right | `Stop` |
+
+The `Stop` hook says each finding once in a session, and never while Claude is already going on because of a stop hook, so an agent that can't put it right can still stop. Everyone with the project's `.claude/settings.json` needs Tiffin AI 0.7.0 or later: older versions don't have this hook, and Claude Code would show their error.
 
 ## The starting map
 

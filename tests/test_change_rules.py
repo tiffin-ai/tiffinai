@@ -10,7 +10,8 @@ from tiffinai.chunk import Chunk
 from tiffinai.cli import app
 from tiffinai.compile import build_rules
 from tiffinai.contribution import make_plan, run_plan
-from tiffinai.hooks import codex_stop_hook, file_hook
+from tiffinai.hooks import codex_stop_hook, file_hook, stop_hook
+from tiffinai.install import install_claude_hooks
 from tiffinai.replay import find_rule, replay
 
 from .conftest import commit, write
@@ -138,3 +139,39 @@ def test_build_explains_a_change_rule_that_cannot_work(repo, monkeypatch):
     assert any("require 'nowhere/**' matches no files yet" in w for w in result.warnings)
     monkeypatch.chdir(project.root)
     assert CliRunner().invoke(app, ["replay", "model-needs-migration"]).exit_code == 0
+
+
+def stop(project, **extra):
+    err = io.StringIO()
+    event = {"hook_event_name": "Stop", "cwd": str(project.root), "session_id": "s", **extra}
+    return stop_hook(io.StringIO(json.dumps(event)), err), err.getvalue()
+
+
+def test_claude_code_is_kept_working_when_the_change_misses_something(repo):
+    project = project_with_rules(repo)
+    write(project.root, "app/models/user.py", "class User:\n    name = 1\n    email = 2\n")
+    code, said = stop(project)
+    assert code == 2
+    assert "app/models/user.py:3: [model-needs-migration] Changed a model? Add a migration in app/migrations/." in said
+    assert "Why: A model change without a migration breaks the next deploy." in said
+
+    assert stop(project) == (0, "")  # said once in a session: the agent may decide it can't
+    assert stop(project, session_id="other", stop_hook_active=True) == (0, "")  # already going on because of a stop hook
+    assert stop(project, session_id="third", permission_mode="plan") == (0, "")
+
+    write(project.root, "app/migrations/0002_email.py", "# add email\n")
+    assert stop(project, session_id="fourth") == (0, "")
+
+
+def test_the_stop_hook_leaves_line_rules_to_the_edit_hook(repo):
+    project = project_with_rules(repo)
+    write(project.root, ".context/rules/no-print.md", "---\nid: no-print\npaths: ['app/**']\nenforce: {kind: grep, pattern: 'print\\('}\n---\nNo print.\n")
+    write(project.root, "app/api/views.py", "def _helper():\n    print(1)\n")
+    assert stop(project) == (0, "")
+
+
+def test_init_adds_the_stop_hook_once(repo):
+    assert install_claude_hooks(repo)
+    settings = json.loads((repo.root / ".claude/settings.json").read_text(encoding="utf-8"))
+    assert [h["command"] for e in settings["hooks"]["Stop"] for h in e["hooks"]] == ["tiffinai hook stop"]
+    assert not install_claude_hooks(repo)

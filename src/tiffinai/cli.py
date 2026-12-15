@@ -1031,6 +1031,14 @@ def hook_codex_prompt() -> None:
     raise typer.Exit(prompt_hook(sys.stdin, sys.stdout, agent="codex"))
 
 
+@hook_app.command("stop")
+def hook_stop() -> None:
+    """Stop hook for Claude Code."""
+    from .hooks import stop_hook
+
+    raise typer.Exit(stop_hook(sys.stdin, sys.stderr))
+
+
 @hook_app.command("codex-stop")
 def hook_codex_stop() -> None:
     """Stop hook for Codex."""
