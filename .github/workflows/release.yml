@@ -4,18 +4,26 @@
 # token is stored anywhere. One-time setup on pypi.org: add a GitHub publisher
 # for PyPI project `tiffinboxai` with owner `tiffin-ai`, repository `tiffinai`,
 # workflow `release.yml`, environment `pypi`.
+#
+# Run by hand (workflow_dispatch), it publishes only the `tiffinai` alias in
+# pypi-alias/, which installs tiffinboxai. The alias needs no new version for
+# new tiffinboxai releases. PyPI publisher: project `tiffinai`, same repository
+# and workflow.
 
 name: Release
 
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   test:
+    # Tag pushes only. build and publish need this job, so they are skipped too.
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -59,6 +67,42 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: dist
+          path: dist/
+      - uses: astral-sh/setup-uv@v10.4.2  # setup-uv has no major-version tags
+      - run: uv publish --trusted-publishing always
+
+  alias-build:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2  # setup-uv has no major-version tags
+      - run: uv build --out-dir dist/
+        working-directory: pypi-alias
+      - name: Install the alias from its wheel and run the command
+        run: |
+          uv venv /tmp/alias
+          uv pip install --python /tmp/alias/bin/python pypi-alias/dist/*.whl
+          /tmp/alias/bin/tiffinai --version
+      - uses: actions/upload-artifact@v7
+        with:
+          name: alias-dist
+          path: pypi-alias/dist/
+
+  alias-publish:
+    needs: alias-build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/tiffinai/
+    permissions:
+      id-token: write  # lets PyPI verify this workflow; no token needed
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: alias-dist
           path: dist/
       - uses: astral-sh/setup-uv@v10.4.2  # setup-uv has no major-version tags
       - run: uv publish --trusted-publishing always

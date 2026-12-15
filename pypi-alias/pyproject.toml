@@ -1,0 +1,33 @@
+[project]
+# Installs Tiffin AI. The project itself is published as "tiffinboxai";
+# this package only lets `pip install tiffinai` and `uv tool install tiffinai` work too.
+name = "tiffinai"
+version = "0.5.0"
+description = "Turn recurring code review comments into project rules. Installs tiffinboxai, which provides the tiffinai command."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = ["tiffinboxai>=0.5.0"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Topic :: Software Development",
+]
+
+[project.urls]
+Repository = "https://github.com/tiffin-ai/tiffinai"
+
+[project.scripts]
+# Same command as tiffinboxai, so tool installers find it in this package.
+tiffinai = "tiffinai.main:main"
+
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+# No code of its own: everything comes from tiffinboxai.
+bypass-selection = true
