@@ -6,7 +6,7 @@ version = "0.5.0"
 description = "Turn recurring code review comments into project rules. Installs tiffinboxai, which provides the tiffinai command."
 readme = "README.md"
 license = "Apache-2.0"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.10"
 dependencies = ["tiffinboxai>=0.5.0"]
 classifiers = [
