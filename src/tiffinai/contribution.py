@@ -43,6 +43,7 @@ class Plan:
     trial: bool = False
     notes: list[str] = field(default_factory=list)
     rejected: dict[str, str] = field(default_factory=dict)
+    named: bool = False  # only some files and folders were asked about
 
     @property
     def enforced(self) -> list[Chunk]:
@@ -94,7 +95,7 @@ def make_plan(
         source = find_base(project, rules_from) if rules_from != BASE else against or find_base(project, base)
         rules = rules_at(project, source.tip)
         said = source.label if source.label.startswith("commit ") else f"{source.label or source.name} ({source.tip[:7]})"
-    return Plan(project, changes, rules.chunks, against, said, whole, trial, notes, rules.rejected)
+    return Plan(project, changes, rules.chunks, against, said, whole, trial, notes, rules.rejected, named=bool(paths))
 
 
 def _rules_differ(project: Project, base: Base) -> bool:
@@ -174,7 +175,7 @@ def _s(n: int) -> str:
 
 
 def run_plan(plan: Plan, may_run: Callable[[Chunk], bool]) -> Report:
-    result = check(plan.project, plan.chunks, plan.changes, may_run)
+    result = check(plan.project, plan.chunks, plan.changes, may_run, scope="some" if plan.named else "all")
     result.notes = [*plan.notes, *result.notes]
     if plan.trial:
         for v in result.violations:
