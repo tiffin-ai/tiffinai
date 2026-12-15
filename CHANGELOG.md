@@ -1,8 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
-- `tiffinai mine` finds the review comments that keep coming back and drafts a rule for each, with its evidence: how many comments in which pull requests, the reviewers' own words, a pattern from the code they were left on, and what that pattern would have flagged in past commits. It reads GitHub through the GitHub CLI (`gh`), or a file saved from its API with `--from`. It keeps maintainers' first comments, not replies or bots, and calls no model. `--write` saves drafts as `.context/rules/_<id>.md`, in trial mode, which are not loaded until you rename them.
+- `tiffinai mine` finds the review comments that keep coming back and drafts a rule for each, with its evidence: how many comments in which pull requests, the reviewers' own words, a pattern from the code they were left on, and what that pattern would have flagged in past commits. It reads GitHub through the GitHub CLI (`gh`), or a file saved from its API with `--from`. It keeps reviewers' first comments, not replies or bots, and calls no model. `--write` saves drafts as `.context/rules/_<id>.md`, in trial mode, which are not loaded until you rename them.
+- `pip install tiffinai` installs Tiffin AI too: the `tiffinai` name on PyPI now installs `tiffinboxai`.
+- The license names its copyright holder, and the wheels include a `NOTICE` file.
+- The README leads with what happens inside the agent's loop, compares Tiffin AI with `CLAUDE.md` and linters, and covers features it left out before.
 
 ## 0.5.0
 
