@@ -6,25 +6,56 @@
 [![CI](https://github.com/tiffin-ai/tiffinai/actions/workflows/ci.yml/badge.svg)](https://github.com/tiffin-ai/tiffinai/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/tiffin-ai/tiffinai/blob/master/LICENSE)
 
-Turn a recurring review comment into a rule in your Git repository. Tiffin AI checks the lines a contribution adds and tells the author what to change and why. The same check works locally and on pull requests, for people and for coding agents.
+Turn a recurring review comment into a rule in your Git repository. Tiffin AI checks the lines a contribution adds and tells the author what to change and why. The same check runs before you push, on pull requests, and inside Claude Code and Codex, where the agent sees the finding right after its edit and can fix it before you review.
 
 The checker uses patterns and commands you approve. It runs without a model, API key or Tiffin AI account.
 
 **See it working:** the [example project](https://github.com/tiffin-ai/tiffinai-example) shows a review comment that kept coming back, *use `clock.now()`, not `datetime.now()`*, turned into a rule. Its [demo pull request](https://github.com/tiffin-ai/tiffinai-example/pull/1) repeats the mistake, and the check flags the exact line.
 
+## Inside the agent's loop
+
+A `CLAUDE.md` tells an agent your rules and hopes it follows them. Tiffin AI also checks each edit as it is made. When Claude Code writes a line that breaks a rule, this comes straight back to the agent:
+
+```text
+Tiffin AI found rule violations in your last edit. Fix them before continuing:
+- app/billing/refunds.py:5: [use-clock] Use clock.now() from app/clock.py.
+```
+
+The agent can put it right in the same turn, before you see the diff. [`tiffinai rework`](#coding-agents) counts how often agents break your rules and how often they fix it themselves. In Codex, you see the findings at the end of each turn, edits made through shell commands included.
+
+In Claude Code, rules reach the agent when they matter, not all at once:
+
+- **Just in time.** The rules for a file arrive when the agent opens or edits it, up to about 1,500 tokens per file, and only once. A rule is sent again only when its text changes.
+- **After compaction.** Rules are sent again when next needed, so a long session doesn't lose them.
+- **In helpers.** Subagents start without what hooks added to your conversation. Tiffin AI sends them your `core.md` once, and the rules for the files they open. Explore and Plan helpers stay lean and get only the rules for their files.
+
+## Why not just CLAUDE.md, or a linter?
+
+| | `CLAUDE.md` / `AGENTS.md` | Linter | Tiffin AI |
+| --- | --- | --- | --- |
+| Checks the agent's work | No | Only if you run it | After each edit in Claude Code, each turn in Codex |
+| Blocks a pull request | No | Yes | Yes, or reports only in trial mode |
+| What the agent reads | The whole file, every session | Nothing | A short `core.md`, then the rules for the files it touches |
+| Existing code | Not checked | Flagged, unless you keep a baseline | Not flagged: only new lines, and moved lines don't count |
+| Rules for your project | Prose | Plugins or config per tool | One Markdown file per rule, with the reason |
+
+Keep your linter for syntax, types and data flow. Tiffin AI is for the project-specific comments a linter doesn't know about, and it can run your linter as one of its rules.
+
 ## What you get
 
 - **Rules that live in your repo.** One Markdown file per rule in `.context/rules/`: a regular expression or a command to run, the message to show, and *why* it matters. Reviewed and versioned like code.
-- **Replay before you enforce.** `tiffinai replay` runs a rule over your last 200 commits and shows where it would have fired, so you see false positives before anyone is blocked.
-- **Only new lines count.** Adopt a rule on an old codebase today: existing code isn't flagged, only what a change adds.
-- **Trial mode.** Start a rule with `mode: trial` to report without blocking, then switch it on when you trust it.
+- **Safe to adopt on day one.**
+  - **Replay before you enforce.** `tiffinai replay` runs a rule over your last 200 commits and shows where it would have fired, so you see false positives before anyone is blocked.
+  - **Only new lines count.** Existing code isn't flagged, only what a change adds. Moving a block or reindenting it doesn't count as new.
+  - **Trial mode.** Start a rule with `mode: trial` to report without blocking, then switch it on when you trust it.
 - **One check everywhere.**
   - Locally: `tiffinai check`, before you push.
   - On pull requests: a GitHub Action that annotates the changed line.
-  - In coding agents: Claude Code and Codex hooks tell the agent the fix and the reason while it works.
+  - In coding agents: Claude Code hooks show the agent the rules for the files it works on, and its mistakes right after it makes them. Codex gets the rules with each prompt and shows you its findings each turn.
+- **Rules a pull request can't weaken.** The Action checks a pull request against the base branch's rules, not the ones it brings. `tiffinai init --codeowner @you` makes you the code owner of `.context/`; with code owner review required on your default branch, no rule changes without your approval.
 - **Works with your existing agent instructions.** `tiffinai init` reads `CLAUDE.md`, `AGENTS.md` and Cursor rules, and gives each agent only what it doesn't already read. `tiffinai import` splits them into rule drafts you can review.
 - **Plays well with other tools.** A rule can run your linter or any script; its findings on lines the change didn't touch are shown but don't block. `tiffinai export` writes rules in Claude, Cursor and `AGENTS.md` formats, so they work without Tiffin AI too.
-- **Safe by default.** Commands that rules run need each person's approval, stored outside the repository. Rule files are scanned for secrets and prompt injection. Nothing calls a model or a server.
+- **Safe by default.** Commands that rules run need each person's approval, stored outside the repository. `tiffinai build` scans rule files for secrets and prompt injection, and warns about paths that match no files. A broken rule is reported, never silently skipped. Nothing calls a model or a server.
 - **Made for scripts and CI.** Clear exit codes, `--format json` (with each rule's reason) and `--format github`, and `--fail-if-empty` when "nothing was checked" should fail.
 - **See what agents get wrong.** `tiffinai rework` counts how often agents break your rules and whether they fix it in the same request.
 - **Experiments in `tiffinai labs`.** Token and cost reports, a local dashboard, and an eval harness that replays real changes with and without Tiffin AI.
@@ -159,9 +190,11 @@ Run `tiffinai init` once in the project. It sets up Claude Code and Codex, index
 
 Imported instructions guide agents; they do not become executable checks. To report or block a violation, add a rule with a supported `enforce` check. Use linters, Semgrep and tests for checks that need syntax, data flow or runtime behavior, and keep human review for judgment calls.
 
-**Starting map.** `tiffinai map "<task>"` shows the files most likely to matter for a task, and why. Agents can get it with their prompt; turn that on or off with `tiffinai settings`.
+**Starting map.** `tiffinai map "<task>"` shows the files most likely to matter for a task, and why. It learns which files change together from your Git history, in a local index with no model or embeddings. During a session it follows the agent's edits and leaves out files the agent already has. For a vague prompt such as "continue with my tickets" it adds nothing rather than guess. Agents can get it with their prompt; turn that on or off with `tiffinai settings`.
 
-**Rework reports.** `tiffinai rework` counts checked Claude Code edits, repeated rule violations and fixes observed within the same request. It starts collecting when the hooks are active. It stores local counts and hashes, with rule IDs and agent types. See [what is recorded and how to disable it](https://github.com/tiffin-ai/tiffinai/blob/master/docs/measuring.md#rework).
+**MCP tools.** `get_context`, `map_files`, `expand`, `search` and `check`, plus the `context://core` resource, for agents that call tools rather than use hooks.
+
+**Rework reports.** `tiffinai rework` counts checked Claude Code edits, repeated rule violations and fixes observed within the same request. It starts collecting when the hooks are active. It stores local counts and hashes, with rule IDs and agent types; `tiffinai rework --stored` shows all of it and `--delete` removes it. See [what is recorded and how to disable it](https://github.com/tiffin-ai/tiffinai/blob/master/docs/measuring.md#rework).
 
 Pattern rules are line-based.
 
