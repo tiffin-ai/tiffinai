@@ -244,7 +244,7 @@ def _check_edit(project: Project, chunks: list, rel: str, rejected: list[str]) -
     if not project.is_git or (all(c.aside for c in changes) and not run_git(project.root, "ls-files", "--", rel)):
         whole = whole_file(project, rel)  # nothing to compare with: all of it is new
         changes = [whole] if whole else []
-    result = check(project, chunks, changes, Approvals(project).allows)
+    result = check(project, chunks, changes, Approvals(project).allows, scope="edit")
     clean = all(c.aside for c in changes)
     if not clean:
         # Nobody can say which files a broken rule is about, so no edit counts as fully checked until it is mended.

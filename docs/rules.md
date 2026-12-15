@@ -26,6 +26,7 @@ With `enforce`, a rule is checked by code instead of being sent to agents as tex
 | --- | --- |
 | `kind: grep` | `pattern` is a regular expression that new lines must not match, one line at a time |
 | `kind: lint` or `script` | `cmd` is a command; any exit code but 0 is a problem. `{files}` becomes the changed files it is about |
+| `kind: change` | When the rule's `paths` change, a file in `require` must change too. Optional `pattern`: only when new lines in those files match it. See [rules about the whole change](#rules-about-the-whole-change) |
 | `message` | What to do about it. Shown at the line |
 | `mode: trial` | Report, block nothing. Default: `block` |
 
@@ -47,6 +48,32 @@ With `mode: trial` nothing blocks. An error can be placed if its line starts wit
 
 **Commands need a yes** from each person on their own computer, and from the workflow file in CI. See [the README](../README.md#commands-that-rules-run).
 
+### Rules about the whole change
+
+Many review comments are about what a change leaves out: "this needs a migration", "add a release note", "update the docs". A `change` rule checks that:
+
+```markdown
+---
+id: new-field-needs-migration
+paths: ["app/**/models.py"]
+why: A field without a migration breaks the next deploy.
+enforce:
+  kind: change
+  require: ["app/**/migrations/**"]
+  pattern: 'models\.\w+(Field|Key)\('
+  message: Added a model field? Add its migration.
+---
+Add the migration in the same pull request as the field.
+```
+
+- It applies when a file in `paths` changes. With `pattern`, only when a new line in those files matches it, as in a `grep` rule. Without `paths`, any change counts, e.g. "every pull request needs a `CHANGELOG.md` entry".
+- It is met when any file matching `require` (a glob or a list) is added or edited. Deleting one doesn't count.
+- The problem is shown on the first matching line, or on the first changed file.
+- It is judged on the whole change: in `tiffinai check`, the GitHub Action and at the end of a Codex turn. The Claude Code edit hook doesn't apply it after each edit, since the other file may simply not be written yet. When you name files, as in `tiffinai check app/models.py`, it says it could not be checked.
+- `tiffinai replay` judges each past commit as a change of its own. If the other file often comes in a later commit of the same pull request, replay shows more than a pull request check would.
+
+Start without `pattern` and replay it. If it flags commits that were fine, such as model changes that only touched methods, add a pattern for the lines that really need the other file.
+
 ### Writing a good pattern
 
 1. Replay it: `tiffinai replay --pattern '...' --paths 'src/**'`. Read what it flags, not only how often.
@@ -56,7 +83,7 @@ With `mode: trial` nothing blocks. An error can be placed if its line starts wit
 
 Quote patterns with single quotes in YAML: in double quotes every backslash has to be doubled.
 
-`tiffinai replay` reads the last 200 commits that aren't merges, checks each on the lines it added, and shows no author names: it is about the rule, not about people. Commands can't be replayed.
+`tiffinai replay` reads the last 200 commits that aren't merges, checks each on the lines it added, and shows no author names: it is about the rule, not about people. `change` rules are replayed too. Commands can't be replayed.
 
 ## What agents are sent
 

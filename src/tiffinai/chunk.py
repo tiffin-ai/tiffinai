@@ -12,9 +12,10 @@ from .text import estimate_tokens
 TYPES = ("rule", "concept", "procedure", "reference")
 PRIORITIES = ("must", "should", "info")
 SCOPES = ("path", "global")
-ENFORCE_KINDS = ("grep", "lint", "script")
+ENFORCE_KINDS = ("grep", "lint", "script", "change")
 COMMAND_KINDS = ("lint", "script")  # these run something on the computer, so they need approval first
 MODES = ("block", "trial")
+WHOLE_KINDS = ("change",)  # judged on the change as a whole, never on one file of it
 PRIORITY_RANK = {"must": 0, "should": 1, "info": 2}
 AGENTS = ("claude", "codex")
 TOOLS = "tools"
@@ -56,6 +57,16 @@ class Chunk:
         """What the rule's check runs on the computer, or "" for a check that only reads."""
         enforce = self.enforce or {}
         return str(enforce.get("cmd") or "") if enforce.get("kind") in COMMAND_KINDS else ""
+
+    @property
+    def kind(self) -> str:
+        return str((self.enforce or {}).get("kind") or "")
+
+    @property
+    def requires(self) -> list[str]:
+        """For a `change` rule: what else must change when its files do."""
+        wanted = (self.enforce or {}).get("require")
+        return [wanted] if isinstance(wanted, str) else [str(w) for w in wanted or [] if isinstance(w, str)]
 
     @property
     def trial(self) -> bool:

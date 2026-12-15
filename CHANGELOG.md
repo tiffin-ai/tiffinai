@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `change` rules check what a change leaves out: when a rule's `paths` change, a file in `require` must change too ("a model field needs a migration", "a new API function needs a release note"). An optional `pattern` limits it to new lines that match. They run in `tiffinai check`, the GitHub Action and at the end of a Codex turn, and `tiffinai replay` replays them. The Claude Code edit hook leaves them for the whole change, and a check of named files says it could not judge them. `tiffinai build` warns when `require` matches no files.
+
 ## 0.6.0
 
 - `tiffinai mine` finds the review comments that keep coming back and drafts a rule for each, with its evidence: how many comments in which pull requests, the reviewers' own words, a pattern from the code they were left on, and what that pattern would have flagged in past commits. It reads GitHub through the GitHub CLI (`gh`), or a file saved from its API with `--from`. It keeps reviewers' first comments, not replies or bots, and calls no model. `--write` saves drafts as `.context/rules/_<id>.md`, in trial mode, which are not loaded until you rename them.

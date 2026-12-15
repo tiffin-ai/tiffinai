@@ -13,8 +13,8 @@ from pathlib import Path
 
 from .approval import visible
 from .changes import past_changes, whole_file
-from .checks import new_hits, rule_problems, seen_by, targets
-from .chunk import Chunk, ChunkError, parse_chunk
+from .checks import new_hits, rule_problems, satisfied, seen_by, targets, triggered
+from .chunk import WHOLE_KINDS, Chunk, ChunkError, parse_chunk
 from .project import Project
 from .text import any_glob
 
@@ -49,6 +49,7 @@ class Replay:
     flagged: list[Flagged] = field(default_factory=list)
     today: int = 0  # lines that match in the code as it is now
     today_files: int = 0
+    whole: bool = False  # a rule about the change as a whole: each commit is one finding, not lines
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), indent=2)
@@ -58,7 +59,7 @@ class Replay:
         out = []
         for f in self.flagged[:SHOWN]:
             out.append(f"{f.commit[:9]}  {f.day}  {visible(f.subject)[:90]}")
-            out += [f"    {visible(h.file)}:{h.line}: {visible(h.text.strip())[:140]}" for h in f.hits[:3]]
+            out += [f"    {visible(h.file)}{f':{h.line}' if h.line else ''}: {visible(h.text.strip())[:140]}" for h in f.hits[:3]]
             if len(f.hits) > 3:
                 out.append(f"    and {len(f.hits) - 3} more")
         if n > SHOWN:
@@ -66,16 +67,21 @@ class Replay:
         if out:
             out.append("")
         looked = f"the last {self.commits} commits" if self.commits != 1 else "the only commit"
-        out.append(
-            f"[{self.rule}] would have flagged {n} of {looked} ({lines} line{'' if lines == 1 else 's'}). "
-            f"{self.relevant} of them touched files it is about."
-        )
+        found = "" if self.whole else f" ({lines} line{'' if lines == 1 else 's'})"
+        out.append(f"[{self.rule}] would have flagged {n} of {looked}{found}. {self.relevant} of them touched files it is about.")
+        if self.whole and n:
+            out.append(
+                "Each commit is judged on its own. If the other file usually comes in a later commit of the same "
+                "pull request, those commits look worse here than they will in a pull request."
+            )
         if self.today:
             out.append(
                 f"{self.today} line{'' if self.today == 1 else 's'} in {self.today_files} file{'' if self.today_files == 1 else 's'} "
                 "match today. Nobody is asked to fix those: only new lines are checked."
             )
-        if n:
+        if n and self.whole:
+            out.append("Were these real problems? If some were fine, narrow its paths or add a pattern, or start with `mode: trial`.")
+        elif n:
             out.append("Were these real problems? If some were fine, make the pattern narrower, or start with `mode: trial`.")
         elif not self.relevant:
             out.append("So this says nothing about the rule yet. Check its paths.")
@@ -110,7 +116,9 @@ def replay(project: Project, rule: Chunk, n: int = 200, rev: str = "HEAD") -> Re
     if problems := rule_problems(rule):
         raise ReplayError(f"[{rule.id}] {'; '.join(problems)}")
     if rule.command:
-        raise ReplayError(f"[{rule.id}] runs a command. Only `grep` rules can be replayed: they just read the history.")
+        raise ReplayError(f"[{rule.id}] runs a command. Only `grep` and `change` rules can be replayed: they just read the history.")
+    if rule.kind in WHOLE_KINDS:
+        return _replay_whole(project, rule, n, rev)
     pattern = re.compile(str((rule.enforce or {})["pattern"]))
     out = Replay(rule.id, n, 0, 0)
     for past in past_changes(project, n, rev):
@@ -127,4 +135,16 @@ def replay(project: Project, rule: Chunk, n: int = 200, rev: str = "HEAD") -> Re
         matches = sum(1 for _, line in now.added() if pattern.search(line)) if now and targets(rule, [now]) else 0
         out.today += matches
         out.today_files += bool(matches)
+    return out
+
+
+def _replay_whole(project: Project, rule: Chunk, n: int, rev: str) -> Replay:
+    """A `change` rule against past commits: each commit as a change of its own."""
+    out = Replay(rule.id, n, 0, 0, whole=True)
+    wanted = ", ".join(rule.requires)
+    for past in past_changes(project, n, rev):
+        out.commits += 1
+        out.relevant += bool(targets(rule, past.files))
+        if (where := triggered(rule, past.files)) and not satisfied(rule, past.files):
+            out.flagged.append(Flagged(past.commit, past.day, past.subject, [Hit(where[0], where[1] or 0, f"no change to {wanted}")]))
     return out

@@ -102,6 +102,9 @@ def validate(chunks: list[Chunk], tracked_files: list[str], core_tokens: int = 0
         for pattern in c.paths:
             if tracked_files and not any_glob_any(tracked_files, pattern):
                 issues.append(Issue("warning", c.source, f"path '{pattern}' matches no files"))
+        for pattern in c.requires if c.kind == "change" else []:
+            if tracked_files and not any_glob_any(tracked_files, pattern):
+                issues.append(Issue("warning", c.source, f"require '{pattern}' matches no files yet"))
         if c.tokens > 400:
             issues.append(Issue("warning", c.source, f"chunk is ~{c.tokens} tokens; split it (aim for 50-300)"))
         if c.id in SAMPLE_IDS:

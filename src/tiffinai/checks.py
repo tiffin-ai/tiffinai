@@ -1,7 +1,8 @@
 """Rules as code: run each rule's `enforce` check on what a contribution adds.
 
-Nothing here uses AI. A `grep` rule looks for a pattern in the added lines. A `lint` or `script` rule
-runs a command of the project's, and only if the caller says it may.
+Nothing here uses AI. A `grep` rule looks for a pattern in the added lines. A `change` rule asks that when
+its files change, another file changes too. A `lint` or `script` rule runs a command of the project's, and
+only if the caller says it may.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 
 from .changes import FileChange, Hunk
-from .chunk import COMMAND_KINDS, ENFORCE_KINDS, MODES, Chunk
+from .chunk import COMMAND_KINDS, ENFORCE_KINDS, MODES, WHOLE_KINDS, Chunk
 from .project import CONTEXT_DIR, Project
 from .text import any_glob
 
@@ -69,14 +70,15 @@ def rule_problems(chunk: Chunk) -> list[str]:
         problems.append(f"enforce.mode must be one of {', '.join(MODES)}")
     if kind in COMMAND_KINDS and not enforce.get("cmd"):
         problems.append(f"{kind} enforcement needs a cmd")
-    if kind == "grep":
-        if not enforce.get("pattern"):
-            problems.append("grep enforcement needs a pattern")
-        else:
-            try:
-                re.compile(str(enforce["pattern"]))
-            except (re.error, OverflowError, RecursionError) as exc:
-                problems.append(f"grep pattern is not a valid regex: {exc}")
+    if kind == "grep" and not enforce.get("pattern"):
+        problems.append("grep enforcement needs a pattern")
+    if kind == "change" and not chunk.requires:
+        problems.append("change enforcement needs `require`: the files that must change too, e.g. ['migrations/**']")
+    if kind in ("grep", "change") and enforce.get("pattern"):
+        try:
+            re.compile(str(enforce["pattern"]))
+        except (re.error, OverflowError, RecursionError) as exc:
+            problems.append(f"{kind} pattern is not a valid regex: {exc}")
     return problems
 
 
@@ -156,6 +158,33 @@ def _grep(chunk: Chunk, seen: list[FileChange]) -> tuple[list[Violation], Counte
         if more > 0:
             out[-1].message += f" (and on {more} more new line{'s' if more > 1 else ''} of this file)"
     return out, problems
+
+
+def triggered(chunk: Chunk, changes: list[FileChange]) -> tuple[str, int | None] | None:
+    """Where a `change` rule's files changed, if they did: the first file, and the first new line that
+    matches its pattern, or the first new line at all. None if the rule has nothing to say about it."""
+    about = targets(chunk, changes)
+    if pattern := (chunk.enforce or {}).get("pattern"):
+        hits = new_hits(re.compile(str(pattern)), seen_by(chunk, changes))
+        return (hits[0][0].path, hits[0][1]) if hits else None
+    if not about:
+        return None
+    first = about[0]
+    return first.path, next((n for n, _ in first.added()), None)
+
+
+def satisfied(chunk: Chunk, changes: list[FileChange]) -> bool:
+    """Did a file the rule requires change too? A file that was only deleted doesn't count."""
+    return any(c.path and not c.aside and any_glob(c.path, chunk.requires) for c in changes)
+
+
+def _change(chunk: Chunk, changes: list[FileChange]) -> tuple[list[Violation], Counter[tuple[str, str]]]:
+    where = triggered(chunk, changes)
+    if where is None or satisfied(chunk, changes):
+        return [], Counter()
+    wanted = ", ".join(chunk.requires)
+    message = str((chunk.enforce or {}).get("message") or chunk.description or f"This change also needs a change to {wanted}.")
+    return [Violation(chunk.id, message, where[0], where[1])], Counter({(where[0], f"no change to {wanted}"): 1})
 
 
 def _quote(path: str) -> str:
@@ -336,22 +365,37 @@ def _command(
 
 
 def check(
-    project: Project, chunks: list[Chunk], changes: list[FileChange], may_run: Callable[[Chunk], bool], timeout: int = 120
+    project: Project,
+    chunks: list[Chunk],
+    changes: list[FileChange],
+    may_run: Callable[[Chunk], bool],
+    timeout: int = 120,
+    scope: str = "all",
 ) -> CheckResult:
     """Run every enforced rule that is about the changed files. ``may_run`` decides, rule by rule, whether
-    a command of the project's may be started on this computer."""
+    a command of the project's may be started on this computer. ``scope`` says what ``changes`` are: "all"
+    of a contribution, "some" of it (files were named), or one "edit" of many. Rules about the change as a
+    whole (`change`) only run on all of it. After one edit, the file they ask for may simply not be written
+    yet, so they wait; when files were named, they say they could not be checked."""
     result = CheckResult()
+    partial = scope != "all" or any(c.aside for c in changes)
     for chunk in sorted((c for c in chunks if c.enforced), key=lambda c: c.id):
         about = targets(chunk, changes)
-        if not about:
+        if not about or (chunk.kind in WHOLE_KINDS and scope == "edit"):
             continue
         if problems := rule_problems(chunk):
             result.notes.append(f"[{chunk.id}] was not checked: {'; '.join(problems)} ({chunk.source})")
             result.unchecked.append(chunk)
             continue
+        if chunk.kind in WHOLE_KINDS and partial:
+            result.notes.append(f"[{chunk.id}] is about the whole change, so it was not checked: name no files to check it.")
+            result.unchecked.append(chunk)
+            continue
         result.applied.append(chunk)
         seen = seen_by(chunk, changes)
-        if not chunk.command:
+        if chunk.kind in WHOLE_KINDS:
+            found, tally = _change(chunk, changes)
+        elif not chunk.command:
             found, tally = _grep(chunk, seen)
         elif may_run(chunk):
             on_disk = [f for f in about if (project.root / f.path).is_file()]
