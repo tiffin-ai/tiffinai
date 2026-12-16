@@ -229,12 +229,23 @@ def _how_to_allow() -> str:
     return "See the commands and decide with: tiffinai approve"
 
 
+def _owners(report: Report) -> dict[str, str]:
+    """Who answers for each rule that has an owner: the person to ask about its findings."""
+    return {c.id: c.owner for c in report.plan.chunks if isinstance(c.owner, str) and c.owner}
+
+
 def to_text(report: Report) -> str:
-    lines = [f"  {visible(str(v))}" for v in report.result.blocking]
+    owners = _owners(report)
+
+    def line(v: Violation) -> str:
+        owner = f" (owner: {owners[v.rule_id]})" if v.rule_id in owners else ""
+        return f"  {visible(str(v) + owner)}"
+
+    lines = [line(v) for v in report.result.blocking]
     if trial := [v for v in report.result.violations if v.trial]:
-        lines += ["On trial (reported, not blocking):", *(f"  {visible(str(v))}" for v in trial)]
+        lines += ["On trial (reported, not blocking):", *(line(v) for v in trial)]
     if report.result.elsewhere:
-        lines += [ELSEWHERE, *(f"  {visible(str(v))}" for v in report.result.elsewhere)]
+        lines += [ELSEWHERE, *(line(v) for v in report.result.elsewhere)]
     lines += [f"Why [{visible(i)}]: {visible(why)}" for i, why in _reasons(report).items()]
     if report.not_checked:
         lines += ["Not checked:", *(f"  {line}" for line in report.not_checked)]
@@ -247,9 +258,10 @@ def to_text(report: Report) -> str:
 def to_json(report: Report) -> str:
     plan = report.plan
     why = {c.id: " ".join(c.why.split()) or None for c in plan.chunks}
+    owners = _owners(report)
 
     def found(violations) -> list[dict]:
-        return [{**vars(v), "why": why.get(v.rule_id)} for v in violations]
+        return [{**vars(v), "why": why.get(v.rule_id), "owner": owners.get(v.rule_id)} for v in violations]
 
     return json.dumps({
         "failed": report.failed,
@@ -305,13 +317,15 @@ def _cell(text: str) -> str:
 def to_markdown(report: Report) -> str:
     """The page GitHub shows for the run."""
     lines = ["### Project rules", "", _cell(summary(report))]
+    owners = _owners(report)
     for title, found in (("", report.result.violations), (ELSEWHERE, report.result.elsewhere)):
         if not found:
             continue
         lines += ["", *([f"**{title}**", ""] if title else []), "| Where | Rule | What to do |", "| --- | --- | --- |"]
         for v in found:
             where = f"{v.file}:{v.line}" if v.file and v.line else v.file or "the change"
-            lines.append(f"| {_cell(where)} | {_cell(v.rule_id)}{' (on trial)' if v.trial else ''} | {_cell(v.message)} |")
+            owner = f" (owner: {_cell(owners[v.rule_id])})" if v.rule_id in owners else ""
+            lines.append(f"| {_cell(where)} | {_cell(v.rule_id)}{' (on trial)' if v.trial else ''}{owner} | {_cell(v.message)} |")
     if why := _reasons(report):
         lines += ["", "**Why these rules exist**", "", *(f"- {_cell(i)}: {_cell(reason)}" for i, reason in why.items())]
     waiting = report.not_checked

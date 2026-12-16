@@ -13,12 +13,14 @@ import shutil
 import sqlite3
 import sys
 from dataclasses import asdict, dataclass, field
+from datetime import date
 from pathlib import PurePosixPath
 
 from . import __version__
 from .project import CONTEXT_DIR, Project
 
 OK, NOTE, WARN, ERROR = "ok", "note", "warn", "error"  # a note is how things are; warn and error want a fix
+OVERDUE = "Review overdue"
 
 
 @dataclass
@@ -27,6 +29,7 @@ class Item:
     status: str
     detail: str
     fix: str = ""
+    rules: list[dict] = field(default_factory=list)  # the rules it is about, where it names some
 
 
 @dataclass
@@ -34,8 +37,18 @@ class Section:
     name: str
     items: list[Item] = field(default_factory=list)
 
-    def add(self, label: str, status: str, detail: str, fix: str = "") -> None:
-        self.items.append(Item(label, status, detail, fix))
+    def add(self, label: str, status: str, detail: str, fix: str = "", rules: list[dict] | None = None) -> None:
+        self.items.append(Item(label, status, detail, fix, rules or []))
+
+
+@dataclass
+class Overdue:
+    """A rule whose review_by date has passed."""
+
+    id: str
+    owner: str | None
+    review_by: str
+    source: str
 
 
 @dataclass
@@ -52,17 +65,20 @@ class Rules:
     drafts: int = 0  # .context/rules/_*.md, not loaded; init's two examples are not counted
     rejected: dict[str, str] = field(default_factory=dict)  # files that could not be read: why
     errors: list[str] = field(default_factory=list)
+    overdue: list[Overdue] = field(default_factory=list)  # rules whose review_by date has passed, oldest first
 
     @property
     def checks(self) -> int:
         return self.blocking + self.trial
 
 
-def count_rules(project: Project) -> Rules:
+def count_rules(project: Project, today: date | None = None) -> Rules:
     """Read the rules as a build would, without writing the index."""
     from .approval import Approvals
     from .chunk import TOOLS
-    from .compile import _inputs, _inspect_inputs, unfilled
+    from .compile import _inputs, _inspect_inputs, review_date, unfilled
+
+    today = today or date.today()
 
     result = _inspect_inputs(project, _inputs(project, remember=False))
     rules = Rules(rejected=dict(result.rejected), errors=list(result.errors))
@@ -83,6 +99,10 @@ def count_rules(project: Project) -> Rules:
                 rules.blocking += 1
             if chunk.command and not approvals.allows(chunk):
                 rules.waiting.append(chunk.id)
+        due = review_date(chunk.review_by)
+        if due and due < today:
+            rules.overdue.append(Overdue(chunk.id, chunk.owner, chunk.review_by, chunk.source))
+    rules.overdue.sort(key=lambda o: (o.review_by, o.id))
     folder = project.context_dir / "rules"
     if folder.is_dir():
         rules.drafts = sum(1 for p in folder.rglob("_*.md") if not p.name.startswith("_example-"))
@@ -214,7 +234,7 @@ def _index_state(project: Project) -> tuple[str, str]:
     return NOTE, "older than the rule files; the next prompt or `tiffinai build` catches it up"
 
 
-def diagnose(project: Project) -> list[Section]:
+def diagnose(project: Project, today: date | None = None) -> list[Section]:
     from .settings import auto_import_enabled
 
     here = Section("Tiffin AI")
@@ -237,10 +257,10 @@ def diagnose(project: Project) -> list[Section]:
     status, detail = _index_state(project)
     setup.add("Index", status, detail)
 
-    rules = count_rules(project)
+    rules = count_rules(project, today)
     found = Section("Rules")
     for label, status, detail, fix in rule_lines(rules):
-        found.add(label, status, detail, fix)
+        found.add(label, status, detail, fix, [asdict(o) for o in rules.overdue] if label == OVERDUE else None)
     return [here, setup, found, integrations(project), _mining()]
 
 
@@ -276,6 +296,11 @@ def rule_lines(rules: Rules) -> list[tuple[str, str, str, str]]:
                     "Read them, then `tiffinai approve`."))
     if rules.drafts:
         out.append(("Drafts", NOTE, f"{rules.drafts} not in use (file names starting with _)", "Review each, then rename it without the _."))
+    if rules.overdue:
+        names = "; ".join(f"{o.id} ({o.owner or 'no owner'}, due {o.review_by})" for o in rules.overdue)
+        n = len(rules.overdue)
+        out.append((OVERDUE, WARN, f"{n} rule{'' if n == 1 else 's'} past {'its' if n == 1 else 'their'} review_by date: {names}",
+                    "Ask the owner to look again: keep the rule and set a later review_by, change it, or delete it."))
     if rules.rejected or rules.errors:
         names = ", ".join(PurePosixPath(src).name for src in rules.rejected) or "; ".join(rules.errors[:3])
         out.append(("Could not be read", WARN, names, "`tiffinai build` says what is wrong with each."))
@@ -288,7 +313,17 @@ def worst(sections: list[Section]) -> str:
 
 
 def to_json(sections: list[Section]) -> str:
-    return json.dumps({"version": __version__, "status": worst(sections), "sections": [asdict(s) for s in sections]}, indent=2)
+    def item(i: Item) -> dict:
+        data = asdict(i)
+        if not data["rules"]:
+            del data["rules"]
+        return data
+
+    return json.dumps({
+        "version": __version__,
+        "status": worst(sections),
+        "sections": [{"name": s.name, "items": [item(i) for i in s.items]} for s in sections],
+    }, indent=2)
 
 
 MARK = {OK: "ok", NOTE: "--", WARN: "!!", ERROR: "XX"}

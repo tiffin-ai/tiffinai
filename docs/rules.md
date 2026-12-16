@@ -13,10 +13,27 @@ tags: [database, migrations]
 paths: ["app/migrations/**"]
 links: [db-schema-overview]
 why: Rollbacks depend on every migration having a working down step.
+owner: "@ana"         # optional: who answers for the rule
+review_by: 2027-06-30 # optional: when someone should look at it again
 enforce: {kind: grep, pattern: "DROP TABLE", message: "Migrations must be reversible", mode: trial}
 ---
 Write reversible migrations. Never edit a migration that is already merged to main.
 ```
+
+## Who owns a rule
+
+A check that nobody looks after goes stale, and a stale check teaches people to ignore the others. Two optional fields name who looks after a rule and when:
+
+| Field | |
+| --- | --- |
+| `owner` | Who answers for the rule: a person such as `"@ana"`, or a team such as `payments`. YAML keeps `@` for itself, so quote a name that starts with it |
+| `review_by` | The date, written `YYYY-MM-DD`, by which someone should look at the rule again: keep it and set a later date, change it, or delete it |
+
+`tiffinai build` says when either is wrong: an empty or list `owner`, or a `review_by` that isn't a real date, such as `2027-02-30`. Like any other error in a rule file, the rule is then left out until it is fixed.
+
+`tiffinai check` puts the owner after each finding, as `(owner: @ana)`, and in the summary page of the GitHub Action. `--format json` has `owner` in each violation, `null` for a rule without one.
+
+`tiffinai doctor` lists the rules whose `review_by` date has passed, oldest first, with their owners, and counts them as something to fix, so it exits 1. `--format json` lists them under the "Review overdue" item's `rules`, each with `id`, `owner`, `review_by` and `source`. A passed date changes nothing else: `check`, the Action and the hooks find and block what they did before.
 
 ## Checks
 

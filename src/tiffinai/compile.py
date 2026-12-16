@@ -12,6 +12,7 @@ import stat
 from collections import Counter
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path, PurePosixPath
 
 from . import provenance
@@ -23,7 +24,7 @@ from .text import any_glob, estimate_tokens
 
 CORE_TOKEN_CAP = 400
 CORE = f"{CONTEXT_DIR}/{CORE_FILE}"
-RULE_DIGEST = "rule_files_v5"  # v5: an unfilled core.md template is no longer sent
+RULE_DIGEST = "rule_files_v6"  # v6: rules keep their owner and review_by
 RULE_CORE = "rule_core"
 RULE_AGENT_CORES = "rule_agent_cores"
 LISTING = "auto_import_listing"
@@ -94,6 +95,10 @@ def validate(chunks: list[Chunk], tracked_files: list[str], core_tokens: int = 0
             issues.append(Issue("error", c.source, f"scope must be one of {', '.join(SCOPES)}"))
         if not c.body.strip():
             issues.append(Issue("error", c.source, "chunk has no body"))
+        if c.owner is not None and not (isinstance(c.owner, str) and c.owner):
+            issues.append(Issue("error", c.source, 'owner must be a name, such as "@ana" or a team; leave it out if nobody owns the rule'))
+        if c.review_by is not None and review_date(c.review_by) is None:
+            issues.append(Issue("error", c.source, "review_by must be a real date, written YYYY-MM-DD, such as 2027-06-30"))
         if c.enforce:
             issues += [Issue("error", c.source, problem) for problem in rule_problems(c)]
         for link in c.links:
@@ -113,7 +118,7 @@ def validate(chunks: list[Chunk], tracked_files: list[str], core_tokens: int = 0
                 "this is a sample from `tiffinai init` and is sent to the agent; delete it, "
                 "or rename the file to start with _ to keep it as an example",
             ))
-        text = [c.body, c.why, c.description, c.id, *c.tags, *c.paths, *c.links]
+        text = [c.body, c.why, c.description, c.id, *c.tags, *c.paths, *c.links, str(c.owner or "")]
         # Not the pattern: it is sent to nobody, and a rule against secrets has to say what one looks like.
         text.extend(str(value) for name, value in (c.enforce or {}).items() if name != "pattern")
         issues.extend(scan_text(c.source, "\n".join(text)))
@@ -121,6 +126,16 @@ def validate(chunks: list[Chunk], tracked_files: list[str], core_tokens: int = 0
     if core_tokens > CORE_TOKEN_CAP:
         issues.append(Issue("warning", "core.md", f"core.md is ~{core_tokens} tokens; keep it under {CORE_TOKEN_CAP}"))
     return issues
+
+
+def review_date(value: object) -> date | None:
+    """A rule's review_by as a date, or None if it isn't one written YYYY-MM-DD."""
+    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return None
 
 
 def any_glob_any(files: list[str], pattern: str) -> bool:
@@ -145,6 +160,7 @@ class BuildResult:
 
 
 LINK_TAGS = (0xA000000C, 0xA0000003, 0xA000001D)  # a symbolic link, a junction, and a link made in WSL
+UNQUOTED_AT = re.compile(r"(?m)^[\w-]+:[ \t]*@")  # YAML keeps @ for itself, so `owner: @ana` can't be read
 PASTEABLE = re.compile(r"[\w./-]+")  # as part of a command: no spaces, quotes or anything a shell acts on
 
 
@@ -235,7 +251,8 @@ def inspect_rules(
             issues.append(Issue("error", rel, "file is not UTF-8"))
         except (ValueError, TypeError, AttributeError, RecursionError, yaml.YAMLError):
             # Parser exceptions can quote the offending text, including secrets.
-            issues.append(Issue("error", rel, "invalid rule frontmatter"))
+            hint = ' (a value that starts with @ needs quotes, such as owner: "@ana")' if UNQUOTED_AT.search(raw.split("\n---", 1)[0]) else ""
+            issues.append(Issue("error", rel, f"invalid rule frontmatter{hint}"))
 
     result.core_tokens = estimate_tokens(result.core)
     issues.extend(validate(chunks, tracked or [], result.core_tokens))
