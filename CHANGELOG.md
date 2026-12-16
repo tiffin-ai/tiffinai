@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.8.0 (unreleased)
+## 0.8.0
 
 - Claude Code is asked to fix only its own work. The `Stop` hook keeps Claude working only for what files it edited in this turn left out: if you changed a model yourself and asked Claude for a CSS fix, you are shown the missing migration, and Claude is not asked to touch your model. Earlier turns' work, and files changed through shell commands, are shown to you the same way. The edit hook blocks only on lines the edit wrote; a problem elsewhere in the file, such as in your unsaved work, is shown but blocks nothing. `tiffinai check` and the GitHub Action still check the whole contribution.
 - A hook that a newer version added does nothing in this and later versions, instead of exiting with an error that Claude Code treats as blocking. Teammates on 0.8.0 or later can stay on their version when someone commits a newer hook.
