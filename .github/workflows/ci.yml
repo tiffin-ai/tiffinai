@@ -32,7 +32,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     env:
-      TIFFINAI_SMOKE_VERSION: "0.7.0"
+      TIFFINAI_SMOKE_VERSION: "0.8.0"
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
