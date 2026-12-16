@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.0
+
+- No changes from 0.8.1: the same code under a new version number.
+
 ## 0.8.1
 
 - The `core.md` starter file that `init` writes is no longer sent to agents until you fill it in. Its "Stack: (fill in, e.g. Python 3.12 + FastAPI + PostgreSQL)" went with every first prompt, and could point an agent at the wrong stack. `init` and `doctor` say when `core.md` is still the starter file. The index is built again once after the upgrade.
