@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -40,6 +41,10 @@ class Chunk:
     # Read from an agent's own instruction files: only for those that don't read the files themselves, and "tools"
     # (MCP and the commands). Empty for rules in .context/, which are for everyone.
     agents: list[str] = field(default_factory=list)
+    # Who answers for the rule, and by when (YYYY-MM-DD) someone should look at it again. None when not given;
+    # otherwise as written, which `tiffinai build` checks.
+    owner: Any = None
+    review_by: Any = None
 
     def for_agent(self, agent: str | None) -> bool:
         return not self.agents or (agent or TOOLS) in self.agents
@@ -104,6 +109,22 @@ def _as_list(value: Any) -> list[str]:
     return [str(v) for v in value]
 
 
+@lru_cache(maxsize=1)
+def _loader() -> type:
+    """YAML's safe loader, but a date stays the text it was written as: `review_by: 2026-02-30` is then a
+    date `tiffinai build` can say is wrong, rather than a parse error that can't say where."""
+    import yaml
+
+    class Loader(yaml.SafeLoader):
+        pass
+
+    Loader.yaml_implicit_resolvers = {
+        first: [(tag, rx) for tag, rx in resolvers if tag != "tag:yaml.org,2002:timestamp"]
+        for first, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
+    }
+    return Loader
+
+
 def split_frontmatter(text: str) -> tuple[dict[str, Any], str]:
     text = text.lstrip("﻿")
     if not text.startswith("---"):
@@ -113,7 +134,7 @@ def split_frontmatter(text: str) -> tuple[dict[str, Any], str]:
     lines = text.splitlines()
     for i in range(1, len(lines)):
         if lines[i].strip() == "---":
-            meta = yaml.safe_load("\n".join(lines[1:i]))
+            meta = yaml.load("\n".join(lines[1:i]), Loader=_loader())  # noqa: S506 - a safe loader
             if meta is None:
                 meta = {}
             if not isinstance(meta, dict):
@@ -146,7 +167,19 @@ def parse_text(text: str, rel: str) -> Chunk:
         why=str(meta.get("why") or ""),
         visibility=str(meta.get("visibility") or "public"),
         generated=bool(meta.get("generated") or False),
+        owner=_given(meta, "owner"),
+        review_by=_given(meta, "review_by"),
     )
+
+
+def _given(meta: dict[str, Any], key: str) -> Any:
+    """None when the key is not there; otherwise what was written, text trimmed, for `tiffinai build` to judge."""
+    if key not in meta:
+        return None
+    value = meta[key]
+    if value is None:
+        return ""
+    return value.strip() if isinstance(value, str) else value
 
 
 def load_chunks(context_dir: Path, root: Path) -> tuple[list[Chunk], list[str]]:

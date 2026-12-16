@@ -117,7 +117,7 @@ Useful options:
 | Option | What it does |
 | --- | --- |
 | `--trial` | Report problems, but always succeed |
-| `--format json` | Machine-readable result: each finding with file, line, message and the rule's `why` |
+| `--format json` | Machine-readable result: each finding with file, line, message, the rule's `why` and its `owner` |
 | `--format github` | Annotations for GitHub Actions |
 | `--rules-from base` | Use the rules from the base branch, as pull requests do |
 | `--fail-if-empty` | Exit 2 when no rule applied to the change |
@@ -171,6 +171,15 @@ Call `format_label()` when adding a label. Keep `legacy_label()` for existing ca
 ```
 
 Run `tiffinai build` to validate the rule and `tiffinai replay use-format-label` to replay it by ID. Add a `legacy_label()` call under `app/`, then run `tiffinai check --base HEAD` to see the file, line, message and reason. Use `--base HEAD` here before committing the test call.
+
+**Give each rule an owner.** Replay shows how often a rule fires, but someone still has to judge whether it is right, and one stale check teaches people to ignore the rest. Two optional fields say who that is and when to look again:
+
+```markdown
+owner: "@ana"          # a person or a team; quote a name that starts with @
+review_by: 2027-06-30  # YYYY-MM-DD
+```
+
+`tiffinai check` puts the owner next to each finding, so the author knows who to ask. `tiffinai doctor` lists the rules whose `review_by` has passed, with their owners. A passed date is a reminder: it blocks nothing and doesn't change what `check` finds or how it exits.
 
 **Trial mode** reports matches without blocking. Remove `mode: trial` when the findings are ready to enforce. To try all rules together, use `tiffinai check --trial` or set `trial: "true"` in the Action. See [rule syntax and examples](https://github.com/tiffin-ai/tiffinai/blob/master/docs/rules.md).
 
@@ -248,7 +257,7 @@ Imported instructions guide agents; they do not become executable checks. To rep
 
 **MCP tools.** `get_context`, `map_files`, `expand`, `search` and `check`, plus the `context://core` resource, for agents that call tools rather than use hooks.
 
-**Is it set up right?** `tiffinai doctor` says which hooks and MCP servers the project's settings have, whether agents can find `tiffinai`, and how many rules are guidance and how many are checks, and on trial, waiting for your approval or broken. It reads and changes nothing, and it can't see whether an agent has run a hook: it says what is set up, and what each agent still asks you to trust. `--format json` for scripts; it exits 1 when something needs fixing.
+**Is it set up right?** `tiffinai doctor` says which hooks and MCP servers the project's settings have, whether agents can find `tiffinai`, and how many rules are guidance and how many are checks, and on trial, waiting for your approval or broken, and which rules are past their `review_by` date, with their owners. It reads and changes nothing, and it can't see whether an agent has run a hook: it says what is set up, and what each agent still asks you to trust. `--format json` for scripts; it exits 1 when something needs fixing.
 
 **Rework reports.** `tiffinai rework` counts checked Claude Code edits, repeated rule violations and fixes observed within the same request. It starts collecting when the hooks are active. It stores local counts and hashes, with rule IDs and agent types; `tiffinai rework --stored` shows all of it and `--delete` removes it. See [what is recorded and how to disable it](https://github.com/tiffin-ai/tiffinai/blob/master/docs/measuring.md#rework).
 

@@ -12,6 +12,7 @@ import stat
 from collections import Counter
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path, PurePosixPath
 
 from . import provenance
@@ -23,7 +24,7 @@ from .text import any_glob, estimate_tokens
 
 CORE_TOKEN_CAP = 400
 CORE = f"{CONTEXT_DIR}/{CORE_FILE}"
-RULE_DIGEST = "rule_files_v5"  # v5: an unfilled core.md template is no longer sent
+RULE_DIGEST = "rule_files_v6"  # v6: rules keep their owner and review_by
 RULE_CORE = "rule_core"
 RULE_AGENT_CORES = "rule_agent_cores"
 LISTING = "auto_import_listing"
@@ -94,6 +95,7 @@ def validate(chunks: list[Chunk], tracked_files: list[str], core_tokens: int = 0
             issues.append(Issue("error", c.source, f"scope must be one of {', '.join(SCOPES)}"))
         if not c.body.strip():
             issues.append(Issue("error", c.source, "chunk has no body"))
+        issues += [Issue("warning", c.source, problem) for _name, problem in field_problems(c)]
         if c.enforce:
             issues += [Issue("error", c.source, problem) for problem in rule_problems(c)]
         for link in c.links:
@@ -113,7 +115,7 @@ def validate(chunks: list[Chunk], tracked_files: list[str], core_tokens: int = 0
                 "this is a sample from `tiffinai init` and is sent to the agent; delete it, "
                 "or rename the file to start with _ to keep it as an example",
             ))
-        text = [c.body, c.why, c.description, c.id, *c.tags, *c.paths, *c.links]
+        text = [c.body, c.why, c.description, c.id, *c.tags, *c.paths, *c.links, str(c.owner or "")]
         # Not the pattern: it is sent to nobody, and a rule against secrets has to say what one looks like.
         text.extend(str(value) for name, value in (c.enforce or {}).items() if name != "pattern")
         issues.extend(scan_text(c.source, "\n".join(text)))
@@ -121,6 +123,53 @@ def validate(chunks: list[Chunk], tracked_files: list[str], core_tokens: int = 0
     if core_tokens > CORE_TOKEN_CAP:
         issues.append(Issue("warning", "core.md", f"core.md is ~{core_tokens} tokens; keep it under {CORE_TOKEN_CAP}"))
     return issues
+
+
+def _shown(value: object) -> str:
+    text = json.dumps(value, ensure_ascii=False, default=str)
+    return visible(text if len(text) <= 60 else text[:57] + "...")
+
+
+def field_problems(chunk: Chunk) -> list[tuple[str, str]]:
+    """(field, what is wrong) for an owner or review_by that can't be used. They only remind people, so a bad
+    one is ignored and the rule still works."""
+    problems = []
+    if chunk.owner is not None and not (isinstance(chunk.owner, str) and chunk.owner):
+        problems.append(("owner", f'owner {_shown(chunk.owner)} is not a name, such as "@ana" or a team, so it is ignored'))
+    if chunk.review_by is not None and review_date(chunk.review_by) is None:
+        problems.append(("review_by", f"review_by {_shown(chunk.review_by)} is not a real date, written YYYY-MM-DD "
+                         "such as 2027-06-30, so it is ignored"))
+    return problems
+
+
+def _parse_rule(body: str, rel: str) -> tuple[Chunk, list[tuple[str, str]]]:
+    """A rule, and the fields that had to be left out to read it: YAML can't read `owner: @ana` unquoted, and
+    that shouldn't cost the rule its check."""
+    import yaml
+
+    try:
+        return parse_text(body, rel), []
+    except (ValueError, yaml.YAMLError):
+        head, sep, rest = body.partition("\n---")
+        dropped = [(m[1], m[2].strip()) for m in UNQUOTED_FIELD.finditer(head)]
+        if not dropped:
+            raise
+        chunk = parse_text(UNQUOTED_FIELD.sub("", head) + sep + rest, rel)  # still broken: the caller says so
+        return chunk, [
+            (name, f'{name}: {visible(value[:60])} could not be read: a value that starts with @ needs quotes, such as owner: "@ana"; '
+             "it is ignored")
+            for name, value in dropped
+        ]
+
+
+def review_date(value: object) -> date | None:
+    """A rule's review_by as a date, or None if it isn't one written YYYY-MM-DD."""
+    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return None
 
 
 def any_glob_any(files: list[str], pattern: str) -> bool:
@@ -138,6 +187,7 @@ class BuildResult:
     imports: dict[str, set[str]] = field(default_factory=dict)
     import_warnings: list[str] = field(default_factory=list)
     agent_cores: dict[str, str] = field(default_factory=dict)  # core.md with what each agent doesn't read by itself
+    ignored: list[dict] = field(default_factory=list)  # a rule's owner or review_by that can't be used: id, source, field, problem
 
     @property
     def enforced(self) -> int:
@@ -145,6 +195,8 @@ class BuildResult:
 
 
 LINK_TAGS = (0xA000000C, 0xA0000003, 0xA000001D)  # a symbolic link, a junction, and a link made in WSL
+UNQUOTED_AT = re.compile(r"(?m)^[\w-]+:[ \t]*@")  # YAML keeps @ for itself, so `owner: @ana` can't be read
+UNQUOTED_FIELD = re.compile(r"(?m)^(owner|review_by):[ \t]*(@.*)$\n?")
 PASTEABLE = re.compile(r"[\w./-]+")  # as part of a command: no spaces, quotes or anything a shell acts on
 
 
@@ -212,6 +264,7 @@ def inspect_rules(
     chunks = []
     sources = {}
     issues = []
+    unreadable: list[tuple[Chunk, str, str]] = []  # fields left out to read a rule at all
     for rel, data in sorted(files.items()):
         try:
             if data is None:
@@ -228,17 +281,21 @@ def inspect_rules(
             if rel == CORE:
                 result.core = body
             else:
-                chunk = parse_text(body, rel)
+                chunk, dropped = _parse_rule(body, rel)
                 json.dumps(chunk.to_dict(), ensure_ascii=False).encode("utf-8")  # validate the index representation
                 chunks.append(chunk)
+                unreadable += [(chunk, name, problem) for name, problem in dropped]
         except UnicodeDecodeError:
             issues.append(Issue("error", rel, "file is not UTF-8"))
         except (ValueError, TypeError, AttributeError, RecursionError, yaml.YAMLError):
             # Parser exceptions can quote the offending text, including secrets.
-            issues.append(Issue("error", rel, "invalid rule frontmatter"))
+            hint = ' (a value that starts with @ needs quotes, such as owner: "@ana")' if UNQUOTED_AT.search(raw.split("\n---", 1)[0]) else ""
+            issues.append(Issue("error", rel, f"invalid rule frontmatter{hint}"))
 
     result.core_tokens = estimate_tokens(result.core)
     issues.extend(validate(chunks, tracked or [], result.core_tokens))
+    ignored = [(c, name, problem) for c in chunks for name, problem in field_problems(c)] + unreadable
+    issues += [Issue("warning", c.source, problem) for c, _name, problem in unreadable]
     for issue in issues:
         if issue.level == "error":
             result.errors.append(str(issue))
@@ -246,6 +303,10 @@ def inspect_rules(
         else:
             result.warnings.append(str(issue))
     result.chunks = [c for c in chunks if c.source not in result.rejected]
+    for c, name, problem in ignored:
+        setattr(c, name, None)
+        if c.source not in result.rejected:
+            result.ignored.append({"id": c.id, "source": c.source, "field": name, "problem": problem})
     for rel, hashes in sources.items():
         if rel not in result.rejected:
             for source, checksum in hashes.items():
