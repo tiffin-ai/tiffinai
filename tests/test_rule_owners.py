@@ -21,8 +21,12 @@ def rule_text(name: str, extra: str = "", enforce: str = "") -> str:
     return f"---\nid: {name}\npaths: ['app/**']\n{extra}{enforce}---\nText of {name}.\n"
 
 
+def inspect(extra: str):
+    return inspect_rules({".context/rules/r.md": rule_text("r", extra).encode()})
+
+
 def errors_for(extra: str) -> list[str]:
-    return inspect_rules({".context/rules/r.md": rule_text("r", extra).encode()}).errors
+    return inspect(extra).errors
 
 
 def run(repo, monkeypatch, *args):
@@ -49,40 +53,74 @@ def test_owner_and_review_by_are_read_as_written():
 
 
 def test_good_values_pass_the_build():
-    assert errors_for('owner: "@ana"\nreview_by: 2027-06-30\n') == []
-    assert errors_for("owner: platform\nreview_by: '2028-02-29'\n") == []
-    assert errors_for("") == []  # both are optional
+    for extra in ('owner: "@ana"\nreview_by: 2027-06-30\n', "owner: platform\nreview_by: '2028-02-29'\n", ""):  # both optional
+        result = inspect(extra)
+        assert (result.errors, result.warnings, result.ignored) == ([], [], [])
 
 
-@pytest.mark.parametrize("extra", ["owner:\n", "owner: ''\n", "owner: [ana, bo]\n", "owner: 42\n", "owner: true\n"])
-def test_an_owner_must_be_a_name(extra):
-    assert errors_for(extra) == [
-        'error: .context/rules/r.md: owner must be a name, such as "@ana" or a team; leave it out if nobody owns the rule'
-    ]
-
-
-@pytest.mark.parametrize("extra", [
-    "review_by: 2026-02-30\n", "review_by: 2026-13-01\n", "review_by: next year\n", "review_by: 20270630\n",
-    "review_by: 2027-6-30\n", "review_by:\n", "review_by: 2027-06-30T10:00:00\n",
+@pytest.mark.parametrize("extra, shown", [
+    ("owner:\n", '""'), ("owner: ''\n", '""'), ("owner: [ana, bo]\n", '["ana", "bo"]'), ("owner: 42\n", "42"), ("owner: true\n", "true"),
 ])
-def test_review_by_must_be_a_real_date(extra):
-    assert errors_for(extra) == [
-        "error: .context/rules/r.md: review_by must be a real date, written YYYY-MM-DD, such as 2027-06-30"
+def test_a_bad_owner_is_a_warning_and_ignored(extra, shown):
+    result = inspect(extra)
+    problem = f'owner {shown} is not a name, such as "@ana" or a team, so it is ignored'
+    assert result.errors == []
+    assert result.warnings == [f"warning: .context/rules/r.md: {problem}"]
+    assert [(c.id, c.owner) for c in result.chunks] == [("r", None)]  # the rule is still there, without an owner
+    assert result.ignored == [{"id": "r", "source": ".context/rules/r.md", "field": "owner", "problem": problem}]
+
+
+@pytest.mark.parametrize("value, shown", [
+    ("2026-02-30", '"2026-02-30"'), ("2026-13-01", '"2026-13-01"'), ("next year", '"next year"'), ("20270630", "20270630"),
+    ("2027-6-30", '"2027-6-30"'), ("", '""'), ("2027-06-30T10:00:00", '"2027-06-30T10:00:00"'),
+])
+def test_a_review_by_that_is_not_a_real_date_is_a_warning_and_ignored(value, shown):
+    result = inspect(f"review_by: {value}\n")
+    assert result.errors == []
+    assert result.warnings == [
+        f"warning: .context/rules/r.md: review_by {shown} is not a real date, written YYYY-MM-DD such as 2027-06-30, so it is ignored"
     ]
+    assert [(c.id, c.review_by) for c in result.chunks] == [("r", None)]
 
 
-def test_an_unquoted_at_sign_says_to_quote_it():
-    assert errors_for("owner: @ana\n") == [
+def test_an_unquoted_at_sign_says_to_quote_it_and_the_rule_still_loads():
+    result = inspect("owner: @ana\nreview_by: 2027-06-30\n")
+    assert result.errors == []
+    assert result.warnings == [
+        'warning: .context/rules/r.md: owner: @ana could not be read: a value that starts with @ needs quotes, '
+        'such as owner: "@ana"; it is ignored'
+    ]
+    assert [(c.id, c.owner, c.review_by, c.paths) for c in result.chunks] == [("r", None, "2027-06-30", ["app/**"])]
+    assert [i["field"] for i in result.ignored] == ["owner"]
+    # Elsewhere an unquoted @ still breaks the file, and the error says why.
+    assert errors_for("description: @ana\n") == [
         'error: .context/rules/r.md: invalid rule frontmatter (a value that starts with @ needs quotes, such as owner: "@ana")'
     ]
     assert errors_for("broken: [\n") == ["error: .context/rules/r.md: invalid rule frontmatter"]
 
 
-def test_a_bad_value_rejects_the_rule_like_other_rule_errors(repo):
-    write(repo.root, ".context/rules/r.md", rule_text("r", "review_by: soon\n"))
+def test_a_bad_value_keeps_the_rule_and_its_check(repo, monkeypatch):
+    write(repo.root, ".context/rules/r.md", rule_text("r", "owner: [a]\nreview_by: soon\n", "enforce: {kind: grep, pattern: 'TODO'}\n"))
     result = build_rules(repo)
-    assert result.errors and not any(c.id == "r" for c in result.chunks)
-    assert ".context/rules/r.md" in result.rejected
+    assert result.errors == [] and [c.id for c in result.chunks] == ["r"]
+    out = run(repo, monkeypatch, "build").output
+    assert 'review_by "soon" is not a real date' in out and "Build failed" not in out
+    assert run(repo, monkeypatch, "build").exit_code == 0
+
+    write(repo.root, "app/new.py", "x = 1  # TODO\n")
+    checked = run(repo, monkeypatch, "check", "--base", "HEAD")
+    assert checked.exit_code == 1 and "app/new.py:1: [r]" in checked.output
+    assert "owner:" not in checked.output  # an owner that can't be used is not shown
+
+    doctor = run(repo, monkeypatch, "doctor")
+    assert doctor.exit_code == 1
+    assert "!!  Owner or review date ignored" in doctor.output
+    assert 'r: owner ["a"] is not a name' in doctor.output and 'r: review_by "soon" is not a real date' in doctor.output
+    assert "Review overdue" not in doctor.output
+    data = json.loads(run(repo, monkeypatch, "doctor", "--format", "json").output)
+    item = next(i for s in data["sections"] for i in s["items"] if i["label"] == "Owner or review date ignored")
+    assert item["status"] == "warn"
+    assert [(r["id"], r["field"]) for r in item["rules"]] == [("r", "owner"), ("r", "review_by")]
 
 
 # --- doctor ---

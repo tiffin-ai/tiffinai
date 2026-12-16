@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Rules can name an `owner` and a `review_by` date (`YYYY-MM-DD`) in their frontmatter: who answers for the rule, and when someone should look at it again. Both are optional. `tiffinai build` reports an empty owner or a date that isn't real, and leaves that rule out like any other broken rule. A name that starts with `@` needs quotes in YAML; the error says so.
+- Rules can name an `owner` and a `review_by` date (`YYYY-MM-DD`) in their frontmatter: who answers for the rule, and when someone should look at it again. Both are optional. `tiffinai build` warns about an empty owner, an unquoted `owner: @ana` (YAML needs the quotes) or a date that isn't real, and ignores that field: the rule and its check still work. `tiffinai doctor` lists them as something to fix.
 - `tiffinai check` shows the owner next to each finding, `(owner: @ana)`, in its text and on the GitHub Action's summary page. `--format json` has `owner` in each violation, `null` when the rule has none.
 - `tiffinai doctor` lists the rules whose `review_by` date has passed, with their owners, and counts them as something to fix (exit 1). `--format json` lists them under the "Review overdue" item's `rules`. A passed date blocks nothing and doesn't change what `check` finds or its exit code.
 - Dates in rule frontmatter are read as the text they were written as. The index is built again once after the upgrade.

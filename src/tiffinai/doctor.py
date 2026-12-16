@@ -21,6 +21,7 @@ from .project import CONTEXT_DIR, Project
 
 OK, NOTE, WARN, ERROR = "ok", "note", "warn", "error"  # a note is how things are; warn and error want a fix
 OVERDUE = "Review overdue"
+IGNORED = "Owner or review date ignored"
 
 
 @dataclass
@@ -66,6 +67,7 @@ class Rules:
     rejected: dict[str, str] = field(default_factory=dict)  # files that could not be read: why
     errors: list[str] = field(default_factory=list)
     overdue: list[Overdue] = field(default_factory=list)  # rules whose review_by date has passed, oldest first
+    ignored: list[dict] = field(default_factory=list)  # an owner or review_by that can't be used: id, source, field, problem
 
     @property
     def checks(self) -> int:
@@ -81,7 +83,7 @@ def count_rules(project: Project, today: date | None = None) -> Rules:
     today = today or date.today()
 
     result = _inspect_inputs(project, _inputs(project, remember=False))
-    rules = Rules(rejected=dict(result.rejected), errors=list(result.errors))
+    rules = Rules(rejected=dict(result.rejected), errors=list(result.errors), ignored=list(result.ignored))
     rules.core = "template" if unfilled(project.core_text()) else "set" if result.core.strip() else "empty"
     approvals = Approvals(project)
     for chunk in result.chunks:
@@ -260,7 +262,7 @@ def diagnose(project: Project, today: date | None = None) -> list[Section]:
     rules = count_rules(project, today)
     found = Section("Rules")
     for label, status, detail, fix in rule_lines(rules):
-        found.add(label, status, detail, fix, [asdict(o) for o in rules.overdue] if label == OVERDUE else None)
+        found.add(label, status, detail, fix, {OVERDUE: [asdict(o) for o in rules.overdue], IGNORED: rules.ignored}.get(label))
     return [here, setup, found, integrations(project), _mining()]
 
 
@@ -301,6 +303,9 @@ def rule_lines(rules: Rules) -> list[tuple[str, str, str, str]]:
         n = len(rules.overdue)
         out.append((OVERDUE, WARN, f"{n} rule{'' if n == 1 else 's'} past {'its' if n == 1 else 'their'} review_by date: {names}",
                     "Ask the owner to look again: keep the rule and set a later review_by, change it, or delete it."))
+    if rules.ignored:
+        problems = "; ".join(f"{i['id']}: {i['problem']}" for i in rules.ignored)
+        out.append((IGNORED, WARN, problems, f"Fix the field in each rule's file in {CONTEXT_DIR}/rules/; the rule's check still runs."))
     if rules.rejected or rules.errors:
         names = ", ".join(PurePosixPath(src).name for src in rules.rejected) or "; ".join(rules.errors[:3])
         out.append(("Could not be read", WARN, names, "`tiffinai build` says what is wrong with each."))

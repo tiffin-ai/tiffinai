@@ -50,7 +50,7 @@ The `Stop` hook says each finding once in a turn, and never while Claude is alre
 - Claude Code and Codex hooks, and the MCP servers, as the project's settings have them: missing, set up by an older version, or there twice.
 - Whether `tiffinai` is on the PATH, where agents look for it.
 - Rules waiting for you to allow their commands (`tiffinai approve`), drafts not in use, and rule files that can't be read.
-- Rules whose `review_by` date has passed, with their `owner`, oldest first: each wants someone to keep it with a later date, change it or delete it. `--format json` lists them under the "Review overdue" item's `rules`. See [who owns a rule](rules.md#who-owns-a-rule).
+- Rules whose `review_by` date has passed, with their `owner`, oldest first: each wants someone to keep it with a later date, change it or delete it. `--format json` lists them under the "Review overdue" item's `rules`. An `owner` or `review_by` that can't be used, such as `2027-02-30`, is listed under "Owner or review date ignored". See [who owns a rule](rules.md#who-owns-a-rule).
 - Whether the index is up to date with the rule files, and whether automatic refresh is on.
 
 It reads, and changes nothing. It can't tell whether an agent has actually run a hook or trusted the project: "set up" means the settings are there. Claude Code asks you to trust project hooks and approve the MCP server; Codex runs project hooks after you review them with `/hooks`. It exits 0 when nothing needs fixing and 1 otherwise; `--format json` gives the same for scripts.

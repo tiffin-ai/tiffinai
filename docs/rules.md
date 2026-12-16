@@ -29,11 +29,11 @@ A check that nobody looks after goes stale, and a stale check teaches people to 
 | `owner` | Who answers for the rule: a person such as `"@ana"`, or a team such as `payments`. YAML keeps `@` for itself, so quote a name that starts with it |
 | `review_by` | The date, written `YYYY-MM-DD`, by which someone should look at the rule again: keep it and set a later date, change it, or delete it |
 
-`tiffinai build` says when either is wrong: an empty or list `owner`, or a `review_by` that isn't a real date, such as `2027-02-30`. Like any other error in a rule file, the rule is then left out until it is fixed.
+`tiffinai build` warns when either is wrong: an empty or list `owner`, an unquoted `owner: @ana`, or a `review_by` that isn't a real date, such as `2027-02-30`. The warning names the rule, the field and the value. A wrong field is ignored, as if it weren't there, and the rule and its check still work: a typo in a reminder shouldn't switch a check off. `tiffinai doctor` lists these too, under "Owner or review date ignored", until they are fixed.
 
 `tiffinai check` puts the owner after each finding, as `(owner: @ana)`, and in the summary page of the GitHub Action. `--format json` has `owner` in each violation, `null` for a rule without one.
 
-`tiffinai doctor` lists the rules whose `review_by` date has passed, oldest first, with their owners, and counts them as something to fix, so it exits 1. `--format json` lists them under the "Review overdue" item's `rules`, each with `id`, `owner`, `review_by` and `source`. A passed date changes nothing else: `check`, the Action and the hooks find and block what they did before.
+`tiffinai doctor` lists the rules whose `review_by` date has passed, oldest first, with their owners, and counts them as something to fix, so it exits 1, as it does for an owner or date it had to ignore. `--format json` lists them under the "Review overdue" item's `rules`, each with `id`, `owner`, `review_by` and `source`. A passed date changes nothing else: `check`, the Action and the hooks find and block what they did before.
 
 ## Checks
 
