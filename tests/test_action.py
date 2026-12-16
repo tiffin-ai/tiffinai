@@ -53,8 +53,13 @@ def test_other_events_and_settings(tmp_path):
     assert code == 2 and not called and "trial must be true or false" in said
 
 
-def test_fail_if_empty_defaults_to_true_and_is_passed_on(tmp_path):
-    assert ACTION["inputs"]["fail-if-empty"]["default"] == "true"
+def test_fail_if_empty_defaults_to_unchecked_and_is_passed_on(tmp_path):
+    """A README edit in a project whose rules are about its code shouldn't fail the run; rules that can't run should."""
+    assert ACTION["inputs"]["fail-if-empty"]["default"] == "unchecked"
+    called = run_action(tmp_path, FAIL_IF_EMPTY="unchecked")[1]
+    assert "--fail-if-unchecked" in called and "--fail-if-empty" not in called
+    code, called, said = run_action(tmp_path, TRIAL="unchecked")
+    assert code == 2 and not called and "trial must be true or false" in said  # only fail-if-empty takes it
     assert "--fail-if-empty" in run_action(tmp_path, FAIL_IF_EMPTY="true")[1]
     assert "--fail-if-empty" not in run_action(tmp_path, FAIL_IF_EMPTY="false")[1]
     code, called, said = run_action(tmp_path, FAIL_IF_EMPTY="maybe")

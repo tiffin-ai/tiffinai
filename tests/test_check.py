@@ -353,6 +353,19 @@ def test_nothing_checked_is_never_called_a_pass(fork, repo, monkeypatch):
     assert run(fork, monkeypatch, "check", "--all", "missing.py").exit_code == 2
 
 
+def test_fail_if_unchecked_lets_a_change_no_rule_is_about_pass(fork, monkeypatch, tmp_path):
+    write(fork.root, "README.md", "# app\nMore.\n")
+    r = run(fork, monkeypatch, "check", "--fail-if-unchecked")
+    assert r.exit_code == 0 and "Nothing was checked: the only rule is not about the changed files." in r.output  # said, not failed
+    write(fork.root, ".context/rules/lint.md", f"---\nid: lint\npaths: ['docs/**']\nenforce: {{kind: lint, cmd: '\"{sys.executable}\" -c pass'}}\n---\nx\n")
+    write(fork.root, "docs/guide.md", "# Guide\n")
+    r = run(fork, monkeypatch, "check", "--fail-if-unchecked")
+    assert r.exit_code == 2 and "none of them may run yet" in r.output  # a rule was about it, and could not run
+    assert run(fork, monkeypatch, "check", "--fail-if-unchecked", "--trial").exit_code == 0
+    shutil.rmtree(fork.root / ".context")
+    assert run(fork, monkeypatch, "check", "--fail-if-unchecked").exit_code == 2  # no rule has a check: set up wrong
+
+
 def test_fail_if_empty_exits_2_only_when_nothing_could_be_checked(fork, monkeypatch):
     assert run(fork, monkeypatch, "check", "--fail-if-empty").exit_code == 0  # no changes: a real pass
     write(fork.root, "README.md", "# app\nMore.\n")
