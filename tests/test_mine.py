@@ -8,7 +8,7 @@ from typer.testing import CliRunner
 from tiffinai.checks import rule_problems
 from tiffinai.chunk import parse_chunk
 from tiffinai.cli import app
-from tiffinai.mine import commented_line, common_paths, github_repo, group, load, parse, terms
+from tiffinai.mine import commented_line, common_paths, github_repo, group, load, parse, terms, themes, words
 from tiffinai.replay import replay
 
 from .conftest import commit, git, write
@@ -142,3 +142,104 @@ def test_a_suggested_change_alone_says_what_it_changed():
     [f] = group(parse(raw)[0])[0]
     assert (f.shown, f.instead, f.message) == ("datetime.utcnow()", ["clock.now()"], "Use clock.now() instead of datetime.utcnow().")
     assert f.counts == "2 comments in 2 pull requests"
+
+
+NEWLINE = [
+    comment(50, "Missing newline at end of file.", "x = 1", path="docs/setup.md", day="2026-06-01"),
+    comment(51, "Please add a newline at the end of this file", "y: 2", path="app/config.yml", day="2026-06-08"),
+    comment(52, "No newline at EOF here.", "z = 3", path="app/main.py", day="2026-06-15"),
+]
+
+
+def test_words_leave_out_stop_words_and_make_spellings_one():
+    assert words("Missing newline at end of file.") == ["missing", "newline", "end", "file"]
+    assert words("No newline at EOF here.") == ["newline", "end", "file"]
+    assert words("File names should match their directories, see https://example.com/a") == ["file", "name", "match", "folder"]
+
+
+def test_three_phrasings_in_three_pull_requests_make_one_theme():
+    [t] = themes(parse(NEWLINE)[0])
+    assert (t.words, t.prs, t.counts) == (["newline", "end", "file"], [52, 51, 50], "3 comments in 3 pull requests")
+    assert t.said == ["No newline at EOF here.", "Please add a newline at the end of this file", "Missing newline at end of file."]
+    assert t.files == ["app/main.py", "app/config.yml", "docs/setup.md"]
+    assert t.hint[0] == "lint" and "ends with a newline" in t.hint[1]
+    assert t.to_dict()["pattern"] is None
+
+
+def test_a_one_off_or_one_pull_request_is_not_a_theme():
+    raw = [
+        comment(60, "Could this file be split up?", "a = 1"),
+        comment(61, "This label reads oddly to customers", "b = 2"),
+        comment(62, "Rename the helper module please", "c = 3"),
+        comment(62, "Rename the helper module here too", "d = 4"),  # the same pull request: still one
+    ]
+    assert themes(parse(raw)[0]) == []
+    assert themes(parse([*NEWLINE, *raw])[0])[0].prs == [52, 51, 50]
+
+
+def test_replies_bots_and_passers_by_make_no_theme():
+    raw = [
+        NEWLINE[0],
+        comment(53, "Missing newline at end of file", "x", in_reply_to_id=1),
+        comment(54, "Missing newline at end of file", "x", who="lint-bot", role="NONE"),
+        comment(55, "Missing newline at end of file", "x", who="passer", role="NONE"),
+    ]
+    raw[2]["user"]["type"] = "Bot"
+    assert themes(parse(raw)[0]) == []
+    assert [t.prs for t in themes(parse(raw, everyone=True)[0])] == [[55, 50]]  # replies and bots never count
+
+
+def test_findings_about_code_are_unchanged_and_not_themes_too():
+    alone, _ = group(parse(CLOCK)[0])
+    comments = parse([*CLOCK, *NEWLINE])[0]
+    findings, about = group(comments)
+    assert about == 3 and [(f.term, f.prs, f.message) for f in findings] == [(f.term, f.prs, f.message) for f in alone]
+    [t] = themes(comments, findings=findings)
+    assert t.prs == [52, 51, 50]
+
+
+def test_what_might_fit_follows_the_words():
+    def hint(*bodies):
+        return themes(parse([comment(70 + n, b, "x") for n, b in enumerate(bodies)])[0])[0].hint[0]
+
+    assert hint("This scratch file is temporary, don't commit it", "Temporary file: please don't commit") == "script"
+    assert hint("Missing a changelog entry for this", "Changelog entry is missing") == "change"
+    assert hint("File names should match the folder", "Name this file after its folder") == "guidance"
+
+
+def test_mine_shows_themes_without_patterns_and_writes_nothing_for_them(repo, monkeypatch, tmp_path):
+    saved = tmp_path / "comments.json"
+    saved.write_text(json.dumps(NEWLINE), encoding="utf-8")
+    monkeypatch.chdir(repo.root)
+
+    got = CliRunner().invoke(app, ["mine", "--from", str(saved), "--write"])
+    assert got.exit_code == 0, got.output
+    assert "None about code came back in two pull requests or more, so no pattern was drafted." in got.output
+    assert "1. newline end file: 3 comments in 3 pull requests, 2026-06-01 to 2026-06-15 (#52, #51, #50)" in got.output
+    assert 'Reviewers said: "No newline at EOF here."; "Please add a newline' in got.output
+    assert "Files: app/main.py, app/config.yml, docs/setup.md" in got.output
+    assert "Might fit: a `lint` or `script` rule" in got.output
+    assert "wrote nothing" in got.output and not list((repo.root / ".context/rules").glob("_*.md"))
+
+    as_json = json.loads(CliRunner().invoke(app, ["mine", "--from", str(saved), "--json"]).stdout)
+    assert as_json["findings"] == []
+    [t] = as_json["themes"]
+    assert (t["words"], t["pull_requests"], t["pattern"], t["might_fit"]) == (["newline", "end", "file"], [52, 51, 50], None, "lint")
+
+
+def test_when_nothing_comes_back_it_says_what_was_read_and_what_to_try(repo, monkeypatch, tmp_path):
+    saved = tmp_path / "comments.json"
+    saved.write_text(json.dumps([NEWLINE[0], CLOCK[0]]), encoding="utf-8")
+    monkeypatch.chdir(repo.root)
+
+    got = CliRunner().invoke(app, ["mine", "--from", str(saved)])
+    assert got.exit_code == 0, got.output
+    assert "Read 2 review comments from" in got.output
+    assert "None of the 2 comments came back in two pull requests or more" in got.output
+    assert "Write the first rule by hand" in got.output and "#turn-a-review-comment-into-a-rule" in got.output
+    assert "--limit" not in got.output
+    assert "Only the newest 2 were read: read more with --limit." in CliRunner().invoke(
+        app, ["mine", "--from", str(saved), "--limit", "2"]).output
+
+    saved.write_text(json.dumps([comment(80, "`datetime.now()`?", "x", who="passer", role="NONE")]), encoding="utf-8")
+    assert "--everyone counts comments by anyone" in CliRunner().invoke(app, ["mine", "--from", str(saved)]).output

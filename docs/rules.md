@@ -122,7 +122,22 @@ Comments about the same code in 2 pull requests or more (`--min-prs`) are one fi
 
 Findings are leads, not rules: the pattern is literal and may be too wide or too narrow. `--write` saves each as `.context/rules/_<id>.md`, in trial mode, with the evidence and up to three quotes under it. Files that start with `_` are never loaded, so nothing reaches an agent until you have read the draft, written its `why`, and renamed it. Quotes are other people's words, which is one more reason to read them first.
 
-Most comments name no code, or ask for something a pattern can't check. On busy open-source projects, bots now write many of the inline comments. Expect a few findings from a thousand comments, more on a team's own repositories.
+### Themes: the same comment in other words
+
+Most comments name no code: "missing newline at end of file", "please add a newline at the end", "no newline at EOF". The comments that are not in a finding are compared by their first line's words, with stop words such as "the", "please" and "this" left out, plurals made singular, and a few spellings made one ("EOF" is "end of file", "directory" is "folder"). Comments that share two words or more, in 2 pull requests or more (`--min-prs`), are one theme. Each comment is in one theme at most. Nothing calls a model.
+
+For each theme, `mine` shows the words its comments share, the pull requests and dates, up to three of the reviewers' first lines, the files they were left on, and what kind of rule might fit:
+
+- formatting, such as newlines, whitespace or typos: a `lint` or `script` rule that runs your formatter or linter, or a small script such as an end-of-file newline check;
+- files that shouldn't be committed: `.gitignore`, or a `script` rule whose command fails when such files are in `{files}`;
+- something missing, such as tests, docs or a changelog entry: a `change` rule;
+- anything else: guidance in `.context/rules/`, a rule without `enforce` whose `paths` cover those files, so agents are told before they write them.
+
+A theme gets no pattern, because there is no code to match, and `--write` saves nothing for it: write the rule by hand, as in [turn a review comment into a rule](../README.md#turn-a-review-comment-into-a-rule). Two shared words can be a coincidence, so read the quotes first. `--top` limits findings and themes alike, and `--json` lists themes under `themes`, with `"pattern": null`.
+
+When nothing comes back, `mine` says how many comments it read and how many were reviewers' first comments, and suggests a next step: `--everyone` if none were, `--limit` if it stopped at the limit, and writing the first rule by hand.
+
+Many comments ask for something no check can do. On busy open-source projects, bots now write many of the inline comments. Expect a few findings from a thousand comments, more on a team's own repositories.
 
 ## Starting from an existing CLAUDE.md
 
