@@ -19,6 +19,9 @@ from .chunk import Chunk, load_chunks
 from .codex_usage import read_codex_ledger
 from .compile import BuildResult, build_rules, refresh_rules, rule_notices
 from .contribution import in_ci
+from .doctor import count_rules, diagnose, integrations, rule_lines, worst
+from .doctor import to_json as doctor_json
+from .doctor import to_text as doctor_text
 from .evaluate import score_map
 from .export import TARGETS, export
 from .history import learn as learn_history
@@ -172,11 +175,52 @@ def init(
     result = build_rules(project)
     if not _report_build(result):
         raise typer.Exit(1)
-    typer.echo(f"  indexed {len(result.chunks)} rules")
-    if auto_import_enabled(project):
-        typer.echo("Existing instruction files and .context/ rules refresh automatically.")
-    if hooks or mcp:
-        typer.echo("Open an agent from this checkout. Approve its project server or hooks if prompted.")
+    _summary(project)
+
+
+def _summary(project: Project) -> None:
+    """What init leaves set up: the agents, and what agents are told apart from what is checked."""
+    rules = count_rules(project)
+    agents = [i for i in integrations(project).items if i.status != "note" or "PATH" in i.label]
+    typer.echo("\nTiffin AI is ready.\n\nAgents")
+    for item in agents or []:
+        typer.secho(f"  {item.label:<26} {item.detail}", fg="yellow" if item.status in ("warn", "error") else None)
+    if not agents:
+        typer.echo("  none set up (--no-hooks --no-mcp)")
+    typer.echo("\nRules")
+    for label, status, detail, _fix in rule_lines(rules):
+        typer.secho(f"  {label:<26} {detail}", fg="yellow" if status == "warn" else None)
+    refresh = "on: instruction files and rules are read again when they change" if auto_import_enabled(project) else "off"
+    typer.echo(f"  {'Automatic refresh':<26} {refresh}")
+    typer.echo(f"\nNext: {_next_step(project, rules)}")
+    if agents:
+        typer.echo("Open an agent from this checkout, and approve its project hooks or server if it asks.")
+
+
+def _next_step(project: Project, rules) -> str:
+    if rules.waiting:
+        return "rules wait for you to allow their commands: read them, then run `tiffinai approve`."
+    if rules.checks:
+        return "run `tiffinai check` before you push, and add the GitHub Action to check pull requests."
+    try:
+        github_repo(project)
+        return "run `tiffinai mine` to find review comments that keep coming back (it reads GitHub through `gh`)."
+    except MineError:
+        return "write your first check: copy .context/rules/_example-no-breakpoints.md to a name without the _."
+
+
+@app.command()
+def doctor(
+    output: str = typer.Option("text", "--format", help="text or json."),
+) -> None:
+    """Is Tiffin AI set up right in this project? Reads, and changes nothing."""
+    if output not in ("text", "json"):
+        typer.secho("--format must be text or json.", fg="red", err=True)
+        raise typer.Exit(2)
+    sections = diagnose(_project())
+    typer.echo(doctor_json(sections) if output == "json" else doctor_text(sections))
+    if worst(sections) != "ok":
+        raise typer.Exit(1)
 
 
 def _report_build(result: BuildResult) -> bool:
@@ -365,6 +409,11 @@ def check(
         "--fail-if-empty",
         help="Exit 2 when nothing was checked (no rule applied, or none could run). No changes at all still passes. --trial wins.",
     ),
+    fail_if_unchecked: bool = typer.Option(
+        False,
+        "--fail-if-unchecked",
+        help="Exit 2 when there are no rules, or the rules about the changed files could not run. A change no rule is about passes. --trial wins.",
+    ),
     output: str = typer.Option("text", "--format", help="text, github (annotations on a pull request) or json."),
 ) -> None:
     """Check your changes against the project's rules. It changes nothing in the repository."""
@@ -397,8 +446,9 @@ def check(
         typer.secho(contribution.to_text(report), fg="red" if report.failed else None if report.nothing or report.result.elsewhere else "green")
     if report.failed:
         raise typer.Exit(1)
-    if fail_if_empty and not trial and report.nothing and not report.no_changes:
-        raise typer.Exit(2)
+    if not trial and report.nothing and not report.no_changes:
+        if fail_if_empty or (fail_if_unchecked and not report.nothing_applies):
+            raise typer.Exit(2)
 
 
 @app.command()

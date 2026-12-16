@@ -90,7 +90,8 @@ The command is **tiffinai**. On PyPI the project is published as [**tiffinboxai*
 
 ```bash
 cd your-project
-tiffinai init                        # set up rules, Claude Code and Codex
+tiffinai init                        # set up rules, Claude Code and Codex; says what is checked
+tiffinai doctor                      # later: is everything still set up right?
 tiffinai mine                        # which review comments keep coming back?
 tiffinai replay --pattern 'print\(' --paths 'src/**'   # would this rule be noisy?
 # write the rule in .context/rules/ (see below), then:
@@ -120,6 +121,7 @@ Useful options:
 | `--format github` | Annotations for GitHub Actions |
 | `--rules-from base` | Use the rules from the base branch, as pull requests do |
 | `--fail-if-empty` | Exit 2 when no rule applied to the change |
+| `--fail-if-unchecked` | Exit 2 when there are no rules, or the rules about the change could not run; a change no rule is about passes |
 
 ## Turn a review comment into a rule
 
@@ -198,7 +200,7 @@ The Action annotates changed lines. By default it uses rules from the base branc
 | Input | Default | |
 | --- | --- | --- |
 | `trial` | `"false"` | `"true"`: report problems, but never fail the check |
-| `fail-if-empty` | `"true"` | Fail when no rule applied. Set `"false"` for the pull request that adds your first rules, or when many pull requests touch no file a rule is about |
+| `fail-if-empty` | `"unchecked"` | Fail when there are no rules, or the rules about the changed files could not run. A pull request no rule is about, such as a README edit, passes. `"true"` fails that too; `"false"` for the pull request that adds your first rules |
 | `allow-commands` | `"false"` | Let `lint` and `script` rules run their commands |
 | `base` | the pull request's base | Branch or commit to compare with |
 | `rules-from` | `base` | Whose rules: `base` (ones the pull request can't change), `here`, or a branch |
@@ -225,6 +227,8 @@ Imported instructions guide agents; they do not become executable checks. To rep
 **Starting map.** `tiffinai map "<task>"` shows the files most likely to matter for a task, and why. It learns which files change together from your Git history, in a local index with no model or embeddings. During a session it follows the agent's edits and leaves out files the agent already has. For a vague prompt such as "continue with my tickets" it adds nothing rather than guess. Agents can get it with their prompt; turn that on or off with `tiffinai settings`.
 
 **MCP tools.** `get_context`, `map_files`, `expand`, `search` and `check`, plus the `context://core` resource, for agents that call tools rather than use hooks.
+
+**Is it set up right?** `tiffinai doctor` says which hooks and MCP servers the project's settings have, whether agents can find `tiffinai`, and how many rules are guidance and how many are checks, and on trial, waiting for your approval or broken. It reads and changes nothing, and it can't see whether an agent has run a hook: it says what is set up, and what each agent still asks you to trust. `--format json` for scripts; it exits 1 when something needs fixing.
 
 **Rework reports.** `tiffinai rework` counts checked Claude Code edits, repeated rule violations and fixes observed within the same request. It starts collecting when the hooks are active. It stores local counts and hashes, with rule IDs and agent types; `tiffinai rework --stored` shows all of it and `--delete` removes it. See [what is recorded and how to disable it](https://github.com/tiffin-ai/tiffinai/blob/master/docs/measuring.md#rework).
 

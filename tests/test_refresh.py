@@ -63,7 +63,7 @@ def test_init_builds_and_the_first_map_learns(repo, monkeypatch):
     monkeypatch.chdir(repo.root)
     r = runner.invoke(app, ["init"])
     assert r.exit_code == 0, r.output
-    assert "indexed 0 rules" in r.output  # samples don't load
+    assert "Checks                     none yet" in r.output  # samples don't load
     with Index(repo.db_path) as index:
         assert index.commit_count() == 0
     assert runner.invoke(app, ["route", "session timeout in login", "--no-map"]).exit_code == 0

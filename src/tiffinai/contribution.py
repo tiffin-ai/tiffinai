@@ -155,6 +155,12 @@ class Report:
         return ""
 
     @property
+    def nothing_applies(self) -> bool:
+        """There are rules with a check, and none is about the changed files: a README edit in a project whose
+        rules are about its code. Nothing was checked, and nothing needed to be."""
+        return bool(self.plan.enforced) and not self.result.applied
+
+    @property
     def not_checked(self) -> list[str]:
         return [
             *(rejected_line(source, reason) for source, reason in self.plan.rejected.items()),

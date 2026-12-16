@@ -16,9 +16,11 @@ inputs:
     default: "false"
   fail-if-empty:
     description: >-
-      true: fail the check (exit 2) when nothing was checked, for example when no rule applies to the changed files.
-      A pull request with no changes still passes. Ignored when trial is true.
-    default: "true"
+      unchecked: fail the check (exit 2) when there are no rules, or the rules about the changed files could not
+      run; a pull request that no rule is about, such as a README edit, passes. true: fail whenever nothing was
+      checked, that pull request too. false: never fail because nothing was checked. A pull request with no
+      changes always passes. Ignored when trial is true.
+    default: "unchecked"
   base:
     description: Branch or commit to compare with. Default, for a pull request, the commit it is based on.
     default: ""
@@ -51,6 +53,8 @@ runs:
         for setting in "trial=$TRIAL" "allow-commands=$ALLOW_COMMANDS" "fail-if-empty=$FAIL_IF_EMPTY"; do
           case "${setting#*=}" in
             true) args+=("--${setting%%=*}") ;;
+            unchecked) if [ "${setting%%=*}" = fail-if-empty ]; then args+=(--fail-if-unchecked); else
+                echo "::error title=Tiffin AI::${setting%%=*} must be true or false"; exit 2; fi ;;
             false | "") ;;
             *) echo "::error title=Tiffin AI::${setting%%=*} must be true or false"; exit 2 ;;
           esac

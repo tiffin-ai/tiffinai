@@ -1,6 +1,6 @@
 ---
 # Imported from CLAUDE.md, bullet "A change people can see (a command, option, rule kind, hook or output) updates,..." by `tiffinai import`, then reviewed.
-# Tiffin import: {"sources": {"CLAUDE.md": "db5fce9fce59bbb2dd0acb61b25182f7c22ec081b3776d926ee2971d418b8d6f"}}
+# Tiffin import: {"sources": {"CLAUDE.md": "a9988af95c38406505d1bcac391a461be1045ae8c75b1f5c5652c4793134107f"}}
 # Sent with the code people use. The docs it names are where the change goes, not what it is about.
 id: people-see-command-option-rule
 description: A change people can see updates the README, docs and changelog

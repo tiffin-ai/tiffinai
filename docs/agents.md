@@ -41,6 +41,19 @@ After an edit, the same idea applies to lines: a finding blocks only on a line t
 
 The `Stop` hook says each finding once in a turn, and never while Claude is already going on because of a stop hook, so an agent that can't put it right can still stop. Everyone with the project's `.claude/settings.json` needs Tiffin AI 0.7.0 or later: older versions don't have this hook, and Claude Code would show their error. From 0.8.0, a hook that a newer version added does nothing in an older one, so later hooks won't need everyone to upgrade first.
 
+## Is it working?
+
+`tiffinai init` ends with what it set up, and what the project's rules amount to: how many are guidance for agents, from your instruction files and from `.context/rules/`, and how many are checks, blocking or on trial. A long `CLAUDE.md` gives agents a lot of guidance, but checks nothing until you write a rule with a check.
+
+`tiffinai doctor` says it again at any time, with what needs fixing:
+
+- Claude Code and Codex hooks, and the MCP servers, as the project's settings have them: missing, set up by an older version, or there twice.
+- Whether `tiffinai` is on the PATH, where agents look for it.
+- Rules waiting for you to allow their commands (`tiffinai approve`), drafts not in use, and rule files that can't be read.
+- Whether the index is up to date with the rule files, and whether automatic refresh is on.
+
+It reads, and changes nothing. It can't tell whether an agent has actually run a hook or trusted the project: "set up" means the settings are there. Claude Code asks you to trust project hooks and approve the MCP server; Codex runs project hooks after you review them with `/hooks`. It exits 0 when nothing needs fixing and 1 otherwise; `--format json` gives the same for scripts.
+
 ## The starting map
 
 The agent can ask for the map at any time, with the `map_files` and `get_context` tools. To send it along with every prompt:
