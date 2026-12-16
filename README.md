@@ -5,6 +5,7 @@
 [![PyPI](https://img.shields.io/pypi/v/tiffinboxai?label=PyPI)](https://pypi.org/project/tiffinboxai/)
 [![CI](https://github.com/tiffin-ai/tiffinai/actions/workflows/ci.yml/badge.svg)](https://github.com/tiffin-ai/tiffinai/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/tiffin-ai/tiffinai/blob/master/LICENSE)
+[![M8ven Score](https://m8ven.ai/badge/mcp/tiffin-ai-tiffinai-c4nvva?v=0f108b9336813ab3d034c3078733ea85)](https://m8ven.ai/mcp/tiffin-ai-tiffinai-c4nvva?s=readme)
 
 Turn a recurring review comment into a rule in your Git repository. Tiffin AI checks the lines a contribution adds and tells the author what to change and why. The same check runs before you push, on pull requests, and inside Claude Code and Codex, where the agent sees the finding right after its edit, or before it stops, and can fix it before you review.
 
