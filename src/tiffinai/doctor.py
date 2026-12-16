@@ -42,7 +42,9 @@ class Section:
 class Rules:
     """What the rules amount to. Each rule is counted once, in the first of these that fits it."""
 
-    imported: int = 0  # sections of CLAUDE.md, AGENTS.md and the like, sent as guidance
+    imported: int = 0  # sections of CLAUDE.md, AGENTS.md and the like that an agent doesn't read by itself, so is sent
+    known: int = 0  # sections every agent already reads itself: not sent, only found by the MCP tools and commands
+    core: str = "set"  # core.md: "set", "template" (not sent until it is filled in) or "empty"
     guidance: int = 0  # rules in .context/rules/ without a check
     blocking: int = 0  # rules with a check that fails a change
     trial: int = 0  # rules with a check that only reports
@@ -59,14 +61,19 @@ class Rules:
 def count_rules(project: Project) -> Rules:
     """Read the rules as a build would, without writing the index."""
     from .approval import Approvals
-    from .compile import _inputs, _inspect_inputs
+    from .chunk import TOOLS
+    from .compile import _inputs, _inspect_inputs, unfilled
 
     result = _inspect_inputs(project, _inputs(project, remember=False))
     rules = Rules(rejected=dict(result.rejected), errors=list(result.errors))
+    rules.core = "template" if unfilled(project.core_text()) else "set" if result.core.strip() else "empty"
     approvals = Approvals(project)
     for chunk in result.chunks:
         if not chunk.source.startswith(f"{CONTEXT_DIR}/"):
-            rules.imported += 1
+            if chunk.agents and all(agent == TOOLS for agent in chunk.agents):
+                rules.known += 1
+            else:
+                rules.imported += 1
         elif not chunk.enforced:
             rules.guidance += 1
         else:
@@ -250,7 +257,14 @@ def _mining() -> Section:
 def rule_lines(rules: Rules) -> list[tuple[str, str, str, str]]:
     """The rules, as (label, status, detail, fix), for init's summary and for doctor."""
     out = [("Guidance for agents", OK if rules.imported + rules.guidance else NOTE,
-            f"{rules.imported} from your instruction files, {rules.guidance} rules in {CONTEXT_DIR}/rules/ without a check", "")]
+            f"{rules.imported} from your instruction files that agents don't read by themselves, "
+            f"{rules.guidance} rules in {CONTEXT_DIR}/rules/ without a check", "")]
+    if rules.known:
+        out.append(("Already read by agents", OK, f"{rules.known} sections of your instruction files, which every agent reads "
+                    "itself: not sent again, only found by the MCP tools", ""))
+    if rules.core == "template":
+        out.append(("Project core", NOTE, f"{CONTEXT_DIR}/core.md is still the template, so agents aren't sent it: fill in the stack, the tests and the top rules",
+                    f"Fill in {CONTEXT_DIR}/core.md: the stack, how to run the tests, the top rules."))
     if rules.checks:
         out.append(("Checks", OK, f"{rules.blocking} that fail a change, {rules.trial} on trial (report only)", ""))
     else:

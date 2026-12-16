@@ -47,12 +47,27 @@ def test_each_rule_is_counted_once_where_it_belongs(repo, monkeypatch):
     write(repo.root, ".context/rules/broken.md", "---\nunclosed: [\n---\n")
     rules = count_rules(repo)
     assert (rules.guidance, rules.blocking, rules.trial, rules.checks) == (1, 2, 1, 3)
-    assert rules.imported >= 1  # AGENTS.md, which Claude Code doesn't read by itself
+    assert (rules.imported, rules.known) == (0, 1)  # with no CLAUDE.md beside it, both agents read AGENTS.md themselves
     assert rules.waiting == ["lints"] and rules.drafts == 1  # init's two examples are not drafts
     assert list(rules.rejected) == [".context/rules/broken.md"]
     out = run(repo, monkeypatch, "doctor").output
     assert "2 that fail a change, 1 on trial" in out and "lints runs a command you haven't allowed" in out
     assert "1 not in use" in out and "broken.md" in out
+
+
+def test_guidance_counts_only_what_an_agent_is_sent(repo, monkeypatch):
+    """Sections every agent reads itself are not guidance Tiffin AI adds: counting them made a long AGENTS.md look like a lot."""
+    write(repo.root, "AGENTS.md", "# App\n\n## Style\n\nKeep functions short and name them for what they do.\n")
+    write(repo.root, "CLAUDE.md", "@AGENTS.md\n")  # Claude Code reads AGENTS.md through this, and Codex reads it anyway
+    run(repo, monkeypatch, "init")
+    rules = count_rules(repo)
+    assert (rules.imported, rules.known, rules.core) == (0, 1, "template")
+    out = run(repo, monkeypatch, "doctor").output
+    assert "1 sections of your instruction files, which every agent reads itself" in out and "core.md is still the template" in out
+    write(repo.root, "CLAUDE.md", "# App\n\n## Testing\n\nRun the tests with pytest before you push.\n")  # Codex doesn't read CLAUDE.md
+    write(repo.root, ".context/core.md", "# Project core\nPython 3.12.\n")
+    rules = count_rules(repo)
+    assert rules.imported >= 1 and rules.core == "set"
 
 
 def snapshot(root):

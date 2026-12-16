@@ -43,7 +43,7 @@ The `Stop` hook says each finding once in a turn, and never while Claude is alre
 
 ## Is it working?
 
-`tiffinai init` ends with what it set up, and what the project's rules amount to: how many are guidance for agents, from your instruction files and from `.context/rules/`, and how many are checks, blocking or on trial. A long `CLAUDE.md` gives agents a lot of guidance, but checks nothing until you write a rule with a check.
+`tiffinai init` ends with what it set up, and what the project's rules amount to: how many are guidance for agents, from your instruction files and from `.context/rules/`, and how many are checks, blocking or on trial. Guidance counts only what an agent is sent: sections of `CLAUDE.md` or `AGENTS.md` that every agent already reads by itself are listed apart, as "already read by agents". A long `CLAUDE.md` gives agents a lot of guidance, but checks nothing until you write a rule with a check.
 
 `tiffinai doctor` says it again at any time, with what needs fixing:
 
