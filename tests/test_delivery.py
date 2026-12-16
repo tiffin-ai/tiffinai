@@ -49,7 +49,10 @@ class Claude:
         return self.send(prompt_hook, prompt=text, **event)
 
     def file(self, rel, tool="Read", **event):
-        return self.send(file_hook, tool_name=tool, tool_input={"file_path": str(self.repo.root / rel)}, **event)
+        tool_input = {"file_path": str(self.repo.root / rel)}
+        if tool != "Read":  # as Claude Code sends it: what the tool wrote
+            tool_input["content"] = (self.repo.root / rel).read_text(encoding="utf-8")
+        return self.send(file_hook, tool_name=tool, tool_input=tool_input, **event)
 
     def helper(self, agent, kind="general-purpose"):
         return self.send(helper_hook, agent_id=agent, agent_type=kind)
@@ -149,6 +152,7 @@ def test_a_failed_delivery_retries_a_changed_version(repo, claude, kind, fault):
         if tool == "Edit":
             rule(repo, "no-print", "Use logging.", "enforce: {kind: grep, pattern: 'print'}")
             write(repo.root, rel, "print(1)\n")
+            details["tool_input"]["content"] = "print(1)\n"
 
     if hook is file_hook:
         assert "Sessions expire" in deliver()

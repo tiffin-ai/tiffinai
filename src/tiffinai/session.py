@@ -1,10 +1,12 @@
 """What has happened in a Claude Code session: the files the agent edited, and what it was already told.
 
 The edit hook records each edited file. The next prompt's map then favours files that changed
-alongside them in the past. The hooks remember the last text each agent received for a rule.
+alongside them in the past. Each prompt starts a turn, and the files edited since then are the turn's:
+only what they lack can keep the agent working when it stops, and not work that was there before.
+The hooks remember the last text each agent received for a rule.
 When Claude Code compacts a conversation, what was sent may be gone, so it is sent when next needed.
 
-Both live in the local .tiffinai/ cache and are removed after a week.
+Both live in the local .tiffinai/ cache and are removed after a week. They hold file names, never their text.
 """
 
 from __future__ import annotations
@@ -41,16 +43,50 @@ def _session_file(project: Project, session_id: str | None) -> Path | None:
     return project.cache_dir / SESSIONS / f"{safe}.json" if safe else None
 
 
+def _state(path: Path | None) -> dict:
+    """A session's file as it is, or nothing if it is missing or can't be read."""
+    if not path or not path.exists():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _files(value) -> list[str]:
+    return [str(f) for f in value] if isinstance(value, list) else []
+
+
 def edited_files(project: Project, session_id: str | None) -> list[str]:
     """Project files the session has edited, oldest first."""
+    return _files(_state(_session_file(project, session_id)).get("edited"))
+
+
+def turn_edits(project: Project, session_id: str | None) -> tuple[int, set[str]]:
+    """Which turn of the session this is, and the files it has edited so far. A session whose turns were
+    never counted, or whose file can't be read, is in turn 0 with no files: nothing is known to be its own."""
+    state = _state(_session_file(project, session_id))
+    turn = state.get("turn")
+    return (turn if isinstance(turn, int) else 0), set(_files(state.get("this_turn")))
+
+
+def _save(path: Path, state: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(state), encoding="utf-8")
+    _prune(path.parent)
+
+
+def start_turn(project: Project, session_id: str | None) -> None:
+    """A prompt: from now on, edits belong to a new turn."""
     path = _session_file(project, session_id)
-    if not path or not path.exists():
-        return []
-    try:
-        files = json.loads(path.read_text(encoding="utf-8")).get("edited", [])
-        return [str(f) for f in files]
-    except (OSError, ValueError, AttributeError):
-        return []
+    if not path:
+        return
+    state = _state(path)
+    turn = state.get("turn")
+    state["turn"] = (turn if isinstance(turn, int) else 0) + 1
+    state["this_turn"] = []
+    _save(path, state)
 
 
 def record_edit(project: Project, session_id: str | None, file_path: str) -> bool:
@@ -59,10 +95,12 @@ def record_edit(project: Project, session_id: str | None, file_path: str) -> boo
     rel = project.rel(file_path)
     if not path or Path(rel).is_absolute() or rel.startswith(("../", f"{CACHE_DIR}/", f"{CONTEXT_DIR}/")):
         return False
-    files = [f for f in edited_files(project, session_id) if f != rel] + [rel]
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"edited": files[-MAX_FILES:]}), encoding="utf-8")
-    _prune(path.parent)
+    state = _state(path)
+    files = [f for f in _files(state.get("edited")) if f != rel] + [rel]
+    state["edited"] = files[-MAX_FILES:]
+    if "turn" in state:
+        state["this_turn"] = [f for f in _files(state.get("this_turn")) if f != rel][-MAX_FILES + 1 :] + [rel]
+    _save(path, state)
     return True
 
 

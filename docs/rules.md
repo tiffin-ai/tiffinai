@@ -69,7 +69,7 @@ Add the migration in the same pull request as the field.
 - It applies when a file in `paths` changes. With `pattern`, only when a new line in those files matches it, as in a `grep` rule. Without `paths`, any change counts, e.g. "every pull request needs a `CHANGELOG.md` entry".
 - It is met when any file matching `require` (a glob or a list) is added or edited. Deleting one doesn't count.
 - The problem is shown on the first matching line, or on the first changed file.
-- It is judged on the whole change: in `tiffinai check`, the GitHub Action, and at the end of a Claude Code or Codex turn. Claude Code keeps working to put it right. The edit hook doesn't apply it after each edit, since the other file may simply not be written yet. When you name files, as in `tiffinai check app/models.py`, it says it could not be checked.
+- It is judged on the whole change: in `tiffinai check`, the GitHub Action, and at the end of a Claude Code or Codex turn. Claude Code keeps working to put it right when its own edits in that turn set the rule off; for anything else, you are told instead (see [what Claude Code is asked to fix](agents.md#setting-up)). The edit hook doesn't apply it after each edit, since the other file may simply not be written yet. When you name files, as in `tiffinai check app/models.py`, it says it could not be checked.
 - `tiffinai replay` judges each past commit as a change of its own. If the other file often comes in a later commit of the same pull request, replay shows more than a pull request check would.
 
 Start without `pattern` and replay it. If it flags commits that were fine, such as model changes that only touched methods, add a pattern for the lines that really need the other file.

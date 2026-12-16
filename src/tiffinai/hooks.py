@@ -6,7 +6,10 @@
 - When a helper (subagent) starts: core.md and the rules for the whole project, which it has no other way
   to know. It starts with a context of its own, and doesn't see what went along with your prompts.
 - When the agent is about to stop: the rules about the change as a whole (`change`), which no single edit
-  can be judged by. A missing migration keeps it working.
+  can be judged by. A migration missing for a model this turn changed keeps it working; what was
+  missing before the turn is only told to the user.
+- After an edit: the enforced rules, on the lines the edit wrote. Problems on other lines of the file were
+  there before it, and block nothing.
 
 Each rule is sent to each agent when its text changes or after its conversation was compacted.
 
@@ -23,7 +26,7 @@ from typing import Any, TextIO
 
 from .index import Index
 from .project import CONTEXT_DIR, CONTEXT_HEADER, CORE_FILE, Project, run_git
-from .session import Sent, edited_files, record_edit, transcript_of
+from .session import Sent, edited_files, record_edit, start_turn, transcript_of, turn_edits
 from .text import estimate_tokens
 
 # Each hook imports the rest of what it needs itself: Claude waits for both, and they need different parts.
@@ -41,6 +44,7 @@ BROKEN = "Tiffin AI found rule violations in your last edit."
 UNALLOWED = "The user has not allowed the command yet."
 TRIAL = "Project rules on trial found this in your last edit."
 MISSING = "Tiffin AI checked your work so far as one change. The project's rules ask for more before you finish:"
+EARLIER = "The project's rules also ask for more of work that was there before this turn."
 FORK = "fork"  # the type of a helper that starts with the whole conversation so far
 
 
@@ -111,6 +115,10 @@ def prompt_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout, agent: s
         project = Project.find(event.get("cwd") or None)
         if not project.has_rule_inputs:
             return 0
+        try:
+            start_turn(project, event.get("session_id"))
+        except Exception:  # noqa: BLE001 - without it, the stop hook only tells the user what is missing
+            pass
         from .compile import refresh_rules
         from .route import build_context
         from .settings import map_with_prompts
@@ -255,6 +263,42 @@ def _check_edit(project: Project, chunks: list, rel: str, rejected: list[str]) -
     return _Checked(result, head, clean)
 
 
+def _written(event: dict[str, Any]) -> set[str] | None:
+    """The lines the agent's tool wrote, stripped: what Write, Edit and MultiEdit put in, and the lines
+    Claude Code's patch of the edit adds. None if the event doesn't say, and then nothing in the file is
+    known to be the agent's."""
+    tool_input = event.get("tool_input") or {}
+    texts = [tool_input.get(key) for key in ("content", "new_string")]
+    edits = tool_input.get("edits")
+    texts += [e.get("new_string") for e in edits if isinstance(e, dict)] if isinstance(edits, list) else []
+    texts = [t for t in texts if isinstance(t, str)]
+    patch = (event.get("tool_response") or {}).get("structuredPatch") if isinstance(event.get("tool_response"), dict) else None
+    for hunk in patch if isinstance(patch, list) else []:
+        lines = hunk.get("lines") if isinstance(hunk, dict) else None
+        texts += [line[1:] for line in lines if isinstance(line, str) and line.startswith("+")] if isinstance(lines, list) else []
+    if not texts:
+        return None
+    return {line.strip() for text in texts for line in text.splitlines() if line.strip()}
+
+
+def _set_aside_earlier(project: Project, rel: str, result, event: dict[str, Any]) -> None:
+    """Leave the agent what it wrote. A problem on a line of the file that the edit didn't write was there
+    before it, perhaps the user's own unsaved work: it is said, but blocks nothing and asks for no fix."""
+    written = _written(event)
+    try:
+        lines = (project.root / rel).read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return
+    mine = []
+    for v in result.violations:
+        if v.file == rel and v.line and 0 < v.line <= len(lines):
+            if written is None or lines[v.line - 1].strip() not in written:
+                result.elsewhere.append(v)
+                continue
+        mine.append(v)
+    result.violations = mine
+
+
 def _also_found(project: Project, result, sent: Sent, room: int) -> str:
     """What else the agent should know about its edit: commands that may not run, what rules on trial found,
     and old problems. Of the last, only those that fit in ``room`` characters are said, and count as said."""
@@ -331,6 +375,7 @@ def file_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr, stdout: Te
             if changed and (rejected or any(c.enforced for c in chunks)):
                 try:
                     checked = _check_edit(project, chunks, rel, rejected)
+                    _set_aside_earlier(project, rel, checked.result, event)
                     if checked.result.blocking:
                         broken = f"{BROKEN} Fix them before continuing:\n" + "\n".join(f"- {v}" for v in checked.result.blocking)
                         room -= len(broken) + 2
@@ -377,11 +422,43 @@ def _rules_to_send(project: Project, index: Index, chunks: list, event: dict[str
     return "\n\n".join([CONTEXT_HEADER, *parts]) if parts else ""
 
 
-def stop_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr) -> int:
+def _whose(plan, blocking: list, turn: set[str]) -> tuple[list, list]:
+    """Split what the whole change lacks into what this turn's edits brought about, at the place they did,
+    and what was there before them: the user's own work, an earlier turn's, or edits made through shell
+    commands, which no hook sees. A rule counts as the turn's if the files it is about that the turn edited
+    set it off by themselves."""
+    from .checks import Violation, triggered
+
+    rules = {c.id: c for c in plan.chunks}
+    ours, before = [], []
+    edited = [c for c in plan.changes if c.path in turn]
+    for v in blocking:
+        where = triggered(rules[v.rule_id], edited) if v.rule_id in rules and edited else None
+        if where:
+            ours.append(Violation(v.rule_id, v.message, where[0], where[1]))
+        else:
+            before.append(v)
+    return ours, before
+
+
+def _listed(found: list, why: dict[str, str]) -> list[str]:
+    from .approval import visible
+
+    lines = []
+    for v in found:
+        lines.append(f"- {visible(str(v))}")
+        if why.get(v.rule_id):
+            lines.append(f"  Why: {visible(why[v.rule_id].strip())}")
+    return lines
+
+
+def stop_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr, stdout: TextIO = sys.stdout) -> int:
     """Stop: check the work so far as one change against the rules about the change as a whole, which the
-    edit hook leaves until then. Exit 2 keeps Claude working, and it reads ``stderr``. Each finding is said
-    once in a session, and never while Claude is already going on because of a stop hook: an agent that
-    can't put it right must still be able to stop."""
+    edit hook leaves until then. Only what this turn's own edits lack keeps Claude working: exit 2, and it
+    reads ``stderr``. What was missing before the turn is the user's to decide, so the user is told, once
+    in a session, and Claude is asked to change nothing. A finding is said once in a turn, and never while
+    Claude is already going on because of a stop hook: an agent that can't put it right must still be
+    able to stop."""
     sent = None
     try:
         event = _read_event(stdin)
@@ -390,10 +467,10 @@ def stop_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr) -> int:
         project = Project.find(event.get("cwd") or None)
         if not project.has_rule_inputs or not project.is_git:
             return 0
-        from .approval import visible
         from .chunk import WHOLE_KINDS
         from .contribution import make_plan, run_plan
 
+        turn, edited = turn_edits(project, event.get("session_id"))
         plan = make_plan(project)
         plan.chunks = [c for c in plan.chunks if c.enforced and c.kind in WHOLE_KINDS]
         if not plan.chunks or not plan.changes:
@@ -402,16 +479,20 @@ def stop_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr) -> int:
         if not report.result.blocking:
             return 0
         why = {c.id: c.why for c in plan.chunks}
-        lines = [MISSING]
-        for v in report.result.blocking:
-            lines.append(f"- {visible(str(v))}")
-            if why.get(v.rule_id):
-                lines.append(f"  Why: {visible(why[v.rule_id].strip())}")
-        text = "\n".join(lines)[:LIMIT] + "\n"
+        ours, before = _whose(plan, report.result.blocking, edited)
         sent = Sent(project, event.get("session_id"))
-        if not sent.claim("whole change", text) or not _deliver(stderr, text, sent):
-            return 0
-        return 2
+        if ours:
+            lines = [MISSING, *_listed(ours, why)]
+            if before:
+                lines += ["", f"{EARLIER} Don't change that work; mention it to the user:", *_listed(before, why)]
+            text = "\n".join(lines)[:LIMIT] + "\n"
+            if not sent.claim(f"whole change, turn {turn}", text) or not _deliver(stderr, text, sent):
+                return 0
+            return 2
+        text = "\n".join([f"Tiffin AI: {EARLIER} Claude was not asked to change it:", *_listed(before, why)])[:LIMIT]
+        if sent.claim("whole change, before", text):
+            _deliver(stdout, json.dumps({"systemMessage": text}), sent)
+        return 0
     except Exception:  # noqa: BLE001 - never keep an agent from stopping because of a Tiffin AI problem
         return 0
     finally:

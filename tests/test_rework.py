@@ -37,7 +37,10 @@ def edit(repo, text, file=FILE, prompt="p1", session="s1", patch=None, **event):
     """The agent saves a file. Returns the hook's exit code. ``patch``: the lines Claude Code says it changed."""
     if text is not None:
         write(repo.root, file, text)
-    event = {"tool_name": "Edit", "tool_input": {"file_path": str(repo.root / file)}, "cwd": str(repo.root), "session_id": session, **event}
+    tool_input = {"file_path": str(repo.root / file)}
+    if patch is None and (repo.root / file).exists():  # what the agent wrote: here, all of the file
+        tool_input["content"] = (repo.root / file).read_text(encoding="utf-8")
+    event = {"tool_name": "Edit", "tool_input": tool_input, "cwd": str(repo.root), "session_id": session, **event}
     if prompt:
         event["prompt_id"] = prompt
     if patch is not None:
@@ -124,7 +127,7 @@ def test_committing_a_problem_is_not_fixing_it(ruled):
 
 def test_what_was_in_the_file_already_is_not_the_agents(ruled):
     write(ruled.root, FILE, BAD)  # you were working on it, and have not committed it
-    assert edit(ruled, BAD + "x = 1\n", patch=["     return 1", "+x = 1"]) == 2  # the hook says it all the same
+    assert edit(ruled, BAD + "x = 1\n", patch=["     return 1", "+x = 1"]) == 0  # nor does the hook ask the agent to fix it
     want = dict(edits=1, first=1, passed=1, problems=0)
     assert numbers(ruled, **want) == want
     edit(ruled, BAD + "old_login(2)\n", patch=["-x = 1", "+old_login(2)"])
