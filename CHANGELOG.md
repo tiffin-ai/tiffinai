@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.1
+
+- The docs say what `tiffinai mine` finds and what to do with it: the rules guide shows its output on made-up comments, compares findings about code with themes in prose, and turns the end-of-file newline theme into a `script` rule and another theme into guidance for agents. The README's "Turn a review comment into a rule" starts with `tiffinai mine`. No code changes.
+
 ## 0.9.0
 
 - No changes from 0.8.1: the same code under a new version number.
