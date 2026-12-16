@@ -137,7 +137,7 @@ class Sent:
         path = _session_file(project, session_id)
         self.project, self.session_id = project, session_id
         self.folder = path.with_suffix(SENT) if path else None
-        self.who = hashlib.sha1(agent.encode()).hexdigest()[:10] if agent else "main"
+        self.who = hashlib.sha256(agent.encode()).hexdigest()[:10] if agent else "main"
         self.claimed: list[bytes] = []
         self._db: sqlite3.Connection | None = None
         self._owner = os.urandom(16)
