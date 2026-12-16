@@ -104,40 +104,152 @@ Files whose names start with `_` are never loaded, which is handy for drafts. `t
 
 ## Finding rules in your review comments
 
+The best first rule is a comment your reviewers have already written three times. `tiffinai mine` finds those comments for you. It reads your pull requests' inline review comments, groups the ones that keep coming back, and shows the evidence for each: which pull requests, when, on which files, and the reviewers' own words.
+
 ```bash
-tiffinai mine                 # this clone's GitHub repository: upstream, else origin
-tiffinai mine --write         # also save each finding as a draft rule
+tiffinai mine                         # this clone's GitHub repository: upstream, else origin
+tiffinai mine --write                 # also save each finding about code as a draft rule
 tiffinai mine --repo acme/app --limit 3000
+tiffinai mine --from comments.json    # comments saved earlier, e.g. to work offline
+tiffinai mine --json                  # findings and themes for a script
 ```
 
-`mine` reads the newest inline review comments on the repository's pull requests (1,000 by default) with the GitHub CLI, so `gh` must be installed and signed in. To work offline or with a saved export, pass `--from comments.json`, a file saved from `gh api --paginate repos/OWNER/NAME/pulls/comments`.
+`mine` reads the newest inline review comments on the repository's pull requests (1,000 by default) with the GitHub CLI, so `gh` must be installed and signed in. A saved export for `--from` comes from `gh api --paginate repos/OWNER/NAME/pulls/comments`. After that, everything happens on your computer. Nothing calls a model, so the same comments always give the same result.
 
-It counts a comment when:
+### What it shows
+
+Here is `mine` on a small project, with made-up comments:
+
+```text
+Read 11 review comments from acme/app: 10 by maintainers, 3 about code on the line they were left on.
+
+1. datetime.now(): 3 comments in 3 pull requests, 2026-03-01 to 2026-05-09 (#19, #15, #12)
+   Reviewers said: "Please use clock.now() here."
+   Named instead: clock.now()
+   Pattern: (?<![\w.])datetime\.now\(   Paths: app/billing/**/*.py
+   Replay: would have flagged 3 of the last 5 commits; 3 lines match today.
+
+These are leads, not rules. `--write` saves each as a draft in .context/rules/_<id>.md,
+which is never loaded until you rename it. Read the quotes, narrow the pattern, then replay it.
+
+Came back in other words. These name no code, so no pattern was drafted:
+
+1. newline end file: 4 comments in 3 pull requests, 2026-06-02 to 2026-07-08 (#47, #44, #41)
+   Reviewers said: "No newline at EOF here."; "Same, newline at end of file"; "Please add a newline at the end of this file"
+   Files: app/billing/totals.py, web/package.json, docs/setup.md, config/app.yml
+   Might fit: a `lint` or `script` rule: a command such as your formatter or linter, or a small script, e.g. one that checks each file ends with a newline.
+
+2. agent note commit: 2 comments in 2 pull requests, 2026-06-25 to 2026-07-15 (#49, #45)
+   Reviewers said: "Agent notes again: don't commit these"; "These are your local agent notes, please don't commit them"
+   Files: notes/agent-scratch.md, notes/agent-plan.md
+   Might fit: add these files to `.gitignore`, or a `script` rule whose command fails when such files are in `{files}`.
+```
+
+It found two kinds of result:
+
+| | Findings | Themes |
+| --- | --- | --- |
+| What they are | Comments that name the same code, such as `datetime.now()` | Comments that say the same thing in other words, such as "missing newline at end of file" |
+| Pattern | Drafted from that code, and replayed on your history | None: there is no code to match |
+| `--write` | Saves a draft rule in trial mode | Saves nothing. `mine` says what kind of rule might fit |
+
+The "Thanks, looks good" comment and a reply were also read. Neither came back, so neither is shown.
+
+### Which comments count
+
+A comment counts when:
 
 - it is the first in its thread, not a reply, and not from a bot;
-- a reviewer wrote it: a maintainer, as GitHub says, or someone who commented on 3 pull requests or more (GitHub calls an organisation's members whose membership is private contributors). `--everyone` counts all comments;
-- it names code that is on the line it was left on, in backticks or as a call: "use `clock.now()`, not `datetime.now()`" on a line that calls `datetime.now()`. A comment with a suggested change also counts for the call the change takes away. Snippets and words every language has (`if`, `None`, `self`) don't count.
+- a reviewer wrote it: a maintainer, as GitHub says, or someone who commented on 3 pull requests or more (GitHub calls an organisation's members whose membership is private contributors). `--everyone` counts all comments, but never replies or bots.
 
-Comments about the same code in 2 pull requests or more (`--min-prs`) are one finding. For each, `mine` shows the pull requests and dates, the reviewers' shortest comment, the code they named alongside it, a pattern and the folder and file type the comments were in. When the comments are about this clone's repository, it also replays the pattern on the last 200 commits.
+A finding or theme needs comments from 2 pull requests or more (`--min-prs`). The same comment written five times on one pull request still counts as one pull request.
+
+### Findings: comments about the same code
+
+A comment is about code when it names code that is on the line it was left on, in backticks or as a call: "use `clock.now()`, not `datetime.now()`" on a line that calls `datetime.now()`. A comment with a suggested change also counts for the call the change takes away. Snippets and words every language has (`if`, `None`, `self`) don't count.
+
+For each finding, `mine` shows the pull requests and dates, the reviewers' shortest comment, the code they named alongside it, a pattern, and the folder and file type the comments were in. When the comments are about this clone's repository, it also replays the pattern on the last 200 commits (`-n`; `--no-replay` to skip it).
 
 Findings are leads, not rules: the pattern is literal and may be too wide or too narrow. `--write` saves each as `.context/rules/_<id>.md`, in trial mode, with the evidence and up to three quotes under it. Files that start with `_` are never loaded, so nothing reaches an agent until you have read the draft, written its `why`, and renamed it. Quotes are other people's words, which is one more reason to read them first.
 
 ### Themes: the same comment in other words
 
-Most comments name no code: "missing newline at end of file", "please add a newline at the end", "no newline at EOF". The comments that are not in a finding are compared by their first line's words, with stop words such as "the", "please" and "this" left out, plurals made singular, and a few spellings made one ("EOF" is "end of file", "directory" is "folder"). Comments that share two words or more, in 2 pull requests or more (`--min-prs`), are one theme. Each comment is in one theme at most. Nothing calls a model.
+Most review comments name no code. They are prose: "missing newline at end of file", "please add a newline at the end", "no newline at EOF".
 
-For each theme, `mine` shows the words its comments share, the pull requests and dates, up to three of the reviewers' first lines, the files they were left on, and what kind of rule might fit:
+`mine` compares the first lines of the comments that are not in a finding. It leaves out stop words such as "the", "please" and "this", makes plurals singular, and makes a few spellings one: "EOF" is "end of file", "directory" is "folder". Comments that share two words or more are one theme. The pair of words said in the most pull requests is taken first, with every comment that says it, then the next, so each comment is in one theme at most.
 
-- formatting, such as newlines, whitespace or typos: a `lint` or `script` rule that runs your formatter or linter, or a small script such as an end-of-file newline check;
-- files that shouldn't be committed: `.gitignore`, or a `script` rule whose command fails when such files are in `{files}`;
-- something missing, such as tests, docs or a changelog entry: a `change` rule;
-- anything else: guidance in `.context/rules/`, a rule without `enforce` whose `paths` cover those files, so agents are told before they write them.
+A theme shows the words its comments share, the pull requests and dates, up to three of the reviewers' first lines, the files they were left on, and what kind of rule might fit:
 
-A theme gets no pattern, because there is no code to match, and `--write` saves nothing for it: write the rule by hand, as in [turn a review comment into a rule](../README.md#turn-a-review-comment-into-a-rule). Two shared words can be a coincidence, so read the quotes first. `--top` limits findings and themes alike, and `--json` lists themes under `themes`, with `"pattern": null`.
+| The comments are about | Might fit |
+| --- | --- |
+| formatting: newlines, whitespace, indentation, typos | a `lint` or `script` rule that runs your formatter or linter, or a small script |
+| files that shouldn't be committed | `.gitignore`, or a `script` rule whose command fails when such files are in `{files}` |
+| something missing: tests, docs, a changelog entry | a `change` rule |
+| anything else | guidance in `.context/rules/`: a rule without `enforce` whose `paths` cover those files, so agents are told before they write them |
 
-When nothing comes back, `mine` says how many comments it read and how many were reviewers' first comments, and suggests a next step: `--everyone` if none were, `--limit` if it stopped at the limit, and writing the first rule by hand.
+A theme never gets a pattern, because there is no code to match, and `--write` saves nothing for it. Two shared words can be a coincidence, so read the quotes before you write the rule.
 
-Many comments ask for something no check can do. On busy open-source projects, bots now write many of the inline comments. Expect a few findings from a thousand comments, more on a team's own repositories.
+### From a theme to a rule
+
+Take the newline theme above. A small script checks what the reviewers kept asking for. Save it as `scripts/check_newline.py`:
+
+```python
+"""Fail for each file that doesn't end with a newline, on its last line."""
+import sys
+
+bad = 0
+for path in sys.argv[1:]:
+    with open(path, "rb") as f:
+        data = f.read()
+    if data and not data.endswith(b"\n"):
+        print(f"{path}:{len(data.splitlines())}: no newline at the end of the file")
+        bad += 1
+sys.exit(1 if bad else 0)
+```
+
+Then the rule, `.context/rules/files-end-with-newline.md`:
+
+```markdown
+---
+id: files-end-with-newline
+description: Text files end with a newline
+paths: ["**/*.{py,md,yml,yaml,json,toml}"]
+why: Without it, the next line added to the file shows as a change to the last line too.
+enforce:
+  kind: script
+  cmd: python scripts/check_newline.py {files}
+  message: Add a newline at the end of the file.
+  mode: trial
+---
+Reviewers asked for this in 3 pull requests (#41, #44, #47), found with `tiffinai mine`.
+```
+
+`{files}` becomes the changed files that match `paths`. The script prints `file:line: message`, so the problem is shown on the file's last line. Once you take out `mode: trial`, it blocks only when the change wrote that line: a file that already had no newline at the end is shown, not blocked. Run `tiffinai approve` to allow the command on your computer, and see [commands that rules run](../README.md#commands-that-rules-run) for CI. If your formatter already does this, such as Prettier or ruff, run it instead.
+
+For the files that shouldn't be committed, add them to `.gitignore` first: that stops the mistake before anyone makes it. For a theme that no command can check, such as "name new files after their folder", write guidance that agents get when they work on those files:
+
+```markdown
+---
+id: file-names-match-folder
+description: Name new files after the folder they are in
+paths: ["src/components/**"]
+why: People find a component by its folder name, and an index.tsx in every folder makes editor tabs and search results hard to tell apart.
+---
+Name a component's main file after its folder: `src/components/Button/Button.tsx`, not `src/components/Button/index.tsx`.
+```
+
+### When nothing comes back
+
+`mine` says how many comments it read, how many reviewers wrote, and what to try next: `--everyone` if no comment was a reviewer's first one, `--limit` if it stopped at the limit, and otherwise writing the first rule by hand, from a comment you keep writing. [Turn a review comment into a rule](../README.md#turn-a-review-comment-into-a-rule) shows how.
+
+Expect a few findings and themes from a thousand comments. Many comments ask for something no check can do, and on busy open-source projects bots now write many of the inline comments.
+
+### JSON
+
+`--json` prints `source`, `read` (comments read), `kept` (by reviewers), `about_code`, and two lists:
+
+- `findings`: each with `id`, `code`, `pattern`, `paths`, `comments`, `pull_requests`, `instead`, `first`, `last`, `message`, `quotes` and `replay`;
+- `themes`: each with `words`, `comments`, `pull_requests`, `files`, `first`, `last`, `said` (the reviewers' first lines), `pattern` (always `null`), `might_fit` (`lint`, `script`, `change` or `guidance`), `suggestion` and `quotes`.
 
 ## Starting from an existing CLAUDE.md
 

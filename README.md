@@ -56,7 +56,7 @@ Keep your linter for syntax, types and data flow. Tiffin AI is for the project-s
 ## What you get
 
 - **Rules that live in your repo.** One Markdown file per rule in `.context/rules/`: a regular expression, a command to run, or a file that must change too ("a new model field needs a migration"), with the message to show and *why* it matters. Reviewed and versioned like code.
-- **Find rules in your review comments.** `tiffinai mine` reads your pull requests' review comments, finds the ones that keep coming back, and drafts a rule for each with its evidence: which pull requests, the reviewers' words, and what the pattern would have caught. Comments that say the same thing in other words but name no code, such as "missing newline at end of file", are shown as themes, with what kind of rule might fit, and no made-up pattern. See [finding rules in your review comments](https://github.com/tiffin-ai/tiffinai/blob/master/docs/rules.md#finding-rules-in-your-review-comments).
+- **Find rules in your review comments.** `tiffinai mine` reads your pull requests' review comments and finds the ones that keep coming back, with the evidence: which pull requests, the reviewers' own words, and the files. When the comments name code, such as "use `clock.now()`, not `datetime.now()`", it drafts a rule and replays its pattern on your history. When they say the same thing in other words, such as "missing newline at end of file", it shows them as a theme and says what kind of rule might fit, without making up a pattern. No model is called. See [finding rules in your review comments](https://github.com/tiffin-ai/tiffinai/blob/master/docs/rules.md#finding-rules-in-your-review-comments).
 - **Safe to adopt on day one.**
   - **Replay before you enforce.** `tiffinai replay` runs a rule over your last 200 commits and shows where it would have fired, so you see false positives before anyone is blocked.
   - **Only new lines count.** Existing code isn't flagged, only what a change adds. Moving a block or reindenting it doesn't count as new.
@@ -125,7 +125,27 @@ Useful options:
 
 ## Turn a review comment into a rule
 
-Suppose your project asks contributors to use `format_label()` instead of `legacy_label()` for new labels. Replay the proposed pattern against recent commits to see where it would have fired:
+**Not sure which comment to start with?** Ask your pull requests. `tiffinai mine` reads their review comments and shows the ones that keep coming back. Here it is on made-up comments, shortened:
+
+```text
+$ tiffinai mine
+Read 11 review comments from acme/app: 10 by maintainers, 3 about code on the line they were left on.
+
+1. datetime.now(): 3 comments in 3 pull requests, 2026-03-01 to 2026-05-09 (#19, #15, #12)
+   Reviewers said: "Please use clock.now() here."
+   Pattern: (?<![\w.])datetime\.now\(   Paths: app/billing/**/*.py
+   Replay: would have flagged 3 of the last 5 commits; 3 lines match today.
+
+Came back in other words. These name no code, so no pattern was drafted:
+
+1. newline end file: 4 comments in 3 pull requests, 2026-06-02 to 2026-07-08 (#47, #44, #41)
+   Reviewers said: "No newline at EOF here."; "Same, newline at end of file"; ...
+   Might fit: a `lint` or `script` rule: a command such as your formatter or linter, or a small script, ...
+```
+
+`tiffinai mine --write` saves each finding about code as a draft rule, which isn't used until you rename it. For a theme, write the rule yourself: the [rules guide](https://github.com/tiffin-ai/tiffinai/blob/master/docs/rules.md#from-a-theme-to-a-rule) turns the newline theme above into a check. See [finding rules in your review comments](https://github.com/tiffin-ai/tiffinai/blob/master/docs/rules.md#finding-rules-in-your-review-comments) for what counts.
+
+To write a rule by hand, suppose your project asks contributors to use `format_label()` instead of `legacy_label()` for new labels. Replay the proposed pattern against recent commits to see where it would have fired:
 
 ```bash
 tiffinai replay --pattern '(?<!def )legacy_label\(' --paths 'app/**'
