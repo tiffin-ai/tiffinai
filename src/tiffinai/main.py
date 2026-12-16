@@ -34,6 +34,10 @@ def main() -> None:
         from .hooks import codex_stop_hook
 
         sys.exit(codex_stop_hook())
+    if len(sys.argv) == 3 and sys.argv[1] == "hook" and not sys.argv[2].startswith("-"):
+        # A hook from a newer version, committed by a teammate who upgraded first. An error here would
+        # reach the agent, and exit 2 would block it: a hook this version doesn't know does nothing.
+        sys.exit(0)
 
     from .cli import main as command_line
 

@@ -7,7 +7,7 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/tiffin-ai/tiffinai/blob/master/LICENSE)
 [![M8ven Score](https://m8ven.ai/badge/mcp/tiffin-ai-tiffinai-c4nvva?v=0f108b9336813ab3d034c3078733ea85)](https://m8ven.ai/mcp/tiffin-ai-tiffinai-c4nvva?s=readme)
 
-Turn a recurring review comment into a rule in your Git repository. Tiffin AI checks the lines a contribution adds and tells the author what to change and why. The same check runs before you push, on pull requests, and inside Claude Code and Codex, where the agent sees the finding right after its edit, or before it stops, and can fix it before you review.
+Turn a recurring review comment into a rule in your Git repository. Tiffin AI checks the lines a contribution adds and tells the author what to change and why. The same check runs before you push, on pull requests, and inside coding agents: Claude Code sees the finding right after its edit, or before it stops, and can fix it before you review. In Codex, you see the findings at the end of each turn.
 
 The checker uses patterns and commands you approve. It runs without a model, API key or Tiffin AI account.
 
@@ -22,9 +22,9 @@ Tiffin AI found rule violations in your last edit. Fix them before continuing:
 - app/billing/refunds.py:5: [use-clock] Use clock.now() from app/clock.py.
 ```
 
-The agent can put it right in the same turn, before you see the diff.
+The agent can put it right in the same turn, before you see the diff. Only what Claude wrote counts: a problem in your own unfinished work is shown to you, and Claude is not asked to change it.
 
-Some rules can't be judged after one edit: "a new model field needs a migration" only makes sense once the agent is done. So before Claude Code stops, Tiffin AI checks the work so far as one change, and Claude keeps working if something is missing:
+Some rules can't be judged after one edit: "a new model field needs a migration" only makes sense once the agent is done. So before Claude Code stops, Tiffin AI checks the work so far as one change, and Claude keeps working if its own edits left something out:
 
 ```text
 Tiffin AI checked your work so far as one change. The project's rules ask for more before you finish:

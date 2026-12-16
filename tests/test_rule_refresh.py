@@ -30,7 +30,10 @@ def hook_event(project, **extra):
 
 
 def run_file(project, tool="Read"):
-    event = hook_event(project, tool_name=tool, tool_input={"file_path": LOGIN})
+    tool_input = {"file_path": LOGIN}
+    if tool != "Read":
+        tool_input["content"] = (project.root / LOGIN).read_text(encoding="utf-8") if (project.root / LOGIN).exists() else ""
+    event = hook_event(project, tool_name=tool, tool_input=tool_input)
     out, err = io.StringIO(), io.StringIO()
     status = file_hook(io.StringIO(json.dumps(event)), err, out)
     return status, out.getvalue() + err.getvalue()

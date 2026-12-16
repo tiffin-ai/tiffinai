@@ -29,11 +29,17 @@ After `init`, Claude Code gets the rules automatically. Run `tiffinai init` agai
 | --- | --- | --- |
 | You send a prompt | `core.md`, the rules for the whole project and those about the task | `UserPromptSubmit` |
 | Claude first opens a file | The rules for such files | `PostToolUse` |
-| Claude edits a file | What the enforced rules found | `PostToolUse` |
+| Claude edits a file | What the enforced rules found on the lines the edit wrote. Problems on other lines of the file are shown too, but block nothing | `PostToolUse` |
 | A helper starts | `core.md` and the rules for the whole project | `SubagentStart` |
-| Claude is about to stop | What [`change` rules](rules.md#rules-about-the-whole-change) found in the work so far, such as a missing migration. Claude keeps working to put it right | `Stop` |
+| Claude is about to stop | What [`change` rules](rules.md#rules-about-the-whole-change) found in the work so far, such as a missing migration. If this turn's edits caused it, Claude keeps working to put it right | `Stop` |
 
-The `Stop` hook says each finding once in a session, and never while Claude is already going on because of a stop hook, so an agent that can't put it right can still stop. Everyone with the project's `.claude/settings.json` needs Tiffin AI 0.7.0 or later: older versions don't have this hook, and Claude Code would show their error.
+**Only Claude's own work keeps Claude working.** Each prompt starts a turn. When Claude stops, a finding keeps it working only if files Claude edited in this turn set it off: Claude changed a model and wrote no migration. If you changed a model yourself and then asked Claude to change the CSS, Claude is not asked to touch your model. You are shown the finding instead, once in a session. The same goes for an earlier turn's work, and for files changed through shell commands, which no hook sees. When Claude's turn has a finding of its own, it is also told about the others, and asked to leave them to you.
+
+After an edit, the same idea applies to lines: a finding blocks only on a line the edit wrote, as Claude Code reports it (`new_string`, `content`, or the edit's patch). A problem elsewhere in the file, such as one in your unsaved work, is shown but blocks nothing. `Write` replaces the whole file, so every line it writes counts as Claude's.
+
+`tiffinai check` and the GitHub Action are not affected: they check the whole contribution, whoever wrote it.
+
+The `Stop` hook says each finding once in a turn, and never while Claude is already going on because of a stop hook, so an agent that can't put it right can still stop. Everyone with the project's `.claude/settings.json` needs Tiffin AI 0.7.0 or later: older versions don't have this hook, and Claude Code would show their error. From 0.8.0, a hook that a newer version added does nothing in an older one, so later hooks won't need everyone to upgrade first.
 
 ## The starting map
 

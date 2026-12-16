@@ -222,7 +222,7 @@ def test_file_hook_reports_violations(repo, monkeypatch):
     run(repo, monkeypatch, "build")
     write(repo.root, "app/auth/login.py", "def f():\n    breakpoint()\n")
     err = io.StringIO()
-    event = {"tool_name": "Edit", "tool_input": {"file_path": str(repo.root / "app/auth/login.py")}, "cwd": str(repo.root)}
+    event = {"tool_name": "Edit", "tool_input": {"file_path": str(repo.root / "app/auth/login.py"), "new_string": "    breakpoint()"}, "cwd": str(repo.root)}
     assert file_hook(io.StringIO(json.dumps(event)), err) == 2
     assert "example-no-breakpoints" in err.getvalue()
     write(repo.root, "app/auth/login.py", "def f():\n    return 1\n")
@@ -232,7 +232,7 @@ def test_file_hook_reports_violations(repo, monkeypatch):
 def after_edit(repo, text, file="app/auth/login.py", session="s1"):
     """Write a file the way the agent does, and return what the edit hook answers: (exit code, to Claude, context)."""
     write(repo.root, file, text)
-    event = {"tool_name": "Edit", "tool_input": {"file_path": str(repo.root / file)}, "cwd": str(repo.root), "session_id": session}
+    event = {"tool_name": "Write", "tool_input": {"file_path": str(repo.root / file), "content": text}, "cwd": str(repo.root), "session_id": session}
     out, err = io.StringIO(), io.StringIO()
     code = file_hook(io.StringIO(json.dumps(event)), err, out)
     context = json.loads(out.getvalue())["hookSpecificOutput"]["additionalContext"] if out.getvalue() else ""
@@ -283,6 +283,47 @@ def test_the_edit_hook_passes_on_errors_on_lines_the_edit_left_alone(repo, monke
     assert code == 0 and "did not change, please look" in context and "E1 old" in context
 
 
+def edited(repo, text, new_string, file="app/auth/login.py"):
+    """Claude's Edit tool put ``new_string`` in; the file is now ``text``."""
+    write(repo.root, file, text)
+    tool_input = {"file_path": str(repo.root / file), "old_string": "x", "new_string": new_string}
+    event = {"tool_name": "Edit", "tool_input": tool_input, "cwd": str(repo.root), "session_id": "s1"}
+    out, err = io.StringIO(), io.StringIO()
+    code = file_hook(io.StringIO(json.dumps(event)), err, out)
+    return code, err.getvalue(), json.loads(out.getvalue())["hookSpecificOutput"]["additionalContext"] if out.getvalue() else ""
+
+
+def test_the_edit_hook_blames_only_the_lines_the_edit_wrote(repo, monkeypatch):
+    run(repo, monkeypatch, "init")
+    enable_sample(repo)
+    run(repo, monkeypatch, "build")
+    yours = "def f():\n    breakpoint()\n"  # your unsaved work in the file Claude is about to edit
+    code, err, context = edited(repo, yours + "\n\ndef g():\n    return 2\n", "def g():\n    return 2")
+    assert (code, err) == (0, "")  # not the agent's to fix...
+    assert "did not change, please look" in context and "login.py:2: [example-no-breakpoints]" in context  # ...but said
+    code, err, _ = edited(repo, yours + "\n\ndef g():\n    breakpoint()\n", "def g():\n    breakpoint()")
+    assert code == 2 and "login.py:6:" in err  # the same mistake again, written by the agent
+    assert edited(repo, yours + "\n\ndef g():\n    return 2\n", "    return 2")[0] == 0  # put right
+    assert edited(repo, yours + "\n\ndef g():\n    breakpoint()\n", "    breakpoint()")[0] == 2  # and back again
+
+
+def test_an_edit_that_does_not_say_what_it_wrote_blocks_nothing(repo, monkeypatch):
+    run(repo, monkeypatch, "init")
+    enable_sample(repo)
+    run(repo, monkeypatch, "build")
+    write(repo.root, "app/auth/login.py", "breakpoint()\n")
+    event = {"tool_name": "Edit", "tool_input": {"file_path": str(repo.root / "app/auth/login.py")}, "cwd": str(repo.root), "session_id": "s1"}
+    out, err = io.StringIO(), io.StringIO()
+    assert file_hook(io.StringIO(json.dumps(event)), err, out) == 0 and err.getvalue() == ""
+    assert "example-no-breakpoints" in out.getvalue()
+
+
+def test_a_hook_from_a_newer_version_does_nothing(repo, monkeypatch):
+    """A teammate upgraded and committed a hook this version doesn't have: exit 2 would block the agent."""
+    done = run_hook(repo, "some-future-hook", {"cwd": str(repo.root), "hook_event_name": "Stop"})
+    assert (done.returncode, done.stdout) == (0, "") and done.stderr.strip() == "exit 0 []"
+
+
 def test_a_rule_on_trial_never_blocks_an_edit(repo, monkeypatch):
     run(repo, monkeypatch, "init")
     write(repo.root, ".context/rules/t.md", "---\nid: t\nenforce: {kind: grep, pattern: 'TODO', mode: trial}\n---\nNo TODOs.\n")
@@ -324,7 +365,7 @@ def test_hooks_load_only_what_they_need(repo, monkeypatch):
     assert "app/auth/session.py" in done.stdout and done.stderr.strip() == "exit 0 ['tiffinai.history']"
     done = run_hook(repo, "subagent-start", {"cwd": str(repo.root), "session_id": "s", "agent_id": "a", "agent_type": "general-purpose"})
     assert "Project core" in done.stdout and done.stderr.strip() == "exit 0 []"
-    edit = {"tool_input": {"file_path": str(repo.root / "app/auth/login.py")}, "cwd": str(repo.root), "session_id": "s"}
+    edit = {"tool_input": {"file_path": str(repo.root / "app/auth/login.py"), "content": "breakpoint()\n"}, "cwd": str(repo.root), "session_id": "s"}
     done = run_hook(repo, "post-edit", edit)
     assert done.stderr.strip() == "exit 0 []"  # no enforced rules, so there is nothing to check...
     assert "login.py" in (repo.cache_dir / "sessions" / "s.json").read_text()  # ...but the next map knows of the edit

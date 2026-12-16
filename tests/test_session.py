@@ -102,6 +102,8 @@ def talk(repo, monkeypatch):
             assert prompt_hook(io.StringIO(json.dumps({**event, "prompt": prompt})), out) == 0
         else:
             event |= {"tool_name": "Read" if read else "Edit", "tool_input": {"file_path": str(repo.root / (read or edit))}}
+            if edit and (repo.root / edit).exists():
+                event["tool_input"]["content"] = (repo.root / edit).read_text(encoding="utf-8")
             if file_hook(io.StringIO(json.dumps(event)), err, out) == 2:
                 return err.getvalue()
         return json.loads(out.getvalue())["hookSpecificOutput"]["additionalContext"] if out.getvalue() else ""
