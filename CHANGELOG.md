@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0
 
 - `tiffinai mine` finds review comments that keep coming back in other words and name no code, such as "missing newline at end of file" and "add a newline at EOF". Comments that share two words or more, stop words left out, in 2 pull requests or more are shown as themes: the shared words, the pull requests, the reviewers' first lines, the files, and what kind of rule might fit (a `lint` or `script` command, `.gitignore`, a `change` rule, or guidance in `.context/`). Themes get no pattern and `--write` saves nothing for them. `--json` lists them under `themes`. Findings about code are unchanged.
 - When `tiffinai mine` finds nothing, it says how many comments it read and what to try next, such as `--everyone`, `--limit`, or writing the first rule by hand, instead of only suggesting `--limit`.
