@@ -27,6 +27,11 @@ def run(repo, monkeypatch, *args):
     return runner.invoke(app, list(args))
 
 
+def fill_core(repo) -> None:
+    """Fill in core.md the way a user would: init's starter file is not sent until then."""
+    write(repo.root, ".context/core.md", "# Project core\nPython 3.12. Run the tests with pytest -q.\n")
+
+
 def test_init_build_learn_route_check(repo, monkeypatch):
     r = run(repo, monkeypatch, "init", "--codeowner", "@me")
     assert r.exit_code == 0, r.output
@@ -36,6 +41,7 @@ def test_init_build_learn_route_check(repo, monkeypatch):
     settings = json.loads((repo.root / ".claude/settings.json").read_text())
     assert settings["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"] == "tiffinai hook prompt"
     assert json.loads((repo.root / ".mcp.json").read_text())["mcpServers"]["tiffinai"]["args"] == ["serve"]
+    fill_core(repo)
 
     r = run(repo, monkeypatch, "build")
     assert r.exit_code == 0, r.output
@@ -184,6 +190,7 @@ def test_build_fails_on_secret(repo, monkeypatch):
 
 def test_prompt_hook_outputs_context(repo, monkeypatch):
     run(repo, monkeypatch, "init")
+    fill_core(repo)
     run(repo, monkeypatch, "build")
     run(repo, monkeypatch, "learn")
     out = io.StringIO()
@@ -201,6 +208,25 @@ def test_prompt_hook_outputs_context(repo, monkeypatch):
     out = io.StringIO()
     assert prompt_hook(io.StringIO(json.dumps(event)), out) == 0
     assert "app/auth/session.py" not in out.getvalue()
+
+
+def test_an_unfilled_core_template_is_not_sent(repo, monkeypatch):
+    """Until you fill it in, core.md says "Stack: (fill in, e.g. Python 3.12 + FastAPI ...)": that only misleads an agent."""
+    from tiffinai.compile import RULE_DIGEST
+    from tiffinai.scaffold import CORE_TEMPLATE
+
+    run(repo, monkeypatch, "init")
+    assert (repo.root / ".context/core.md").read_text(encoding="utf-8") == CORE_TEMPLATE
+    event = {"prompt": "fix the session timeout in the login flow", "cwd": str(repo.root), "session_id": "t"}
+    out = io.StringIO()
+    assert prompt_hook(io.StringIO(json.dumps(event)), out) == 0
+    assert "fill in" not in out.getvalue() and "Project core" not in out.getvalue()
+    with Index(repo.db_path) as index:  # an index 0.8.0 built still holds the template: the new key makes it build again
+        index.set_meta(RULE_DIGEST, "stale")
+    write(repo.root, ".context/core.md", "# Project core\nPython 3.12. Run the tests with pytest -q.\n")
+    out = io.StringIO()
+    assert prompt_hook(io.StringIO(json.dumps({**event, "session_id": "u"})), out) == 0
+    assert "Run the tests with pytest -q." in out.getvalue()
 
 
 def test_prompt_hook_never_fails(tmp_path):
@@ -357,6 +383,8 @@ def run_hook(repo, name, event):
 def test_hooks_load_only_what_they_need(repo, monkeypatch):
     """Claude Code waits for a hook on every prompt and edit: loading the command line took most of that time."""
     run(repo, monkeypatch, "init")
+    fill_core(repo)
+    run(repo, monkeypatch, "build")  # what follows is a hook with nothing to rebuild
     prompt = {"prompt": "fix the session timeout in the login flow", "cwd": str(repo.root)}
     done = run_hook(repo, "prompt", prompt)
     assert "Project core" in done.stdout and done.stderr.strip() == "exit 0 []"  # without a map, no history

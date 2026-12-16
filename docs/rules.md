@@ -89,7 +89,7 @@ Quote patterns with single quotes in YAML: in double quotes every backslash has 
 
 Rules without `enforce` are text for coding agents.
 
-`.context/core.md` is sent with the first prompt of a session. Keep it under ~300 tokens.
+`.context/core.md` is sent with the first prompt of a session. Keep it under ~300 tokens. The starter file `init` writes is not sent until you fill it in: its "(fill in, e.g. ...)" lines would only mislead an agent. `tiffinai doctor` says when it is still the starter file.
 
 Other rules are sent in two cases:
 

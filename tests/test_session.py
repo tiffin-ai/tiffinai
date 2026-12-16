@@ -93,6 +93,7 @@ def talk(repo, monkeypatch):
     monkeypatch.chdir(repo.root)
     write(repo.root, ".context/rules/auth.md", AUTH_RULE)
     write(repo.root, ".context/rules/python.md", "---\nid: python\npaths: [\"**/*.py\"]\n---\nUse type hints.\n")
+    write(repo.root, ".context/core.md", "# Project core\nPython 3.12. Run the tests with pytest -q.\n")  # filled in: the template isn't sent
     assert runner.invoke(app, ["init"]).exit_code == 0
 
     def send(prompt=None, read=None, edit=None, **event):

@@ -2,6 +2,12 @@
 
 ## 0.9.0
 
+- No changes from 0.8.1: the same code under a new version number.
+
+## 0.8.1
+
+- The `core.md` starter file that `init` writes is no longer sent to agents until you fill it in. Its "Stack: (fill in, e.g. Python 3.12 + FastAPI + PostgreSQL)" went with every first prompt, and could point an agent at the wrong stack. `init` and `doctor` say when `core.md` is still the starter file. The index is built again once after the upgrade.
+- `init` and `doctor` count as guidance only what an agent is sent. Sections of `CLAUDE.md` or `AGENTS.md` that every agent already reads by itself are listed apart, as "already read by agents": counting them made a long `AGENTS.md` look like a lot of guidance from Tiffin AI.
 - `tiffinai mine` finds review comments that keep coming back in other words and name no code, such as "missing newline at end of file" and "add a newline at EOF". Comments that share two words or more, stop words left out, in 2 pull requests or more are shown as themes: the shared words, the pull requests, the reviewers' first lines, the files, and what kind of rule might fit (a `lint` or `script` command, `.gitignore`, a `change` rule, or guidance in `.context/`). Themes get no pattern and `--write` saves nothing for them. `--json` lists them under `themes`. Findings about code are unchanged.
 - When `tiffinai mine` finds nothing, it says how many comments it read and what to try next, such as `--everyone`, `--limit`, or writing the first rule by hand, instead of only suggesting `--limit`.
 
