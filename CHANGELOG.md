@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `tiffinai mine` finds review comments that keep coming back in other words and name no code, such as "missing newline at end of file" and "add a newline at EOF". Comments that share two words or more, stop words left out, in 2 pull requests or more are shown as themes: the shared words, the pull requests, the reviewers' first lines, the files, and what kind of rule might fit (a `lint` or `script` command, `.gitignore`, a `change` rule, or guidance in `.context/`). Themes get no pattern and `--write` saves nothing for them. `--json` lists them under `themes`. Findings about code are unchanged.
+- When `tiffinai mine` finds nothing, it says how many comments it read and what to try next, such as `--everyone`, `--limit`, or writing the first rule by hand, instead of only suggesting `--limit`.
+
 ## 0.8.0
 
 - Claude Code is asked to fix only its own work. The `Stop` hook keeps Claude working only for what files it edited in this turn left out: if you changed a model yourself and asked Claude for a CSS fix, you are shown the missing migration, and Claude is not asked to touch your model. Earlier turns' work, and files changed through shell commands, are shown to you the same way. The edit hook blocks only on lines the edit wrote; a problem elsewhere in the file, such as in your unsaved work, is shown but blocks nothing. `tiffinai check` and the GitHub Action still check the whole contribution.
