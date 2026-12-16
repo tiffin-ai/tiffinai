@@ -23,7 +23,7 @@ from .text import any_glob, estimate_tokens
 
 CORE_TOKEN_CAP = 400
 CORE = f"{CONTEXT_DIR}/{CORE_FILE}"
-RULE_DIGEST = "rule_files_v4"
+RULE_DIGEST = "rule_files_v5"  # v5: an unfilled core.md template is no longer sent
 RULE_CORE = "rule_core"
 RULE_AGENT_CORES = "rule_agent_cores"
 LISTING = "auto_import_listing"
@@ -354,6 +354,21 @@ def _link_in(project: Project, path: Path) -> str | None:
 
 
 def _inspect_inputs(project: Project, inputs: _Inputs, tracked: list[str] | None = None) -> BuildResult:
+    result = _gather(project, inputs, tracked)
+    if unfilled(result.core):
+        result.core, result.core_tokens = "", 0
+    result.agent_cores = {agent: "" if unfilled(core) else core for agent, core in result.agent_cores.items()}
+    return result
+
+
+def unfilled(core: str) -> bool:
+    """core.md is still the template `init` wrote: its "(fill in, e.g. Python 3.12 ...)" would only mislead an agent."""
+    from .scaffold import CORE_TEMPLATE
+
+    return bool(core.strip()) and core.replace("\r\n", "\n").strip() == CORE_TEMPLATE.strip()
+
+
+def _gather(project: Project, inputs: _Inputs, tracked: list[str] | None = None) -> BuildResult:
     result = inspect_rules(inputs.rules, tracked)
     if not inputs.sources:
         return result

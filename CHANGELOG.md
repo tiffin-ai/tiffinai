@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.1
+
+- The `core.md` starter file that `init` writes is no longer sent to agents until you fill it in. Its "Stack: (fill in, e.g. Python 3.12 + FastAPI + PostgreSQL)" went with every first prompt, and could point an agent at the wrong stack. `init` and `doctor` say when `core.md` is still the starter file. The index is built again once after the upgrade.
+- `init` and `doctor` count as guidance only what an agent is sent. Sections of `CLAUDE.md` or `AGENTS.md` that every agent already reads by itself are listed apart, as "already read by agents": counting them made a long `AGENTS.md` look like a lot of guidance from Tiffin AI.
+
 ## 0.8.0
 
 - Claude Code is asked to fix only its own work. The `Stop` hook keeps Claude working only for what files it edited in this turn left out: if you changed a model yourself and asked Claude for a CSS fix, you are shown the missing migration, and Claude is not asked to touch your model. Earlier turns' work, and files changed through shell commands, are shown to you the same way. The edit hook blocks only on lines the edit wrote; a problem elsewhere in the file, such as in your unsaved work, is shown but blocks nothing. `tiffinai check` and the GitHub Action still check the whole contribution.
