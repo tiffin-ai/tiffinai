@@ -13,6 +13,8 @@ The checker uses patterns and commands you approve. It runs without a model, API
 
 **See it working:** the [example project](https://github.com/tiffin-ai/tiffinai-example) shows a review comment that kept coming back, *use `clock.now()`, not `datetime.now()`*, turned into a rule. Its [demo pull request](https://github.com/tiffin-ai/tiffinai-example/pull/1) repeats the mistake, and the check flags the exact line.
 
+**Website:** [tiffinai.dev](https://tiffinai.dev) has the docs, every command, answered questions, and a playground where you can try a rule on a change in your browser.
+
 ## Inside the agent's loop
 
 A `CLAUDE.md` tells an agent your rules and hopes it follows them. Tiffin AI also checks each edit as it is made. When Claude Code writes a line that breaks a rule, this comes straight back to the agent:

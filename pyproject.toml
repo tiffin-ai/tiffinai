@@ -23,6 +23,9 @@ dependencies = [
 ]
 
 [project.urls]
+Homepage = "https://tiffinai.dev"
+Documentation = "https://tiffinai.dev/docs"
+Changelog = "https://tiffinai.dev/changelog"
 Repository = "https://github.com/tiffin-ai/tiffinai"
 
 [project.scripts]
