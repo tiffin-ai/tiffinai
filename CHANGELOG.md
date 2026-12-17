@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.0
 
 - Rules can name an `owner` and a `review_by` date (`YYYY-MM-DD`) in their frontmatter: who answers for the rule, and when someone should look at it again. Both are optional. `tiffinai build` warns about an empty owner, an unquoted `owner: @ana` (YAML needs the quotes) or a date that isn't real, and ignores that field: the rule and its check still work. `tiffinai doctor` lists them as something to fix.
 - `tiffinai check` shows the owner next to each finding, `(owner: @ana)`, in its text and on the GitHub Action's summary page. `--format json` has `owner` in each violation, `null` when the rule has none.
