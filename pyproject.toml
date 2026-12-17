@@ -1,7 +1,7 @@
 [project]
 # PyPI name ("tiffinai" was not available); the command and the import package are still `tiffinai`.
 name = "tiffinboxai"
-version = "0.9.1"
+version = "0.10.0"
 description = "Turn recurring code review comments into project rules. Replay them on Git history and check new lines locally or in pull requests."
 readme = "README.md"
 license = "Apache-2.0"
