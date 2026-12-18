@@ -51,10 +51,10 @@ Each of the last 100 commits that edited 1 to 15 existing files is a test. Its s
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Django REST Framework (`4edaac7e`, 9,117) | 73.9% | 33.4% | 85% | 42% | 67.6% | 25.8% |
 | Saleor (`7131a970`, 22,738) | 53.3% | 12.1% | 79% | 19% | 50.3% | 9.8% |
-| Django (`56b3b1bf`, 35,199) | 57.4% | 14.9% | 78% | 24% | see note | |
+| Django (`56b3b1bf`, 35,199) | 57.4% | 14.9% | 78% | 24% | 51.9% | 13.8% |
 | One TypeScript repository (earlier, 127 commits) | 70.1% | 41.1% | 90% | 47.5% | | |
 
-"Files found" is recall: the share of a change's files that the map listed, averaged over changes. Precision is low by design, because a change touches 2 or 3 files on average and the map lists 8: at least 15.9-18.9% of the listed files were right at 8 (25.0-27.0% at 5), against 4.0-8.4% for code search. These are lower bounds: when the map listed fewer files, precision was higher. Mean reciprocal rank could not be computed: the eval records which files were found, not their rank.
+"Files found" is recall: the share of a change's files that the map listed, averaged over changes. Precision is low by design, because a change touches 2 or 3 files on average and the map lists 8: at least 15.9-18.9% of the listed files were right at 8 (21.8-27.0% at 5), against 4.0-8.4% for code search. These are lower bounds: when the map listed fewer files, precision was higher. Mean reciprocal rank could not be computed: the eval records which files were found, not their rank.
 
 After the agent has edited one of a change's files, the map lists 58.5-72.3% of the rest, against 48.8-63.3% from the task text alone.
 
