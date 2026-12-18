@@ -291,7 +291,7 @@ def rule_lines(rules: Rules) -> list[tuple[str, str, str, str]]:
         out.append(("Checks", OK, f"{rules.blocking} that fail a change, {rules.trial} on trial (report only)", ""))
     else:
         out.append(("Checks", NOTE, "none yet: agents get your instructions as guidance, but nothing is checked",
-                    f"Copy {CONTEXT_DIR}/rules/_example-no-breakpoints.md to a name without the _, or run `tiffinai mine`."))
+                    "Write one with `tiffinai rule add`, or find one with `tiffinai mine`."))
     if rules.waiting:
         names = ", ".join(rules.waiting)
         out.append(("Waiting for you", WARN, f"{names} {'runs a command' if len(rules.waiting) == 1 else 'run commands'} you haven't allowed, so not checked on this computer",

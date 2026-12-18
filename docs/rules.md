@@ -20,6 +20,62 @@ enforce: {kind: grep, pattern: "DROP TABLE", message: "Migrations must be revers
 Write reversible migrations. Never edit a migration that is already merged to main.
 ```
 
+## Writing a rule with `tiffinai rule add`
+
+`tiffinai rule add` writes the file for you. In a terminal it asks:
+
+```text
+What should the rule do?
+  1. Stop a call or a piece of text, such as datetime.now()
+  2. Stop anything that matches a regular expression
+  3. Ask for another file to change too: a migration, a test, a changelog entry
+  4. Guide agents only: nothing is checked
+  5. Start from a template
+```
+
+then what to stop, where (globs such as `app/**/*.py`), what to use instead, why it matters, an id, an optional owner and review date, and whether to start on trial (the default). It shows the file before saving it, saves it only if you say yes, and offers to [replay](#writing-a-good-pattern) it on your last 200 commits.
+
+- **A literal is matched as written.** `datetime.now()` becomes `(?<![\w.])datetime\.now\(`: regular-expression characters are escaped, a call written `name()` is found with any arguments, and a name at either end must be the whole name, so `mydatetime.now()` and `x.datetime.now()` are not found. Use `--pattern` for a regular expression of your own.
+- **It is checked before it is saved**, by the same validation as `tiffinai build`: an invalid regular expression, one that matches an empty line (and so every line), an id another rule has, a date that isn't real, paths outside the project, and secrets or text aimed at agents are refused. A path or `require` that matches no file is a warning.
+- **It never overwrites a file.** It writes nothing until you say yes, so stopping it with Ctrl+C leaves nothing behind.
+- **It only writes `grep`, `change` and guidance rules.** A rule that runs a command needs a person to read that command: write it by hand and allow it with `tiffinai approve`.
+
+In a script, or anywhere without a terminal, it asks nothing: give the answers as options, and it stops with exit code 2 and the missing option's name if one is missing.
+
+| Option | |
+| --- | --- |
+| `--literal TEXT` / `--pattern REGEX` | What to find in new lines |
+| `--paths GLOB` | Which files it is about (repeatable) |
+| `--require GLOB` | Makes a `change` rule: these files must change too (repeatable). `--literal` or `--pattern` then limits it to new lines that match |
+| `--guidance --text TEXT` | Guidance for agents, nothing checked |
+| `--instead TEXT` / `--message TEXT` | What to use instead, or the whole message of a finding |
+| `--why TEXT` | Why it matters: shown with each finding (required) |
+| `--id`, `--description`, `--owner`, `--review-by` | |
+| `--block` | Block from the start instead of starting on trial |
+| `--dry-run` | Show the file, save nothing |
+| `--yes` | Save without asking |
+| `--replay N` | Replay on N past commits after saving (200 by default; 0 skips it) |
+
+### Templates
+
+`tiffinai rule add <name>` starts from a template and asks only where it should apply (`--paths` in a script). It always starts on trial. `tiffinai rule list --templates` lists them; `--json` adds each one's example change, the fix and its limits.
+
+| Template | For | What it asks |
+| --- | --- | --- |
+| `use-clock` | Python | `clock.now()`, not `datetime.now()` |
+| `no-breakpoints` | Python | no `breakpoint()` or `pdb` left in |
+| `no-focused-tests` | JavaScript, TypeScript | no `.only` or `fit` left in tests |
+| `no-console-log` | JavaScript, TypeScript | no `console.log` in application code |
+| `no-print` | Python | the logger, not `print()` |
+| `new-field-needs-migration` | Django | a new model field comes with its migration |
+| `prisma-schema-needs-migration` | Prisma | a schema change comes with a migration |
+| `new-code-needs-test` | Python | a new function comes with a change in `tests/` |
+| `changelog-entry` | Any | a code change comes with a `CHANGELOG.md` line |
+
+They are the rules of the same name in the [rule library](https://tiffinai.dev/rules), which is checked against them, and each is tested on its own example change and fix.
+
+`tiffinai rule list` lists the project's rules: what each checks, whether it blocks or is on trial, its paths and owner, and the files that can't be read.
+
 ## Who owns a rule
 
 A check that nobody looks after goes stale, and a stale check teaches people to ignore the others. Two optional fields name who looks after a rule and when:

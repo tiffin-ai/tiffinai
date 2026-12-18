@@ -6,6 +6,7 @@ import functools
 import io
 import json
 import os
+import re
 import sys
 from datetime import date, timedelta
 from pathlib import Path
@@ -31,7 +32,7 @@ from .hooks import file_hook, helper_hook, prompt_hook
 from .importer import apply_import, expand_sources, names, plan_import
 from .index import Index
 from .install import install_claude_hooks, install_codex_hooks, install_codex_mcp, install_mcp_config
-from .project import CACHE_DIR, Project
+from .project import CACHE_DIR, CONTEXT_DIR, Project, run_git
 from .mine import Mined, MineError, fetch, github_repo, group, load, parse, themes, write_drafts
 from .replay import ReplayError, find_rule, pattern_rule, replay
 from .report import analyse, analyse_all, claude_folders, claude_projects, latest_transcript
@@ -145,6 +146,27 @@ def version() -> None:
     typer.echo(f"tiffinai {__version__}")
 
 
+def _say():
+    """Print with a style, or plain text when NO_COLOR is set or the output is not a terminal."""
+    color = False if os.environ.get("NO_COLOR") else None
+
+    def say(text: str = "", **style) -> None:
+        typer.secho(text, color=color, **style)
+
+    return say
+
+
+@app.command()
+def demo(
+    keep: bool = typer.Option(False, "--keep", help="Keep the demo project, to look at its files afterwards."),
+) -> None:
+    """See rules catch mistakes on a throwaway project. Needs Git; no agent, model, network or setup, and nothing of yours changes."""
+    from .demo import run as run_demo
+
+    if code := run_demo(_say(), keep):
+        raise typer.Exit(code)
+
+
 @app.command()
 def init(
     hooks: bool = typer.Option(True, help="Configure project hooks for Claude Code and Codex."),
@@ -152,9 +174,24 @@ def init(
     codex: bool = typer.Option(True, help="Include the Codex project configuration."),
     auto_import: Optional[bool] = typer.Option(None, "--auto-import/--no-auto-import", help="Keep agent context in sync with existing instruction files."),
     codeowner: Optional[str] = typer.Option(None, help="GitHub user or team that must review .context/ changes, e.g. @you."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Show which files it would create or change, and change nothing."),
 ) -> None:
-    """Set up the project and connect Claude Code and Codex in one step."""
+    """Set up the project and connect Claude Code and Codex in one step. `tiffinai uninstall` takes it out again."""
     project = _project()
+    if dry_run:
+        from .footprint import preview_init
+
+        try:
+            lines = preview_init(project, hooks, mcp, codex, auto_import, codeowner)
+        except (OSError, RuntimeError, ValueError) as error:
+            typer.secho(f"`tiffinai init` would stop here: {error}", fg="red")
+            raise typer.Exit(1) from None
+        typer.echo(f"`tiffinai init` in {project.root} would:")
+        for line in lines or ["change nothing: it is already set up"]:
+            typer.echo(f"  {line}")
+        typer.echo(f"  build a local index in {CACHE_DIR}/, which git ignores")
+        typer.echo("Nothing was changed. Undo it later with `tiffinai uninstall`.")
+        return
     try:
         notes = init_project(project, codeowner)
         configure_auto_import(project, auto_import)
@@ -195,6 +232,7 @@ def _summary(project: Project) -> None:
     typer.echo(f"\nNext: {_next_step(project, rules)}")
     if agents:
         typer.echo("Open an agent from this checkout, and approve its project hooks or server if it asks.")
+    typer.echo("To take it out again: tiffinai uninstall (your rules stay).")
 
 
 def _next_step(project: Project, rules) -> str:
@@ -206,7 +244,38 @@ def _next_step(project: Project, rules) -> str:
         github_repo(project)
         return "run `tiffinai mine` to find review comments that keep coming back (it reads GitHub through `gh`)."
     except MineError:
-        return "write your first check: copy .context/rules/_example-no-breakpoints.md to a name without the _."
+        return "write your first check with `tiffinai rule add` (or `tiffinai demo` to see one work first)."
+
+
+@app.command()
+def uninstall(
+    index: bool = typer.Option(False, "--index", help=f"Also delete the local index in {CACHE_DIR}/ and its .gitignore line."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Show what it would take out, and change nothing."),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Don't ask first."),
+) -> None:
+    """Take Tiffin AI's hooks and MCP servers out of this project. Your rules stay, and so does the tiffinai package."""
+    from .footprint import apply, plan_removal
+
+    project = _project()
+    plan = plan_removal(project, index)
+    if not plan.done:
+        typer.echo("Tiffin AI's hooks and MCP servers are not set up here: nothing to take out.")
+    for line in plan.done:
+        typer.echo(f"  {'would: ' if dry_run else ''}{line}")
+    for line in plan.kept:
+        typer.echo(f"  kept: {line}")
+    if dry_run or not plan.done:
+        if dry_run:
+            typer.echo("Nothing was changed.")
+        return
+    if _interactive() and not yes and not typer.confirm("Take these out?", default=True):
+        typer.echo("Nothing was changed.")
+        return
+    apply(project, plan)
+    if index and (project.root / CACHE_DIR).exists():
+        typer.secho(f"Some of {CACHE_DIR}/ is in use and was not deleted: close your agents and delete it.", fg="yellow")
+    typer.echo("Done. Commands you allowed for this project are kept in your home folder: `tiffinai approve --revoke` takes them back.")
+    typer.echo("To remove the program itself: uv tool uninstall tiffinai (or pipx uninstall tiffinboxai).")
 
 
 @app.command()
@@ -444,6 +513,8 @@ def check(
                 fh.write(contribution.to_markdown(report))
     else:
         typer.secho(contribution.to_text(report), fg="red" if report.failed else None if report.nothing or report.result.elsewhere else "green")
+        if not report.plan.enforced:
+            typer.echo("Try: tiffinai demo (see a rule work), or tiffinai rule add (write your first check).")
     if report.failed:
         raise typer.Exit(1)
     if not trial and report.nothing and not report.no_changes:
@@ -508,6 +579,280 @@ def replay_cmd(
         typer.secho(str(error), fg="red", err=True)
         raise typer.Exit(2) from None
     typer.echo(result.to_json() if as_json else result.render())
+
+
+rule_app = typer.Typer(help="Write a rule step by step or from a template, and list the rules.", no_args_is_help=True)
+app.add_typer(rule_app, name="rule")
+
+
+def _choose(question: str, options: List[tuple]) -> str:
+    typer.echo(question)
+    for n, (_key, label) in enumerate(options, 1):
+        typer.echo(f"  {n}. {label}")
+    while not 1 <= (pick := typer.prompt("Choose", type=int, default=1)) <= len(options):
+        typer.echo(f"Choose 1 to {len(options)}.")
+    return options[pick - 1][0]
+
+
+def _ask_pattern(question: str, optional: bool = False) -> str:
+    from .authoring import DraftError, check_pattern
+
+    while True:
+        answer = typer.prompt(question, default="" if optional else None, show_default=False).strip()
+        if not answer and optional:
+            return ""
+        try:
+            return check_pattern(answer)
+        except DraftError as error:
+            typer.secho(str(error), fg="yellow")
+
+
+@rule_app.command("add")
+def rule_add(
+    template: Optional[str] = typer.Argument(None, help="Start from a template; `tiffinai rule list --templates` lists them."),
+    rule_id: Optional[str] = typer.Option(None, "--id", help="The rule's id, which is also its file name."),
+    literal: Optional[str] = typer.Option(None, "--literal", help="Text to find as written, such as 'datetime.now()'."),
+    pattern: Optional[str] = typer.Option(None, "--pattern", help="A Python regular expression to find instead of a literal."),
+    paths: List[str] = typer.Option([], "--paths", help="Which files it is about, such as 'app/**/*.py' (repeatable)."),
+    require: List[str] = typer.Option(
+        [], "--require", help="Files that must change too when its files do, such as 'migrations/**' (repeatable): a change rule."
+    ),
+    instead: Optional[str] = typer.Option(None, "--instead", help="What to use instead; the message is made from it."),
+    message: Optional[str] = typer.Option(None, "--message", help="What each finding says."),
+    why: Optional[str] = typer.Option(None, "--why", help="Why the rule matters, shown with every finding."),
+    description: Optional[str] = typer.Option(None, "--description", help="One line about the rule."),
+    guidance: bool = typer.Option(False, "--guidance", help="Guidance for agents only: nothing is checked."),
+    text: Optional[str] = typer.Option(None, "--text", help="What agents are told. Default: made from the other answers."),
+    trial: Optional[bool] = typer.Option(None, "--trial/--block", help="Start on trial, reporting without blocking (the default), or block."),
+    owner: Optional[str] = typer.Option(None, "--owner", help='Who answers for the rule, such as "@ana" or a team.'),
+    review_by: Optional[str] = typer.Option(None, "--review-by", help="When to look at the rule again, YYYY-MM-DD."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Show the rule file, and save nothing."),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Save without asking."),
+    replay_n: int = typer.Option(200, "--replay", min=0, help="Replay the new rule on this many past commits; 0 to skip."),
+) -> None:
+    """Write a rule without learning its format. Asks what it needs in a terminal; in a script, give the options."""
+    from . import templates as library
+    from .authoring import Draft, DraftError, clean_paths, save, validate
+
+    project = _project()
+    ask = _interactive()
+
+    def stop(problem: str) -> None:
+        typer.secho(problem, fg="red", err=True)
+        raise typer.Exit(2)
+
+    try:
+        given_paths = clean_paths(paths)
+        given_require = clean_paths(require)
+        if literal and pattern:
+            stop("Give --literal or --pattern, not both.")
+        kind = "guidance" if guidance else "change" if given_require else "pattern" if pattern else "literal" if literal else ""
+        if template is None and not kind:
+            if not ask:
+                stop("Say what the rule checks: --literal, --pattern, --require or --guidance, or name a template. "
+                     "Run it in a terminal to be asked instead.")
+            kind = _choose("What should the rule do?", [
+                ("literal", "Stop a call or a piece of text, such as datetime.now()"),
+                ("pattern", "Stop anything that matches a regular expression"),
+                ("change", "Ask for another file to change too: a migration, a test, a changelog entry"),
+                ("guidance", "Guide agents only: nothing is checked"),
+                ("template", "Start from a template"),
+            ])
+            if kind == "template":
+                template = _choose("Which template?", [(t.id, f"{t.id}: {t.description}") for t in library.TEMPLATES])
+        if template:
+            found = library.find(template)
+            if not found:
+                stop(f"There is no template called {template!r}. See them with: tiffinai rule list --templates")
+            draft = Draft.from_template(found)
+            draft.trial = True
+            if given_paths:
+                draft.paths = given_paths
+            elif ask:
+                draft.paths = clean_paths([typer.prompt("Where should this apply?", default=", ".join(draft.paths))])
+        else:
+            draft = _draft_from_answers(
+                ask, kind, literal, pattern, given_paths, given_require, instead, message, why, description, text,
+            )
+        if rule_id:
+            draft.id = rule_id
+        elif ask and not template:
+            draft.id = typer.prompt("Rule id (also its file name)", default=draft.id)
+        if owner is not None:
+            draft.owner = owner
+        elif ask:
+            draft.owner = typer.prompt('Owner, such as "@ana" (Enter to skip)', default="", show_default=False).strip()
+        if review_by is not None:
+            draft.review_by = review_by
+        elif ask:
+            draft.review_by = typer.prompt("Look at it again by, YYYY-MM-DD (Enter to skip)", default="", show_default=False).strip()
+        if not draft.kind:
+            draft.trial = False
+        elif trial is not None:
+            draft.trial = trial
+        elif ask:
+            draft.trial = typer.confirm("Start on trial (report, never block)?", default=True)
+        while True:
+            try:
+                checked = validate(project, draft)
+                break
+            except DraftError as error:
+                if not (ask and "id" in str(error) and not rule_id):
+                    raise
+                typer.secho(str(error), fg="yellow")
+                draft.id = typer.prompt("Rule id", default=f"{draft.id}-2")
+    except DraftError as error:
+        stop(str(error))
+
+    typer.echo(f"\n{draft.rel}:\n")
+    typer.secho(draft.text(), dim=True)
+    if literal:
+        typer.echo(f"The pattern finds {literal.strip()} as written" + (", with any arguments" if literal.strip().endswith("()") else "") + ".")
+    for warning in checked.warnings:
+        typer.secho(f"Warning: {warning}", fg="yellow")
+    what = "guidance: agents are told, nothing is checked" if not draft.kind else (
+        "on trial: findings are reported and block nothing" if draft.trial else "blocking: a finding fails the check"
+    )
+    typer.echo(f"This rule is {what}.")
+    if dry_run:
+        typer.echo("Dry run: nothing was saved.")
+        return
+    if ask and not yes and not typer.confirm(f"Save {draft.rel}?", default=True):
+        typer.echo("Nothing was saved.")
+        return
+    try:
+        save(project, draft)
+    except DraftError as error:
+        stop(str(error))
+    typer.secho(f"Saved {draft.rel}.", fg="green")
+    if draft.kind and replay_n and project.is_git and run_git(project.root, "rev-parse", "--verify", "-q", "HEAD").strip():
+        if not ask or yes or typer.confirm(f"Replay it on the last {replay_n} commits to see how often it would have fired?", default=True):
+            try:
+                typer.echo(replay(project, checked.chunk, replay_n).render())
+            except (ReplayError, RuntimeError, OSError) as error:
+                typer.secho(f"Could not replay it: {error}", fg="yellow")
+    if draft.kind:
+        mode = " Take `mode: trial` out of the file when you trust it." if draft.trial else ""
+        typer.echo(f"Next: commit the file, and `tiffinai check` checks what each change adds.{mode}")
+    else:
+        typer.echo("Next: commit the file. Agents get it when they work on its files.")
+
+
+@rule_app.command("list")
+def rule_list(
+    show_templates: bool = typer.Option(False, "--templates", help="List the templates `tiffinai rule add <name>` starts from."),
+    as_json: bool = typer.Option(False, "--json", help="Print JSON."),
+) -> None:
+    """The project's rules in .context/rules/: what each checks, and whether it blocks. Reads, and changes nothing."""
+    from .compile import inspect_rules, rule_files
+    from .templates import TEMPLATES
+
+    if show_templates:
+        if as_json:
+            typer.echo(json.dumps([t.to_json() for t in TEMPLATES], indent=2))
+            return
+        for t in TEMPLATES:
+            mode = ", on trial" if t.mode else ""
+            typer.echo(f"  {t.id:<30} {t.kind}{mode:<10} {', '.join(t.stacks):<22} {t.description}")
+        typer.echo("\nAdd one with: tiffinai rule add <name>. It starts on trial, and asks where it applies.")
+        return
+    project = _project()
+    result = inspect_rules(rule_files(project))
+    rules = [c for c in result.chunks if c.source.startswith(f"{CONTEXT_DIR}/")]
+    if as_json:
+        typer.echo(json.dumps({
+            "rules": [{
+                "id": c.id, "source": c.source, "kind": c.kind or "guidance",
+                "mode": None if not c.enforced else "trial" if c.trial else "block",
+                "paths": c.paths, "owner": c.owner if isinstance(c.owner, str) else None,
+            } for c in rules],
+            "broken": result.rejected,
+        }, indent=2))
+        return
+    for c in rules:
+        what = "guidance" if not c.enforced else f"{c.kind}, {'on trial' if c.trial else 'blocks'}"
+        owner = f"  owner {visible(str(c.owner))}" if isinstance(c.owner, str) and c.owner else ""
+        typer.echo(f"  {visible(c.id):<30} {what:<18} {visible(', '.join(c.paths) or 'every file')}{owner}")
+    for source, reason in result.rejected.items():
+        typer.secho(f"  broken: {visible(source)}: {visible(reason)}", fg="yellow")
+    if not rules and not result.rejected:
+        typer.echo("No rules in .context/rules/ yet.\n\nTry:\n  tiffinai demo         # see a rule catch a mistake\n"
+                   "  tiffinai rule add     # write one, step by step\n  tiffinai rule list --templates")
+    elif not any(c.enforced for c in rules):
+        typer.echo("\nNone of these is checked: they guide agents only. Add a check with: tiffinai rule add")
+
+
+def _draft_from_answers(ask, kind, literal, pattern, paths, require, instead, message, why, description, text):
+    """A rule of ``kind`` (literal, pattern, change or guidance) written from options, and from questions for
+    whatever they left out."""
+    from .authoring import Draft, DraftError, check_pattern, clean_paths, literal_pattern, suggest_id
+
+    def need(value, question, flag, default=None):
+        if value:
+            return value.strip()
+        if not ask:
+            raise DraftError(f"Give {flag}, or run it in a terminal to be asked.")
+        return typer.prompt(question, default=default).strip()
+
+    def where(required: bool, question: str) -> list:
+        if paths or not ask:
+            if required and not paths:
+                raise DraftError("Give --paths: which files the rule is about.")
+            return paths
+        answer = typer.prompt(question, default="" if not required else None, show_default=False)
+        return clean_paths([answer])
+
+    found = ""
+    if kind == "literal":
+        literal = need(literal, "What would you like to prevent?", "--literal")
+        found = literal_pattern(literal)
+        paths = where(False, "Where should this apply? Globs such as app/**/*.py (Enter for every file)")
+        if instead is None and ask and not message:
+            instead = typer.prompt("What should contributors use instead? (Enter to skip)", default="", show_default=False).strip()
+        message = message or (f"Use {instead} instead of {literal}." if instead else f"Avoid {literal}.")
+        description = description or (f"Use {instead}, not {literal}" if instead else f"No {literal}")
+        new_id = suggest_id(literal, instead or "")
+    elif kind == "pattern":
+        found = check_pattern(pattern) if pattern else _ask_pattern("Which regular expression should be stopped?") if ask else ""
+        if not found:
+            raise DraftError("Give --pattern, or run it in a terminal to be asked.")
+        paths = where(False, "Where should this apply? Globs such as app/**/*.py (Enter for every file)")
+        message = need(message, "What should each finding say?", "--message")
+        description = description or message
+        new_id = suggest_id(found)
+    elif kind == "change":
+        paths = where(True, "When files matching these change (globs such as app/models/**)")
+        if not require:
+            if not ask:
+                raise DraftError("Give --require: which files must change too.")
+            require = clean_paths([typer.prompt("...which files must change too? (such as app/migrations/**)")])
+        if literal:
+            found = literal_pattern(literal)
+        elif pattern:
+            found = check_pattern(pattern)
+        elif ask:
+            found = _ask_pattern("Only when a new line matches this regular expression (Enter for any change)", optional=True)
+        message = need(message, "What should each finding say?", "--message", default=f"Changed {', '.join(paths)}? Change {', '.join(require)} too.")
+        description = description or message
+        new_id = f"{slug_of(paths[0])}-needs-{slug_of(require[0])}"
+    else:
+        paths = where(False, "Which files is it about? Globs such as app/billing/** (Enter for every file)")
+        text = need(text, "What should agents be told?", "--text")
+        description = description or text.splitlines()[0][:80]
+        new_id = slug_of(description) or "guidance"
+    why = need(why, "Why does this matter?", "--why")
+    return Draft(
+        id=new_id, description=description, why=why, body=text or message, paths=list(paths),
+        kind="" if kind == "guidance" else "change" if kind == "change" else "grep", pattern=found,
+        require=list(require), message=message or "",
+    )
+
+
+def slug_of(glob: str) -> str:
+    from .authoring import slug
+
+    words = [w for w in re.split(r"[/*{},.]+", glob) if w and w not in ("py", "ts", "js")]
+    return slug(words[-1] if words else glob) or "files"
 
 
 def _github_repo_or_none(project: Project) -> str | None:
@@ -1117,7 +1462,7 @@ def main() -> None:
         if isinstance(stream, io.TextIOWrapper):  # a letter the console can't show must not end the command
             stream.reconfigure(errors="backslashreplace")
     # On Windows, Click turns src/**/*.py into file names itself, quoted or not. A replay needs the pattern.
-    app(windows_expand_args=sys.argv[1:2] != ["replay"])
+    app(windows_expand_args=sys.argv[1:2] not in (["replay"], ["rule"]))
 
 
 if __name__ == "__main__":
