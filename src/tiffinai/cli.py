@@ -627,7 +627,7 @@ def rule_add(
     owner: Optional[str] = typer.Option(None, "--owner", help='Who answers for the rule, such as "@ana" or a team.'),
     review_by: Optional[str] = typer.Option(None, "--review-by", help="When to look at the rule again, YYYY-MM-DD."),
     dry_run: bool = typer.Option(False, "--dry-run", help="Show the rule file, and save nothing."),
-    yes: bool = typer.Option(False, "--yes", "-y", help="Save without asking."),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Ask nothing: use the options given, and save."),
     replay_n: int = typer.Option(200, "--replay", min=0, help="Replay the new rule on this many past commits; 0 to skip."),
 ) -> None:
     """Write a rule without learning its format. Asks what it needs in a terminal; in a script, give the options."""
@@ -635,7 +635,7 @@ def rule_add(
     from .authoring import Draft, DraftError, clean_paths, save, validate
 
     project = _project()
-    ask = _interactive()
+    ask = _interactive() and not yes
 
     def stop(problem: str) -> None:
         typer.secho(problem, fg="red", err=True)

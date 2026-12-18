@@ -53,7 +53,7 @@ In a script, or anywhere without a terminal, it asks nothing: give the answers a
 | `--id`, `--description`, `--owner`, `--review-by` | |
 | `--block` | Block from the start instead of starting on trial |
 | `--dry-run` | Show the file, save nothing |
-| `--yes` | Save without asking |
+| `--yes` | Ask nothing, even in a terminal: use the options given, and save |
 | `--replay N` | Replay on N past commits after saving (200 by default; 0 skips it) |
 
 ### Templates

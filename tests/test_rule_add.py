@@ -250,3 +250,11 @@ def test_template_json_is_the_rule_file(tmp_path):
         assert enforce["kind"] == t.kind and enforce.get("pattern", "") == t.pattern
         assert enforce.get("require", []) == list(t.require) and enforce["message"] == t.message
         assert yaml.safe_load(yaml.safe_dump(t.to_json())) == t.to_json()
+
+
+def test_yes_asks_nothing_even_in_a_terminal(repo, monkeypatch):
+    result = run(repo, monkeypatch, "rule", "add", "no-breakpoints", "--paths", "app/**/*.py", "-y", "--replay", "0", interactive=True)
+    assert result.exit_code == 0, result.output
+    assert (repo.root / ".context/rules/no-breakpoints.md").is_file()
+    result = run(repo, monkeypatch, "rule", "add", "--literal", "x()", "-y", interactive=True)
+    assert result.exit_code == 2 and "Give --why" in result.output

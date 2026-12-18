@@ -115,6 +115,8 @@ After the agent has edited one of the files (17 changes of 2+ files), share of t
   from the task text alone                 36.3%
 ```
 
+On Django REST Framework, Saleor and Django, 100 changes each, the map's top 8 held 53-74% of each change's files, against 12-33% for code search: see [the benchmark results](../benchmarks/RESULTS.md#file-prediction-the-map), with how they were measured and their limits.
+
 Options: `-n` (how many changes, default 40), `-k` (map size), `--full-message` (use the whole commit message, an easier test), `--json` (every case, for analysis).
 
 ## MCP tools

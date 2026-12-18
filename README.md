@@ -93,6 +93,8 @@ The command is **tiffinai**. On PyPI the project is published as [**tiffinboxai*
 
 ## Quick start
 
+New here? [Your first ten minutes](https://github.com/tiffin-ai/tiffinai/blob/master/docs/first-run.md) walks through trying it, a first rule, each agent, CI, mining and taking it out.
+
 ```bash
 tiffinai demo                        # see it work on a throwaway project; nothing of yours changes
 cd your-project

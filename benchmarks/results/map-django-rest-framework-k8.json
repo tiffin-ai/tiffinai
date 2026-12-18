@@ -1,0 +1,1563 @@
+{
+  "summary": {
+    "k": 8,
+    "full_message": false,
+    "cases": 100,
+    "recall": 0.739047619047619,
+    "hit_rate": 0.85,
+    "baseline_recall": 0.33416666666666667,
+    "baseline_hit_rate": 0.42,
+    "multi_file_cases": 55,
+    "after_first": 0.7227849927849928,
+    "after_first_without": 0.633088023088023
+  },
+  "cases": [
+    {
+      "hash": "4edaac7e2ea55bc57578a2753fc3bd401eea2777",
+      "subject": "Bump the pre-commit group with 2 updates (#10133)",
+      "files": [
+        ".pre-commit-config.yaml"
+      ],
+      "found": [
+        ".pre-commit-config.yaml"
+      ],
+      "baseline_found": [
+        ".pre-commit-config.yaml"
+      ],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "ee01a96475717b5486059429b033d13f099f6f8e",
+      "subject": "Bump j178/prek-action from 3.1.1 to 3.1.2 in the github-actions group (#10132)",
+      "files": [
+        ".github/workflows/main.yml"
+      ],
+      "found": [
+        ".github/workflows/main.yml"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "6db939ac420fa35ef67c8ce321687351b9d994d6",
+      "subject": "Fix blank page in ReDoc template example (#10127)",
+      "files": [
+        "docs/topics/documenting-your-api.md"
+      ],
+      "found": [],
+      "baseline_found": [
+        "docs/topics/documenting-your-api.md"
+      ],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "fa4a9dd9fa54e32bac24a63c85e5ae283c5508e2",
+      "subject": "Update pagination.md to make needed configuration clear (#10062)",
+      "files": [
+        "docs/api-guide/pagination.md"
+      ],
+      "found": [
+        "docs/api-guide/pagination.md"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "a3e61542c6beb9b425059a61b754037c82db048a",
+      "subject": "Fix OrderingFilter labels for annotations with ordering_fields='__all__' (#10073)",
+      "files": [
+        "rest_framework/filters.py",
+        "tests/test_filters.py"
+      ],
+      "found": [
+        "rest_framework/filters.py",
+        "tests/test_filters.py"
+      ],
+      "baseline_found": [
+        "rest_framework/filters.py",
+        "tests/test_filters.py"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "9b17ae65e4e596b099cff58cf7011ba861f97e2b",
+      "subject": "Bump https://github.com/tox-dev/pyproject-fmt (#10126)",
+      "files": [
+        ".pre-commit-config.yaml"
+      ],
+      "found": [
+        ".pre-commit-config.yaml"
+      ],
+      "baseline_found": [
+        ".pre-commit-config.yaml"
+      ],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "27f065027364f8ad751af7c67c21aa4686bdc272",
+      "subject": "Copy `parser_context` in `clone_request()` instead of sharing the dict (#10117)",
+      "files": [
+        "rest_framework/request.py",
+        "tests/test_request.py"
+      ],
+      "found": [
+        "rest_framework/request.py",
+        "tests/test_request.py"
+      ],
+      "baseline_found": [
+        "rest_framework/request.py"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "46c40ce6a17a01ca807d95133e02f24b1627dc67",
+      "subject": "Added 6 missing Russian translations (#10121)",
+      "files": [
+        "rest_framework/locale/ru/LC_MESSAGES/django.mo",
+        "rest_framework/locale/ru/LC_MESSAGES/django.po"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.0,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "69307de1b6ada8da812c9b6f5805f7c275687589",
+      "subject": "Bump https://github.com/tox-dev/pyproject-fmt (#10120)",
+      "files": [
+        ".pre-commit-config.yaml"
+      ],
+      "found": [
+        ".pre-commit-config.yaml"
+      ],
+      "baseline_found": [
+        ".pre-commit-config.yaml"
+      ],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "1f0b33c1759180742791efd2e7e28a4cf95be531",
+      "subject": "Bump j178/prek-action from 3.1.0 to 3.1.1 in the github-actions group (#10119)",
+      "files": [
+        ".github/workflows/main.yml"
+      ],
+      "found": [
+        ".github/workflows/main.yml"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "fc140ed6a95d3233b336595733901c123e1c1a52",
+      "subject": "Return a 400 for JSON nested past the recursion limit (#10114)",
+      "files": [
+        "rest_framework/fields.py",
+        "rest_framework/parsers.py",
+        "tests/test_fields.py",
+        "tests/test_parsers.py"
+      ],
+      "found": [
+        "rest_framework/fields.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.4444444444444444,
+      "after_first_without": 0.2222222222222222
+    },
+    {
+      "hash": "7db99000c115e5b3d0a72c6c9bfec249d39c4476",
+      "subject": "Do not treat missing non-form data as empty dict (#7199)",
+      "files": [
+        "docs/api-guide/requests.md",
+        "docs/api-guide/settings.md",
+        "rest_framework/request.py",
+        "rest_framework/settings.py",
+        "tests/test_request.py",
+        "tests/test_testing.py"
+      ],
+      "found": [
+        "rest_framework/request.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.20000000000000004,
+      "after_first_without": 0.13333333333333333
+    },
+    {
+      "hash": "59de1477fbbc59f364ec4bcb7a02662265f36b69",
+      "subject": "Preserve custom ChoiceField mappings for model choices (#10072)",
+      "files": [
+        "rest_framework/serializers.py",
+        "tests/test_model_serializer.py"
+      ],
+      "found": [
+        "rest_framework/serializers.py",
+        "tests/test_model_serializer.py"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "074a63a302b2b697fea92a57f36a11754636d785",
+      "subject": "Fix `is_simple_callable` with unresolvable annotations on Python 3.14 (#10069)",
+      "files": [
+        "rest_framework/fields.py",
+        "tests/test_fields.py"
+      ],
+      "found": [
+        "rest_framework/fields.py",
+        "tests/test_fields.py"
+      ],
+      "baseline_found": [
+        "rest_framework/fields.py",
+        "tests/test_fields.py"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "3f21f79707acbc11556d6389159f908d6cd51ef9",
+      "subject": "Fix `TypeError` in `RelatedField.get_choices()` when `to_representation` returns unhashable type (#9985)",
+      "files": [
+        "rest_framework/relations.py",
+        "tests/test_relations.py"
+      ],
+      "found": [
+        "rest_framework/relations.py",
+        "tests/test_relations.py"
+      ],
+      "baseline_found": [
+        "rest_framework/relations.py"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "916e197bd49c798da6298cdd1458d07c6efabc62",
+      "subject": "Bump https://github.com/tox-dev/pyproject-fmt (#10111)",
+      "files": [
+        ".pre-commit-config.yaml"
+      ],
+      "found": [
+        ".pre-commit-config.yaml"
+      ],
+      "baseline_found": [
+        ".pre-commit-config.yaml"
+      ],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "c3e3a3c83070edc3d13cbd8b2a458826917c99b1",
+      "subject": "Propagate model field defaults to ModelSerializer fields (#9997)",
+      "files": [
+        "docs/api-guide/fields.md",
+        "rest_framework/metadata.py",
+        "rest_framework/serializers.py",
+        "rest_framework/utils/field_mapping.py",
+        "tests/schemas/test_openapi.py",
+        "tests/test_metadata.py",
+        "tests/test_model_serializer.py"
+      ],
+      "found": [
+        "docs/api-guide/fields.md",
+        "rest_framework/serializers.py",
+        "rest_framework/utils/field_mapping.py",
+        "tests/test_model_serializer.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.6111111111111112,
+      "after_first_without": 0.5555555555555555
+    },
+    {
+      "hash": "5b2871f8cc4ff08679aed830852ba4c28fecd801",
+      "subject": "Fix that PrimaryKeyRelatedField and SlugRelatedField with int values crash on too big float (#10101)",
+      "files": [
+        "rest_framework/relations.py",
+        "tests/test_relations_pk.py",
+        "tests/test_relations_slug.py"
+      ],
+      "found": [
+        "rest_framework/relations.py",
+        "tests/test_relations_pk.py"
+      ],
+      "baseline_found": [
+        "rest_framework/relations.py"
+      ],
+      "after_first": 0.8333333333333334,
+      "after_first_without": 0.6666666666666666
+    },
+    {
+      "hash": "9e3f0f995d408b3d1b631a345b9b4363d3b96910",
+      "subject": "Accept zero with a positive exponent in DecimalField (#10103)",
+      "files": [
+        "rest_framework/fields.py",
+        "tests/test_fields.py"
+      ],
+      "found": [
+        "rest_framework/fields.py",
+        "tests/test_fields.py"
+      ],
+      "baseline_found": [
+        "rest_framework/fields.py"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "f9c0ec57191006f7a45e06969e1c08c110eeeb0b",
+      "subject": "Document that authentication should not depend on the HTTP method (#10105)",
+      "files": [
+        "docs/api-guide/authentication.md",
+        "docs/api-guide/renderers.md"
+      ],
+      "found": [
+        "docs/api-guide/authentication.md"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 0.5
+    },
+    {
+      "hash": "cc06118bbf42be32e81cad53891ff204139e7f91",
+      "subject": "Fix broken link to viewset docstring sections in docs (#10070)",
+      "files": [
+        "docs/topics/documenting-your-api.md"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "14416f18b453c04add532db809e230e8d6a5c96e",
+      "subject": "Bump https://github.com/PyCQA/flake8 (#10102)",
+      "files": [
+        ".pre-commit-config.yaml"
+      ],
+      "found": [
+        ".pre-commit-config.yaml"
+      ],
+      "baseline_found": [
+        ".pre-commit-config.yaml"
+      ],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "9421957437b9fecd0ddb9f4806e2872fad525a7b",
+      "subject": "Fix dead links in the API guide and hypermedia docs (#10100)",
+      "files": [
+        "docs/api-guide/renderers.md",
+        "docs/api-guide/serializers.md",
+        "docs/api-guide/versioning.md",
+        "docs/community/third-party-packages.md",
+        "docs/topics/rest-hypermedia-hateoas.md"
+      ],
+      "found": [
+        "docs/api-guide/renderers.md",
+        "docs/topics/rest-hypermedia-hateoas.md"
+      ],
+      "baseline_found": [
+        "docs/api-guide/renderers.md",
+        "docs/topics/rest-hypermedia-hateoas.md"
+      ],
+      "after_first": 0.5,
+      "after_first_without": 0.4166666666666667
+    },
+    {
+      "hash": "9aba6856f6d2174098d5adcf52d0e20a9a16bf56",
+      "subject": "Make model fields with a `db_default` optional in `ModelSerializer` (#10086)",
+      "files": [
+        "docs/api-guide/fields.md",
+        "rest_framework/utils/field_mapping.py",
+        "tests/test_model_serializer.py"
+      ],
+      "found": [
+        "docs/api-guide/fields.md",
+        "rest_framework/utils/field_mapping.py",
+        "tests/test_model_serializer.py"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "1da8158a24a3369b4979592b854cc23c3a6a90c4",
+      "subject": "Remove stray quote from `CursorPagination` schema example (#10097)",
+      "files": [
+        "rest_framework/pagination.py",
+        "tests/test_pagination.py"
+      ],
+      "found": [
+        "rest_framework/pagination.py",
+        "tests/test_pagination.py"
+      ],
+      "baseline_found": [
+        "rest_framework/pagination.py",
+        "tests/test_pagination.py"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "e82e4ca198c83643e4247d09dcbe98e111ce4b36",
+      "subject": "Align directory listing with command used before (#10090)",
+      "files": [
+        "docs/tutorial/quickstart.md"
+      ],
+      "found": [
+        "docs/tutorial/quickstart.md"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "35c662e04e49db70159c96fde8a3f05c1f5d0144",
+      "subject": "Add missing & fix Greek translations (#10085)",
+      "files": [
+        "rest_framework/locale/el/LC_MESSAGES/django.mo",
+        "rest_framework/locale/el/LC_MESSAGES/django.po"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.0,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "a2df134916739756e57073b3bf50b2c75b4b8c09",
+      "subject": "Update Brazilian Portuguese translations (#10084)",
+      "files": [
+        "rest_framework/locale/pt_BR/LC_MESSAGES/django.mo",
+        "rest_framework/locale/pt_BR/LC_MESSAGES/django.po"
+      ],
+      "found": [
+        "rest_framework/locale/pt_BR/LC_MESSAGES/django.mo",
+        "rest_framework/locale/pt_BR/LC_MESSAGES/django.po"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "f3b1ae68bff36483343608fbcac677512128cefb",
+      "subject": "Bump the pre-commit group across 1 directory with 3 updates (#10081)",
+      "files": [
+        ".pre-commit-config.yaml",
+        "tests/test_permissions.py",
+        "tests/test_requests_client.py"
+      ],
+      "found": [
+        ".pre-commit-config.yaml"
+      ],
+      "baseline_found": [
+        ".pre-commit-config.yaml"
+      ],
+      "after_first": 0.3333333333333333,
+      "after_first_without": 0.3333333333333333
+    },
+    {
+      "hash": "37e8b3056ce5162f21ee6958fb9014856bfc13dd",
+      "subject": "Bump actions/setup-python (#10093)",
+      "files": [
+        ".github/workflows/main.yml",
+        ".github/workflows/mkdocs-deploy.yml",
+        ".github/workflows/release.yml"
+      ],
+      "found": [
+        ".github/workflows/main.yml",
+        ".github/workflows/mkdocs-deploy.yml",
+        ".github/workflows/release.yml"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "4acc64013b3ca101631efe5ebcacbb18960bbe37",
+      "subject": "Bump j178/prek-action from 3.0.1 to 3.1.0 in the github-actions group (#10089)",
+      "files": [
+        ".github/workflows/main.yml"
+      ],
+      "found": [
+        ".github/workflows/main.yml"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "14998d0a735f8ed6abd86751fd6984a9277a1d40",
+      "subject": "Bump j178/prek-action from 3.0.0 to 3.0.1 in the github-actions group (#10080)",
+      "files": [
+        ".github/workflows/main.yml"
+      ],
+      "found": [
+        ".github/workflows/main.yml"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "7fc424ff0a75dc74749eecef43cc5271bd60b142",
+      "subject": "Bump the pre-commit group with 3 updates (#10079)",
+      "files": [
+        ".pre-commit-config.yaml"
+      ],
+      "found": [
+        ".pre-commit-config.yaml"
+      ],
+      "baseline_found": [
+        ".pre-commit-config.yaml"
+      ],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "6f6f44bca2e193509ea108914c9e52b102ec6642",
+      "subject": "Fix SearchFilter crash when search_fields uses the pk alias (#10071)",
+      "files": [
+        "rest_framework/filters.py",
+        "tests/test_filters.py"
+      ],
+      "found": [
+        "rest_framework/filters.py",
+        "tests/test_filters.py"
+      ],
+      "baseline_found": [
+        "rest_framework/filters.py",
+        "tests/test_filters.py"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "1af5b55758ac514c492ed3a5fc1a6fb244cdb257",
+      "subject": "Prepare release 3.18.3 (#10067)",
+      "files": [
+        "docs/community/release-notes.md",
+        "rest_framework/__init__.py"
+      ],
+      "found": [
+        "docs/community/release-notes.md",
+        "rest_framework/__init__.py"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "e140de794d11149a09c04a3ee7cc4815946148f8",
+      "subject": "Restore order_by_precedence from 3.18.1 (#10066)",
+      "files": [
+        "rest_framework/utils/mediatypes.py"
+      ],
+      "found": [
+        "rest_framework/utils/mediatypes.py"
+      ],
+      "baseline_found": [
+        "rest_framework/utils/mediatypes.py"
+      ],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "7195f7e4c51527054623ea55fc4491786acc91f8",
+      "subject": "Bump the pre-commit group across 1 directory with 2 updates (#10063)",
+      "files": [
+        ".pre-commit-config.yaml"
+      ],
+      "found": [
+        ".pre-commit-config.yaml"
+      ],
+      "baseline_found": [
+        ".pre-commit-config.yaml"
+      ],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "69694a17d0b6ac14b4ea4d77916b73c68dc5a3e8",
+      "subject": "Prepare release 3.18.2 (#10065)",
+      "files": [
+        "docs/community/release-notes.md",
+        "rest_framework/__init__.py"
+      ],
+      "found": [
+        "docs/community/release-notes.md",
+        "rest_framework/__init__.py"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "af3fabfd517307fbc5d500fba1ab8f6e25f220b0",
+      "subject": "Merge commit from fork",
+      "files": [
+        "rest_framework/authtoken/admin.py",
+        "rest_framework/authtoken/models.py",
+        "tests/authentication/test_authentication.py",
+        "tests/test_authtoken.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.4444444444444444,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "3c2634599b26a9f789b03045118dbc276117611a",
+      "subject": "Merge commit from fork",
+      "files": [
+        "docs/api-guide/parsers.md",
+        "rest_framework/parsers.py",
+        "tests/test_parsers.py",
+        "tests/test_request.py"
+      ],
+      "found": [
+        "tests/test_request.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.4444444444444444,
+      "after_first_without": 0.3333333333333333
+    },
+    {
+      "hash": "148ab6523922d5a0c110f76615935e5220b63029",
+      "subject": "Merge commit from fork",
+      "files": [
+        "rest_framework/negotiation.py",
+        "rest_framework/request.py",
+        "rest_framework/utils/mediatypes.py",
+        "tests/test_negotiation.py",
+        "tests/test_request.py",
+        "tests/test_views.py"
+      ],
+      "found": [
+        "rest_framework/request.py",
+        "tests/test_request.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.20000000000000004,
+      "after_first_without": 0.3333333333333333
+    },
+    {
+      "hash": "3d18900ead34e9491f94597617a12fdd47161e97",
+      "subject": "Fix CI that broke due to latest Django bugfix (#10064)",
+      "files": [
+        "tests/test_parsers.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "d6c45646edc9c6644ea159f7f786da598bc1ab66",
+      "subject": "Improve teardown of test modifying INSTALLED_APPS (#10056)",
+      "files": [
+        "tests/test_authtoken.py"
+      ],
+      "found": [
+        "tests/test_authtoken.py"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "41764f1f8cfb6d40b77b58c97cf9aeaab57c6b5c",
+      "subject": "Bump codecov/codecov-action in the github-actions group (#10058)",
+      "files": [
+        ".github/workflows/main.yml"
+      ],
+      "found": [
+        ".github/workflows/main.yml"
+      ],
+      "baseline_found": [
+        ".github/workflows/main.yml"
+      ],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "b578eab1cad040414b758131af1e17aa000b51e2",
+      "subject": "Add support for Python 3.15 (#10025)",
+      "files": [
+        ".github/workflows/main.yml",
+        "docs/index.md",
+        "pyproject.toml",
+        "tox.ini"
+      ],
+      "found": [
+        ".github/workflows/main.yml",
+        "docs/index.md",
+        "pyproject.toml",
+        "tox.ini"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "0038f75cd4f568d31ca9d01545e5c26f9c30839b",
+      "subject": "Add missing article in \"writable relationship field\" in documentation (#10052)",
+      "files": [
+        "docs/api-guide/relations.md"
+      ],
+      "found": [
+        "docs/api-guide/relations.md"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "107d0337ece6ef2795fcff2c0c733105666390c6",
+      "subject": "Add `rest-filters` package to filtering docs (#10049)",
+      "files": [
+        "docs/api-guide/filtering.md"
+      ],
+      "found": [
+        "docs/api-guide/filtering.md"
+      ],
+      "baseline_found": [
+        "docs/api-guide/filtering.md"
+      ],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "2453fc45a01751e0c41957607bf533b2291c2296",
+      "subject": "Bump codecov/codecov-action in the github-actions group (#10053)",
+      "files": [
+        ".github/workflows/main.yml"
+      ],
+      "found": [
+        ".github/workflows/main.yml"
+      ],
+      "baseline_found": [
+        ".github/workflows/main.yml"
+      ],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "9cfc898896923a6ba0ecf2a92b84e611af1b6f50",
+      "subject": "Update django-guardian requirement in the optional group (#10054)",
+      "files": [
+        "pyproject.toml"
+      ],
+      "found": [
+        "pyproject.toml"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "fe26559706b5637ddc826eac84c7f14c10a4d031",
+      "subject": "Overflow regression (#10041)",
+      "files": [
+        "tests/test_model_serializer.py"
+      ],
+      "found": [
+        "tests/test_model_serializer.py"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "b92edf53e21b2de16af5d13529591f1c0d415f93",
+      "subject": "Bump black from 26.1.0 to 26.5.1 in the pre-commit group (#10048)",
+      "files": [
+        ".pre-commit-config.yaml"
+      ],
+      "found": [
+        ".pre-commit-config.yaml"
+      ],
+      "baseline_found": [
+        ".pre-commit-config.yaml"
+      ],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "30dfa81b83fde94d78c26cc2887cd65f6e692f5d",
+      "subject": "Configure `pre-commit` updates in dependabot (#10046)",
+      "files": [
+        ".github/dependabot.yml"
+      ],
+      "found": [
+        ".github/dependabot.yml"
+      ],
+      "baseline_found": [
+        ".github/dependabot.yml"
+      ],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "045af728ca5be0eec64a34e222b6bcecb1c5c7c2",
+      "subject": "docs: fix 'allows to create/update' grammar in writable nested note (#10043)",
+      "files": [
+        "docs/api-guide/serializers.md"
+      ],
+      "found": [
+        "docs/api-guide/serializers.md"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "f7f07dce556745834e73281dcbfebd4c411a7933",
+      "subject": "docs: fix 'allows to choose' grammar in proxy pagination note (#10042)",
+      "files": [
+        "docs/api-guide/pagination.md"
+      ],
+      "found": [
+        "docs/api-guide/pagination.md"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "3cbc19d72dd811084f5c121c622f27fe28787aa5",
+      "subject": "Redirect from writable nested serializers doc page to serializer relations page (#10045)",
+      "files": [
+        "docs/topics/writable-nested-serializers.md",
+        "mkdocs.yml",
+        "pyproject.toml"
+      ],
+      "found": [
+        "docs/topics/writable-nested-serializers.md"
+      ],
+      "baseline_found": [
+        "docs/topics/writable-nested-serializers.md"
+      ],
+      "after_first": 0.3333333333333333,
+      "after_first_without": 0.3333333333333333
+    },
+    {
+      "hash": "7aa4ec6513469139768d530f3eecfaae3e513b73",
+      "subject": "Update pre-commit hooks (#10044)",
+      "files": [
+        ".pre-commit-config.yaml",
+        "pyproject.toml",
+        "rest_framework/parsers.py",
+        "tests/test_authtoken.py"
+      ],
+      "found": [
+        ".pre-commit-config.yaml",
+        "pyproject.toml"
+      ],
+      "baseline_found": [
+        ".pre-commit-config.yaml"
+      ],
+      "after_first": 0.4444444444444444,
+      "after_first_without": 0.4444444444444444
+    },
+    {
+      "hash": "ce3dcc77106d33b0ef73eaaacb791ad4d9b9b956",
+      "subject": "Fix UniqueConstraint validation with conditional fields (#9707) (#10021)",
+      "files": [
+        "docs/api-guide/validators.md",
+        "rest_framework/serializers.py",
+        "rest_framework/utils/field_mapping.py",
+        "rest_framework/validators.py",
+        "tests/test_validators.py"
+      ],
+      "found": [
+        "docs/api-guide/validators.md",
+        "rest_framework/serializers.py",
+        "rest_framework/utils/field_mapping.py",
+        "rest_framework/validators.py",
+        "tests/test_validators.py"
+      ],
+      "baseline_found": [
+        "rest_framework/serializers.py",
+        "rest_framework/utils/field_mapping.py",
+        "rest_framework/validators.py",
+        "tests/test_validators.py"
+      ],
+      "after_first": 0.9166666666666666,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "018982819da29d18494904f1a44a7364cac17c6b",
+      "subject": "Fix `blank=True` fields in unique constraints being treated as required (#10039)",
+      "files": [
+        "docs/api-guide/validators.md",
+        "rest_framework/serializers.py",
+        "tests/test_validators.py"
+      ],
+      "found": [
+        "rest_framework/serializers.py",
+        "tests/test_validators.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.8333333333333334,
+      "after_first_without": 0.6666666666666666
+    },
+    {
+      "hash": "cf187a90734f0d93531b2daf600007bada03f75d",
+      "subject": "Update django-guardian requirement in the optional group (#10037)",
+      "files": [
+        "pyproject.toml"
+      ],
+      "found": [
+        "pyproject.toml"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "1c19a2da0db98085a30336bb6ca46c3770b482a1",
+      "subject": "Fix broken documentation links and a typo (#10038)",
+      "files": [
+        "docs/community/third-party-packages.md",
+        "docs/community/tutorials-and-resources.md",
+        "docs/topics/browser-enhancements.md"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.0,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "dd2349525461e533a61ab140e746714738a59dd5",
+      "subject": "Prepare release 3.18.1 (#10036)",
+      "files": [
+        "docs/community/release-notes.md",
+        "rest_framework/__init__.py",
+        "rest_framework/locale/es/LC_MESSAGES/django.mo",
+        "rest_framework/locale/zh_CN/LC_MESSAGES/django.mo"
+      ],
+      "found": [
+        "docs/community/release-notes.md",
+        "rest_framework/__init__.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.4444444444444444,
+      "after_first_without": 0.4444444444444444
+    },
+    {
+      "hash": "cb1fb660255725835f6ddc377056824b6413aeb9",
+      "subject": "Install gettext in prepare-release",
+      "files": [
+        ".github/workflows/prepare-release.yml"
+      ],
+      "found": [
+        ".github/workflows/prepare-release.yml"
+      ],
+      "baseline_found": [
+        ".github/workflows/prepare-release.yml"
+      ],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "858f1fc203affc19c8be3cdffb9bcabb136ddec4",
+      "subject": "Reject non-finite values (nan, inf) in FloatField (#9998)",
+      "files": [
+        "rest_framework/fields.py",
+        "tests/test_fields.py"
+      ],
+      "found": [
+        "rest_framework/fields.py",
+        "tests/test_fields.py"
+      ],
+      "baseline_found": [
+        "rest_framework/fields.py"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "ea695cddf87bb820199667fdfaa23342f5959201",
+      "subject": "Ensure translations are up to date when preparing release",
+      "files": [
+        ".github/workflows/prepare-release.yml"
+      ],
+      "found": [
+        ".github/workflows/prepare-release.yml"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "0406c6e7770c658f73f3f89ead4c29b37f3cfe4d",
+      "subject": "Update pygments requirement from >=2.17,<2.21 to ==2.21.* in the optional group across 1 directory (#10026)",
+      "files": [
+        "pyproject.toml",
+        "tests/test_description.py"
+      ],
+      "found": [
+        "pyproject.toml",
+        "tests/test_description.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.5,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "8c92e8960a51379522e68be2be6abdbc4b05b596",
+      "subject": "Expand deprecation classes and review deprecation policy (#10034)",
+      "files": [
+        "docs/community/contributing.md",
+        "docs/community/project-management.md",
+        "docs/community/release-notes.md",
+        "rest_framework/deprecation.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.0,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "3157a6ab3dc9ce69b860392d925e9ac381c7350f",
+      "subject": "Update pytest config to native TOML format from v9 (#10035)",
+      "files": [
+        "pyproject.toml"
+      ],
+      "found": [
+        "pyproject.toml"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "4f774289a486a41fe3c7f26531c10bf256e268f8",
+      "subject": "Fixing issue #9484 (#10033)",
+      "files": [
+        "docs/api-guide/serializers.md",
+        "rest_framework/validators.py",
+        "tests/test_validators.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.3333333333333333,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "f17d70faa5c33d1b7031bdd637cf36cf8a61a5d2",
+      "subject": "Fix int64 format detection for negative `IntegerField` minimums in Open API schema definition (#9989)",
+      "files": [
+        "rest_framework/schemas/openapi.py",
+        "tests/schemas/test_openapi.py"
+      ],
+      "found": [
+        "rest_framework/schemas/openapi.py",
+        "tests/schemas/test_openapi.py"
+      ],
+      "baseline_found": [
+        "rest_framework/schemas/openapi.py",
+        "tests/schemas/test_openapi.py"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "5668281ee6a95730c9bf366c529b9fa64c042305",
+      "subject": "Add a compatibility setting for ListSerializer error formats (#10027)",
+      "files": [
+        "docs/api-guide/serializers.md",
+        "docs/api-guide/settings.md",
+        "rest_framework/serializers.py",
+        "rest_framework/settings.py",
+        "tests/test_serializer_lists.py"
+      ],
+      "found": [
+        "docs/api-guide/serializers.md",
+        "rest_framework/serializers.py",
+        "tests/test_serializer_lists.py"
+      ],
+      "baseline_found": [
+        "docs/api-guide/serializers.md"
+      ],
+      "after_first": 0.75,
+      "after_first_without": 0.5833333333333334
+    },
+    {
+      "hash": "ae9fd0c75d6ea25c8152452ef396318624bc8239",
+      "subject": "Clarify that only required=True conflicts with default (#10030)",
+      "files": [
+        "docs/api-guide/fields.md"
+      ],
+      "found": [
+        "docs/api-guide/fields.md"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "179e8a5f50666200fe5d59b156372e12f641cdaa",
+      "subject": "Document that `read_only_fields` ignores explicitly declared fields (#10028)",
+      "files": [
+        "docs/api-guide/serializers.md"
+      ],
+      "found": [
+        "docs/api-guide/serializers.md"
+      ],
+      "baseline_found": [
+        "docs/api-guide/serializers.md"
+      ],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "751a19fe1b237beca9af7d587fce55d3e09d3741",
+      "subject": "Update filtering.md: Add warning about crafted regex filter inputs (#10023)",
+      "files": [
+        "docs/api-guide/filtering.md"
+      ],
+      "found": [
+        "docs/api-guide/filtering.md"
+      ],
+      "baseline_found": [
+        "docs/api-guide/filtering.md"
+      ],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "dd9f96fb96166a0d40eb60eaa0251371b114549d",
+      "subject": "Bump the github-actions group with 4 updates (#10020)",
+      "files": [
+        ".github/workflows/main.yml",
+        ".github/workflows/mkdocs-deploy.yml",
+        ".github/workflows/prepare-release.yml",
+        ".github/workflows/release.yml"
+      ],
+      "found": [
+        ".github/workflows/main.yml",
+        ".github/workflows/mkdocs-deploy.yml",
+        ".github/workflows/release.yml"
+      ],
+      "baseline_found": [],
+      "after_first": 0.7777777777777777,
+      "after_first_without": 0.7777777777777777
+    },
+    {
+      "hash": "1f599b1ec4e1d2e2d990a625a53f2ba219a89bb3",
+      "subject": "Fix duplicate validation errors for GenericIPAddressField with protocol (#10011)",
+      "files": [
+        "rest_framework/utils/field_mapping.py",
+        "tests/test_model_serializer.py"
+      ],
+      "found": [
+        "rest_framework/utils/field_mapping.py",
+        "tests/test_model_serializer.py"
+      ],
+      "baseline_found": [
+        "rest_framework/utils/field_mapping.py",
+        "tests/test_model_serializer.py"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "11875a38f483cea69d8ef2fd9ede6b96fb602ec4",
+      "subject": "Prepare release 3.18.0 (#10015)",
+      "files": [
+        "docs/community/release-notes.md",
+        "rest_framework/__init__.py"
+      ],
+      "found": [
+        "docs/community/release-notes.md",
+        "rest_framework/__init__.py"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "d346a8c3c92a36fdb462c992331e238d0a737305",
+      "subject": "Add note about Browsable API simulating `POST` in documentation (#9814)",
+      "files": [
+        "docs/api-guide/generic-views.md",
+        "docs/api-guide/renderers.md",
+        "docs/topics/browsable-api.md"
+      ],
+      "found": [
+        "docs/api-guide/generic-views.md",
+        "docs/topics/browsable-api.md"
+      ],
+      "baseline_found": [],
+      "after_first": 0.6666666666666666,
+      "after_first_without": 0.6666666666666666
+    },
+    {
+      "hash": "80d535ddf08226020a9f44ca57f6eb1bbd91fa6a",
+      "subject": "Fix GHA workflow for preparing release",
+      "files": [
+        ".github/workflows/prepare-release.yml"
+      ],
+      "found": [
+        ".github/workflows/prepare-release.yml"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "aa1876b8b6009a618e6241f91e2c2d6dfbacb5d9",
+      "subject": "Update fields.md explaining how the `source` argument affects `.validated_data` (#10008)",
+      "files": [
+        "docs/api-guide/fields.md"
+      ],
+      "found": [
+        "docs/api-guide/fields.md"
+      ],
+      "baseline_found": [
+        "docs/api-guide/fields.md"
+      ],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "000bb334f7995a972e700f81fbdbd50a80f38985",
+      "subject": "Add nulls_distinct support to UniqueTogetherValidator (#9866)",
+      "files": [
+        "rest_framework/serializers.py",
+        "rest_framework/validators.py",
+        "tests/test_validators.py"
+      ],
+      "found": [
+        "rest_framework/serializers.py",
+        "rest_framework/validators.py",
+        "tests/test_validators.py"
+      ],
+      "baseline_found": [
+        "rest_framework/serializers.py",
+        "rest_framework/validators.py",
+        "tests/test_validators.py"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "7508e0cf122d5250a2cba824a3c537a288acb489",
+      "subject": "Raise clear error for unsupported list update validation (#9981)",
+      "files": [
+        "rest_framework/validators.py",
+        "tests/test_validators.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "69d1cd7f1322060397b7f747d199e3926f5d297b",
+      "subject": "Fix DictField HTML input returning empty dict for missing fields (#9891)",
+      "files": [
+        "rest_framework/fields.py",
+        "rest_framework/serializers.py",
+        "rest_framework/utils/html.py",
+        "tests/test_fields.py",
+        "tests/test_serializer.py"
+      ],
+      "found": [
+        "rest_framework/fields.py",
+        "rest_framework/serializers.py",
+        "tests/test_fields.py"
+      ],
+      "baseline_found": [
+        "rest_framework/fields.py"
+      ],
+      "after_first": 0.5833333333333334,
+      "after_first_without": 0.5833333333333334
+    },
+    {
+      "hash": "bbc62aca6f67a2a7fe0427a768973f5d9f143c58",
+      "subject": "Update Django 6.1 dependency to stable release. (#10016)",
+      "files": [
+        "pyproject.toml"
+      ],
+      "found": [
+        "pyproject.toml"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "f78043440a7884936232fdffffb68adcdbb3b272",
+      "subject": "Add GHA workflow to prepare a release",
+      "files": [
+        "pyproject.toml"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "dc027d2bb41c3858fc2fc95bf2b04b33f0cdc5be",
+      "subject": "set_rollback should only rollback initialized connections (#9599)",
+      "files": [
+        "rest_framework/views.py",
+        "tests/test_atomic_requests.py"
+      ],
+      "found": [
+        "rest_framework/views.py",
+        "tests/test_atomic_requests.py"
+      ],
+      "baseline_found": [
+        "rest_framework/views.py"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "094bb6de55f60fe85f2a5661a343719de8764dca",
+      "subject": "Release 3.17.2 (#10014)",
+      "files": [
+        "docs/community/release-notes.md",
+        "rest_framework/__init__.py"
+      ],
+      "found": [
+        "docs/community/release-notes.md",
+        "rest_framework/__init__.py"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "82ef7b7e4e0a73ba5c489b465fae7e76d948da4e",
+      "subject": "Merge commit from fork",
+      "files": [
+        "rest_framework/request.py",
+        "tests/test_request.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "9e82afc98acfe6fc28c9bf78147f0c5b3f222cb5",
+      "subject": "Merge commit from fork",
+      "files": [
+        "rest_framework/renderers.py",
+        "tests/test_renderers.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "0e25e53582df802da4fcc329bd57e4ba5f61010b",
+      "subject": "Add drf-api-logger to third-party packages documentation (#10002)",
+      "files": [
+        "docs/community/third-party-packages.md"
+      ],
+      "found": [
+        "docs/community/third-party-packages.md"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "f0d95c2df066e163553f7d19b33d724e988744cc",
+      "subject": "Warn about importance of ordering for all pagination classes (#8494)",
+      "files": [
+        "docs/api-guide/pagination.md"
+      ],
+      "found": [
+        "docs/api-guide/pagination.md"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "e3a3bc6c9ba941fa195c5608468ad537466019c6",
+      "subject": "Add `@throttle_scope` function based view decorator (#9963)",
+      "files": [
+        "docs/api-guide/views.md",
+        "rest_framework/decorators.py",
+        "tests/test_decorators.py"
+      ],
+      "found": [
+        "rest_framework/decorators.py",
+        "tests/test_decorators.py"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 0.6666666666666666
+    },
+    {
+      "hash": "c36dcc78a9d6e387328df3d2aba1312bd0952812",
+      "subject": "Bump mkdocs-material from 9.7.6 to 9.7.7 (#10007)",
+      "files": [
+        "pyproject.toml"
+      ],
+      "found": [
+        "pyproject.toml"
+      ],
+      "baseline_found": [
+        "pyproject.toml"
+      ],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "6739d4f33884907710c1deb9b10fa0bf1dc8cd28",
+      "subject": "Bump the github-actions group with 2 updates (#10006)",
+      "files": [
+        ".github/workflows/main.yml",
+        ".github/workflows/mkdocs-deploy.yml",
+        ".github/workflows/release.yml"
+      ],
+      "found": [
+        ".github/workflows/main.yml",
+        ".github/workflows/mkdocs-deploy.yml",
+        ".github/workflows/release.yml"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "289cc609357352e28498c88d0899d138c7125eed",
+      "subject": "Clarify APIView.dispatch request lifecycle in docstring (#9884)",
+      "files": [
+        "rest_framework/views.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "8c4bfc7fae2dc2caee3fb70d6294519e710bdacf",
+      "subject": "Add django-upgrade to pre-commit hooks (#9683)",
+      "files": [
+        ".pre-commit-config.yaml",
+        "rest_framework/authentication.py",
+        "rest_framework/authtoken/admin.py",
+        "rest_framework/negotiation.py",
+        "rest_framework/throttling.py",
+        "tests/test_decorators.py",
+        "tests/test_middleware.py",
+        "tests/test_relations.py",
+        "tests/test_renderers.py",
+        "tests/test_requests_client.py",
+        "tests/test_response.py",
+        "tests/test_testing.py",
+        "tests/test_throttling.py",
+        "tests/test_urlpatterns.py",
+        "tests/test_versioning.py"
+      ],
+      "found": [
+        ".pre-commit-config.yaml"
+      ],
+      "baseline_found": [
+        ".pre-commit-config.yaml"
+      ],
+      "after_first": 0.047619047619047616,
+      "after_first_without": 0.047619047619047616
+    },
+    {
+      "hash": "c9b3af786f645ede573e728fd1d03e3fd0ae7fa6",
+      "subject": "Move flake8 config to `pyproject.toml` and remove `setup.cfg` (#9957)",
+      "files": [
+        ".pre-commit-config.yaml",
+        "pyproject.toml",
+        "setup.cfg"
+      ],
+      "found": [
+        ".pre-commit-config.yaml",
+        "pyproject.toml",
+        "setup.cfg"
+      ],
+      "baseline_found": [
+        ".pre-commit-config.yaml",
+        "pyproject.toml",
+        "setup.cfg"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "65066b326dc358aba87d7fba1101a94fc2dbf004",
+      "subject": "Add support for Django 6.1 (#10003)",
+      "files": [
+        "README.md",
+        "docs/index.md",
+        "pyproject.toml",
+        "tox.ini"
+      ],
+      "found": [
+        "README.md",
+        "docs/index.md",
+        "tox.ini"
+      ],
+      "baseline_found": [],
+      "after_first": 0.7777777777777777,
+      "after_first_without": 0.7777777777777777
+    },
+    {
+      "hash": "e6f4d85466ef76044253283b8290d91a9d6f18d1",
+      "subject": "Change errors for list serializers (`many=True`) to dict format (#9837)",
+      "files": [
+        "rest_framework/serializers.py",
+        "tests/test_serializer_bulk_update.py",
+        "tests/test_serializer_lists.py"
+      ],
+      "found": [
+        "rest_framework/serializers.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.3333333333333333,
+      "after_first_without": 0.3333333333333333
+    },
+    {
+      "hash": "daac2f315ab9b258ea5d0a300956f4e21f9d2def",
+      "subject": "Replace pre-commit with prek to fix CI deprecation warning (#10004)",
+      "files": [
+        ".github/workflows/main.yml"
+      ],
+      "found": [
+        ".github/workflows/main.yml"
+      ],
+      "baseline_found": [
+        ".github/workflows/main.yml"
+      ],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "934c4b0765811f738008b56979b048f5a9577e1d",
+      "subject": "Rework the fixture for Postgres extensions",
+      "files": [
+        "tests/conftest.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    }
+  ]
+}
