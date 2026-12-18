@@ -229,7 +229,8 @@ def test_an_unfilled_core_template_is_not_sent(repo, monkeypatch):
     assert "Run the tests with pytest -q." in out.getvalue()
 
 
-def test_prompt_hook_never_fails(tmp_path):
+def test_prompt_hook_never_fails(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)  # without a cwd in the event, the hook uses this folder: not the repo running the tests
     out = io.StringIO()
     assert prompt_hook(io.StringIO("not json"), out) == 0
     assert prompt_hook(io.StringIO(json.dumps({"prompt": "x" * 50, "cwd": str(tmp_path)})), out) == 0
