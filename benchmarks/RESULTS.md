@@ -2,14 +2,14 @@
 
 What has been measured, how, and what has not been. Every number here can be run again with the command next to it. Nothing marked *pending* has a result yet: don't quote it.
 
-## Summary (2026-12-18)
+## Summary (2026-12-19)
 
 | Question | Status | Result |
 | --- | --- | --- |
 | How long do the hooks and commands take? | Measured, one Windows machine | Hooks 0.5-1.3 s per call (p50), `check` 2.1 s, `demo` 5-6 s. See below |
 | Does the map find the right files? | Measured on Django, DRF and Saleor (100 changes each), and earlier on one TypeScript repository | 53-74% of a change's files in the top 8, against 12-33% for code search. See below |
 | How many tokens does Tiffin AI add? | Measured by `benchmarks/context_overhead.py` on each change to what is sent | Not changed by 0.11.0: no hook or MCP output changed |
-| Do agents finish tasks better with it? | **Running**: Saleor, 30 Claude Code runs | Added below when it finishes |
+| Do agents finish tasks better with it? | Pilot: Saleor, 5 tasks, 30 Claude Code runs | No: all three setups passed every task's tests. With Tiffin AI the agent cost 23% more than with Saleor's own files alone. See below |
 | Do the rules flag the right lines? | Measured on Saleor and Django history | No false alarms on 1,000 commits; the migration rule found 39 of 51 field additions (76%). See below |
 
 ## Hook and command latency
@@ -82,7 +82,28 @@ How it was measured: `tiffinai replay <id> -n 300` (or `--pattern`), and a short
 
 ## Agent outcomes
 
-Running at the time of writing: Saleor, 5 tasks x 3 conditions (no instruction files; Saleor's own `CLAUDE.md`/`AGENTS.md`; those plus Tiffin AI) x 2 repeats, Claude Code with claude-sonnet-5-5. Results are added here when the run ends. To run it again:
+A pilot, not a verdict: 5 past Saleor changes, each replayed from its parent commit by Claude Code 2.1.345 with claude-sonnet-5-5, 2 times in each of three setups (30 runs, 2026-12-19). "Solved" means the real commit's own tests pass on the agent's work, run in Docker. Full output: [results/agents-saleor-2026-12-19.txt](results/agents-saleor-2026-12-19.txt).
+
+| Per task, average of 10 runs | No instruction files | Saleor's own `CLAUDE.md`/`AGENTS.md` | Those plus Tiffin AI |
+| --- | ---: | ---: | ---: |
+| Tests passed | 10/10 | 10/10 | 10/10 |
+| Edited the right files | 87% | 87% | 90% |
+| Cost (API list price) | $0.153 | $0.219 | $0.270 |
+| Tokens, including cache | 192,304 | 289,105 | 422,583 |
+| Time | 43 s | 46 s | 57 s |
+| Tool calls | 17.2 | 16.9 | 19.6 |
+| Rules broken, all 10 runs | 7 | 4 | 5 |
+
+What it shows:
+
+- **No difference in outcome.** Every setup solved every task, so these tasks were too easy to separate them. Edited files: 90% against 87%, within noise.
+- **Tiffin AI made the agent more expensive.** Against Saleor's own files alone: 23% more cost, 46% more tokens, 24% more time. Against no files at all: +77% cost (95% range +46% to +145%) and +32% time (+7% to +72%).
+- **Rules broken:** 7 with no files, 4 with Saleor's files, 5 with Tiffin AI. Too few to tell apart; against no files the range for Tiffin AI includes no change (-75% to +0%).
+- Cost varied by 21% between two runs of the same task. With 5 tasks, any difference smaller than that is noise.
+
+What it doesn't show: whether Tiffin AI helps on harder tasks, on tasks where a project rule matters, on other repositories or with other models. A credible answer needs 50+ tasks on several repositories. The cost figures are what Claude Code reports at API prices; these runs used a subscription.
+
+To run it again:
 
 ```bash
 tiffinai labs bench verify django-rest-framework -n 10                     # picks tasks; Docker, no agent
