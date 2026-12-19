@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The hooks do less: the stop hook asks git nothing when no rule is about the change as a whole (about 1 s less on Windows), a git worktree remembers its instruction files as a checkout does instead of listing every file on each hook, finding the project doesn't start git at the top of a checkout, and the hooks load fewer modules. Measured with `tiffinai labs profile`; see benchmarks/RESULTS.md.
+- `tiffinai labs profile hooks` times the hooks on your project as Claude Code runs them, and shows where the time goes: starting Python, loading Tiffin AI, finding the project, git processes, SQLite statements and each step, with median, p95, fastest and slowest. `tiffinai labs profile startup` lists what the hooks load. Nothing private is in the report, and the runs leave nothing behind. Any hook or command writes its steps to a file when `TIFFINAI_PROFILE` names one.
+
 ## 0.11.0
 
 - `tiffinai demo` shows the checker at work without a project: in a temporary folder it makes a small repository with two rules, writes a change that calls `datetime.now()` where the project asks for `clock.now()`, runs the same checker as `tiffinai check` (the file, the line, the message and why), fixes it and checks again; then the same for a model change without its migration. It needs Git, and no agent, model, network or setup; it says that the edits are written by the demo, not by an agent. Your settings and Git configuration are not used, and the folder is removed afterwards (`--keep` keeps it). Exit 0 when every step came out as expected.

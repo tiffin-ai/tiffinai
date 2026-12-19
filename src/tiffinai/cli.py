@@ -1049,6 +1049,54 @@ def overhead(
         typer.echo(own.render(expect, measured))
 
 
+profile_app = typer.Typer(help="How long the hooks take on this project, and where the time goes.", no_args_is_help=True)
+labs_app.add_typer(profile_app, name="profile")
+
+
+@profile_app.command("hooks")
+def profile_hooks_command(
+    runs: int = typer.Option(10, "--runs", "-n", min=1, max=500, help="Runs of each hook."),
+    prompt: str = typer.Option("", "--prompt", help="The task for the prompt hook. Not shown in the report."),
+    file: str = typer.Option("", "--file", help="The file the read and edit hooks get, from the project root. Default: one a rule covers."),
+    as_json: bool = typer.Option(False, "--json", help="Print every number as JSON."),
+) -> None:
+    """Run each hook as Claude Code does, as new processes, and time its steps.
+
+    A run is a short session: a prompt, reading a file, an edit that changes nothing, and stopping. Its session
+    files are removed afterwards. The report has times, counts and sizes, never the prompt, paths or rules."""
+    from .perf import DEFAULT_PROMPT, profile_hooks, to_text
+
+    project = _project()
+    _index(project, need_chunks=False).close()
+    rel = project.rel(file) if file else None
+    if rel is not None and not (project.root / rel).is_file():
+        typer.secho(f"No such file in the project: {file}", fg="red", err=True)
+        raise typer.Exit(1)
+    result = profile_hooks(project, runs, prompt or DEFAULT_PROMPT, rel)
+    typer.echo(json.dumps(result.to_json(), indent=2) if as_json else to_text(result))
+
+
+@profile_app.command("startup")
+def profile_startup_command(
+    top: int = typer.Option(12, "--top", min=1, help="How many modules to list."),
+    as_json: bool = typer.Option(False, "--json", help="Print the numbers as JSON."),
+) -> None:
+    """What the hooks load as they start, slowest first (python -X importtime)."""
+    from .perf import import_times, python_start, summary
+
+    rows = import_times()
+    start = summary(python_start(sys.executable, 5)).get("median", 0)
+    total = next((cum for name, _own, cum in rows if name == "tiffinai.hooks"), 0)
+    if as_json:
+        typer.echo(json.dumps({"python_start_ms": start, "hooks_import_us": total, "modules": [
+            {"module": n, "self_us": s, "cumulative_us": c} for n, s, c in rows[:top]]}, indent=2))
+        return
+    typer.echo(f"Starting Python: {start:.0f} ms. Loading the hooks' code (tiffinai.hooks): {total / 1000:.0f} ms.")
+    typer.echo(f"\n  {'module':48}{'itself':>9}{'with imports':>14}")
+    for name, own_us, cum in rows[:top]:
+        typer.echo(f"  {name[:47]:48}{own_us / 1000:>7.1f}ms{cum / 1000:>12.1f}ms")
+
+
 @app.command()
 def settings(
     name: Optional[str] = typer.Argument(None, help="map or rework. Leave it out to see both."),

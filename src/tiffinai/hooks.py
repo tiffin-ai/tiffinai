@@ -25,6 +25,8 @@ from dataclasses import dataclass
 from typing import Any, TextIO
 
 from .index import Index
+from .profiling import ON as PROFILING
+from .profiling import step
 from .project import CONTEXT_DIR, CONTEXT_HEADER, CORE_FILE, Project, run_git
 from .session import Sent, edited_files, record_edit, start_turn, transcript_of, turn_edits
 from .text import estimate_tokens
@@ -112,29 +114,36 @@ def prompt_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout, agent: s
     try:
         event = _read_event(stdin)
         prompt = str(event.get("prompt") or "")
-        project = Project.find(event.get("cwd") or None)
+        with step("find project"):
+            project = Project.find(event.get("cwd") or None)
         if not project.has_rule_inputs:
             return 0
         try:
-            start_turn(project, event.get("session_id"))
+            with step("session"):
+                start_turn(project, event.get("session_id"))
         except Exception:  # noqa: BLE001 - without it, the stop hook only tells the user what is missing
             pass
         from .compile import refresh_rules
         from .route import build_context
         from .settings import map_with_prompts
 
-        sent = _sent_to(project, event)
+        with step("session"):
+            sent = _sent_to(project, event)
         with_map = map_with_prompts(project)
         with Index(project.db_path) as index:
-            refresh_rules(project, index)
-            notice = _notice(project, index, event)
+            with step("refresh rules"):
+                refresh_rules(project, index)
+            with step("notice"):
+                notice = _notice(project, index, event)
             text = ""
             if len(prompt.strip()) >= MIN_PROMPT_CHARS:
                 if with_map:
                     _refresh_quietly(project, index)
                 edited = edited_files(project, event.get("session_id"))
-                context = build_context(project, index, prompt, with_map=with_map, edited=edited, guess_files=False, told=sent.told, agent=agent)
-                text = _claimed(context, sent, LIMIT - len(notice) - 100)
+                with step("build context"):
+                    context = build_context(project, index, prompt, with_map=with_map, edited=edited, guess_files=False, told=sent.told, agent=agent)
+                with step("claim"):
+                    text = _claimed(context, sent, LIMIT - len(notice) - 100)
             if text or notice:
                 message = "\n\n".join(part for part in (CONTEXT_HEADER, notice, text) if part)
                 if not _tell(stdout, "UserPromptSubmit", message, sent):
@@ -354,7 +363,8 @@ def file_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr, stdout: Te
         file_path = tool_input.get("file_path") or tool_input.get("path")
         if not file_path:
             return 0
-        project = Project.find(event.get("cwd") or None)
+        with step("find project"):
+            project = Project.find(event.get("cwd") or None)
         if not project.has_rule_inputs:
             return 0
         from .compile import refresh_rules, rejected_rules
@@ -366,15 +376,18 @@ def file_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr, stdout: Te
                 record_edit(project, event.get("session_id"), str(file_path))
             except Exception:  # noqa: BLE001 - the checks still matter if the note fails
                 pass
-        sent = _sent_to(project, event)
+        with step("session"):
+            sent = _sent_to(project, event)
         with Index(project.db_path) as index:
-            refresh_rules(project, index)
+            with step("refresh rules"):
+                refresh_rules(project, index)
             chunks = [c for c in index.all_chunks() if c.for_agent("claude")]
             broken, parts, room = "", [], LIMIT
             rejected = rejected_rules(index)
             if changed and (rejected or any(c.enforced for c in chunks)):
                 try:
-                    checked = _check_edit(project, chunks, rel, rejected)
+                    with step("check edit"):
+                        checked = _check_edit(project, chunks, rel, rejected)
                     _set_aside_earlier(project, rel, checked.result, event)
                     if checked.result.blocking:
                         broken = f"{BROKEN} Fix them before continuing:\n" + "\n".join(f"- {v}" for v in checked.result.blocking)
@@ -390,7 +403,8 @@ def file_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr, stdout: Te
                     pass
             claimed = len(sent.claimed)
             try:
-                parts.append(_rules_to_send(project, index, chunks, event, rel, sent, room - sum(map(len, parts)) - 4))
+                with step("rules for file"):
+                    parts.append(_rules_to_send(project, index, chunks, event, rel, sent, room - sum(map(len, parts)) - 4))
             except Exception:  # noqa: BLE001 - and a violation is still reported if the rules can't be read
                 sent.release(claimed)
         parts = [part for part in parts if part]
@@ -401,7 +415,7 @@ def file_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr, stdout: Te
         elif parts and not _tell(stdout, "PostToolUse", "\n\n".join(parts), sent):
             return 0
         notice = ""
-        if checked:
+        if checked and not PROFILING:  # a profile's runs aren't edits anyone made
             _count_quietly(project, event, rel, checked, chunks)
         return 2 if broken else 0
     except Exception:  # noqa: BLE001
@@ -464,18 +478,23 @@ def stop_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr, stdout: Te
         event = _read_event(stdin)
         if event.get("hook_event_name") != "Stop" or event.get("stop_hook_active") or event.get("permission_mode") == "plan":
             return 0
-        project = Project.find(event.get("cwd") or None)
+        with step("find project"):
+            project = Project.find(event.get("cwd") or None)
         if not project.has_rule_inputs or not project.is_git:
             return 0
         from .chunk import WHOLE_KINDS
         from .contribution import make_plan, run_plan
 
+        if not _any_rule(project, lambda c: c.enforced and c.kind in WHOLE_KINDS):
+            return 0  # nothing to judge the change by: no need to ask git what changed
         turn, edited = turn_edits(project, event.get("session_id"))
-        plan = make_plan(project)
+        with step("contribution plan"):
+            plan = make_plan(project)
         plan.chunks = [c for c in plan.chunks if c.enforced and c.kind in WHOLE_KINDS]
         if not plan.chunks or not plan.changes:
             return 0
-        report = run_plan(plan, lambda _rule: False)
+        with step("run plan"):
+            report = run_plan(plan, lambda _rule: False)
         if not report.result.blocking:
             return 0
         why = {c.id: c.why for c in plan.chunks}
@@ -500,6 +519,16 @@ def stop_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr, stdout: Te
             sent.close()
 
 
+def _any_rule(project: Project, wanted, or_rejected: bool = False) -> bool:
+    """Whether a rule the index holds is ``wanted``, or with ``or_rejected`` a rule file couldn't be read. The
+    index has every rule the files have, so without one there, a contribution plan would find none."""
+    from .compile import refresh_rules, rejected_rules
+
+    with step("rules first"), Index(project.db_path) as index:
+        refresh_rules(project, index)
+        return any(wanted(c) for c in index.all_chunks()) or (or_rejected and bool(rejected_rules(index)))
+
+
 def codex_stop_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> int:
     """Show contribution findings at the end of a Codex turn, including shell edits."""
     try:
@@ -511,6 +540,8 @@ def codex_stop_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> i
             return 0
         from .contribution import make_plan, permission, run_plan, to_text
 
+        if not _any_rule(project, lambda c: c.enforced, or_rejected=True):
+            return 0
         plan = make_plan(project)
         if not plan.enforced or not plan.changes:
             return 0

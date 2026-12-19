@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .chunk import Chunk
+from .profiling import ON as PROFILING
+from .profiling import count, step
 from .text import fts_query
 
 SCHEMA = """
@@ -24,6 +26,8 @@ CREATE TABLE IF NOT EXISTS cochange (
 );
 """
 
+SCHEMA_VERSION = 1  # raise it when SCHEMA changes, so that indexes made before get the change
+
 
 @dataclass
 class CommitHit:
@@ -39,9 +43,16 @@ class Index:
     def __init__(self, path: Path):
         path.parent.mkdir(parents=True, exist_ok=True)
         self.path = path
-        self.db = sqlite3.connect(path)
+        count("sqlite open")
+        with step("sqlite open"):
+            self.db = sqlite3.connect(path)
+        if PROFILING:
+            self.db.set_trace_callback(lambda sql: count("sqlite " + sql.lstrip().split(None, 1)[0].lower()) if sql.strip() else None)
         try:
-            self.db.executescript(SCHEMA)
+            with step("sqlite schema"):
+                # Each hook opens the index: one cheap read tells it the tables are there already.
+                if self.db.execute("PRAGMA user_version").fetchone()[0] < SCHEMA_VERSION:
+                    self.db.executescript(SCHEMA + f"PRAGMA user_version = {SCHEMA_VERSION};")
         except Exception:
             self.db.close()
             raise
