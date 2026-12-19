@@ -61,7 +61,7 @@ from .install import add_hook, merge_json
 from .project import CACHE_DIR, CONTEXT_DIR, CONTEXT_HEADER, Project, run_git
 from .report import analyse
 from .route import build_context
-from .settings import set_map_with_prompts
+from .settings import configure_auto_import, set_map_with_prompts
 from .text import estimate_tokens
 
 MCP_SERVER = "mcp__tiffinai"  # all of its tools, in a permission rule
@@ -361,8 +361,11 @@ def prepare(
 
     An ``external`` repo is someone else's code, and Claude Code runs on this computer. Its settings
     can hold hooks, which are commands, so everything in its .claude/ but the rules is removed, in
-    every condition. A .context/ it may have can hold commands too, so it is removed as well: the
-    Tiffin AI conditions import the repo's own instruction files, as they were at that commit.
+    every condition. A .context/ it may have can hold commands too, so it is removed as well. The
+    Tiffin AI conditions then start as `tiffinai init` leaves a repo. Where the instruction files stay,
+    automatic import reads them, and sends only what the agent doesn't already load: copying them
+    into .context/ would send it all again. Where they go, they are imported, as they were at that
+    commit, so that Tiffin AI is what brings them.
     """
     setup = Setup()
     if external:
@@ -372,7 +375,10 @@ def prepare(
                 _remove_tree(item) if item.is_dir() and not item.is_symlink() else item.unlink()
         if condition.tiffin:
             copy.context_dir.mkdir()
-            apply_import(copy, plan_import(copy))
+            if condition.instructions:
+                configure_auto_import(copy, True)
+            else:
+                apply_import(copy, plan_import(copy))
     if not condition.instructions:
         for rel in copy.tracked_files():
             if is_instruction_file(rel):
@@ -398,7 +404,7 @@ def prepare(
             return setup
         with Index(copy.db_path) as index:
             learn_history(copy, index)
-            context = build_context(copy, index, task.prompt, with_map=with_map)
+            context = build_context(copy, index, task.prompt, with_map=with_map, guess_files=False, agent="claude")
         setup.map_files = [e.path for e in context.map]
         setup.context_tokens = context.tokens
 
