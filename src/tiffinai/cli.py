@@ -39,8 +39,8 @@ from .report import analyse, analyse_all, claude_folders, claude_projects, lates
 from .route import DEFAULT_BUDGET, build_context
 from .scaffold import init_project
 from .settings import (
-    auto_import_enabled, configure_auto_import, counting, map_with_prompts, own_file, project_file,
-    set_counting, set_map_with_prompts,
+    DELIVERY_NAMES, auto_import_enabled, configure_auto_import, counting, delivery, map_with_prompts, own_file, project_file,
+    set_counting, set_delivery, set_map_with_prompts,
 )
 from .text import estimate_tokens
 
@@ -1099,26 +1099,32 @@ def profile_startup_command(
 
 @app.command()
 def settings(
-    name: Optional[str] = typer.Argument(None, help="map or rework. Leave it out to see both."),
-    value: Optional[str] = typer.Argument(None, help="on or off."),
+    name: Optional[str] = typer.Argument(None, help="map, rework or delivery. Leave it out to see all three."),
+    value: Optional[str] = typer.Argument(None, help="on or off; for delivery, one of " + ", ".join(DELIVERY_NAMES) + "."),
 ) -> None:
-    """See or change the two settings: the map with every prompt, and the counting of edits."""
+    """See or change the settings: the map with every prompt, how much guidance the hooks send, and the counting of edits."""
     project = _project()
     known = {
         "map": ("Send the starting map with every prompt", lambda: map_with_prompts(project), lambda on: set_map_with_prompts(project, on), project_file(project), "this project"),
+        "delivery": ("How much guidance the hooks send by themselves", lambda: delivery(project), lambda v: set_delivery(project, v), project_file(project), "this project"),
         "rework": ("Count edits and broken rules for `tiffinai rework`", counting, set_counting, own_file(), "all projects on this computer"),
     }
-    if name is not None and name not in known or (value is not None and value not in ("on", "off")):
-        raise typer.BadParameter("Use: tiffinai settings map on|off, or: tiffinai settings rework on|off")
+    allowed = DELIVERY_NAMES if name == "delivery" else ("on", "off")
+    if name is not None and name not in known or (value is not None and value not in allowed):
+        raise typer.BadParameter(
+            "Use: tiffinai settings map on|off, tiffinai settings rework on|off, or: tiffinai settings delivery "
+            + "|".join(DELIVERY_NAMES)
+        )
     if name and value:
         try:
-            known[name][2](value == "on")
+            known[name][2](value if name == "delivery" else value == "on")
         except (ValueError, OSError) as error:
             typer.secho(str(error), fg="red", err=True)
             raise typer.Exit(1) from None
     for key, (what, read, _set, path, scope) in known.items():
         if name in (None, key):
-            typer.echo(f"{key:<7} {'on' if read() else 'off':<4} {what} ({scope}; {path})")
+            shown = read() if key == "delivery" else ("on" if read() else "off")
+            typer.echo(f"{key:<8} {shown:<4} {what} ({scope}; {path})")
 
 
 @eval_app.command("map")

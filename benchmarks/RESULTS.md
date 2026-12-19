@@ -131,6 +131,34 @@ tiffinai labs bench report
 
 It uses Claude Code credits (tasks x conditions x repeats). Report the model and Claude Code versions, the commit of each repository, every run including failures, and the spread across repeats; with 10 tasks, a difference of a task or two is noise.
 
+## How much guidance the hooks send (deliveries)
+
+`tiffinai settings delivery` chooses how much guidance the hooks send by themselves ([docs](../docs/agents.md#how-much-is-sent)). Measured without any agent, 2026-12-19.
+
+**Made-up sessions** (`benchmarks/context_overhead.py --delivery <name>`), total estimated tokens added by the hooks:
+
+| Session | legacy | comprehensive | balanced | minimal | enforcement-only |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| one request | 529 | 529 | 529 | 323 | 0 |
+| five requests | 956 | 956 | 956 | 479 | 0 |
+| five requests, compacted halfway | 1,755 | 1,755 | 1,755 | 888 | 0 |
+| two helpers | 1,144 | 1,144 | 1,144 | 737 | 0 |
+| this repository, ten requests | 366 | 366 | 366 | 255 | 0 |
+
+Its rules are short and few, so every budget holds them: `balanced` and `comprehensive` change nothing there. `legacy` gives exactly what it gave before the setting existed (the same output as `--rev e2dc055`).
+
+**Real sessions, many rules** (`benchmarks/replay_hooks.py`): the hook events of the 10 Tiffin AI runs of the Saleor pilot above, played again at each task's commit. With Saleor's `AGENTS.md` copied into `.context/` as rules, as the pilot's setup did, `legacy` gives 6,463 tokens a run, against 6,464 measured from the pilot's transcripts. Tokens per run:
+
+| Delivery | Prompt | Files first opened | Opened again | Edits | Total | Read again on later turns |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| legacy | 1,005 | 3,720 | 912 | 826 | 6,463 | 117,230 |
+| comprehensive | 1,777 | 4,777 | 0 | 0 | 6,554 | 131,076 |
+| balanced | 1,005 | 2,628 | 0 | 130 | 3,763 (−42%) | 69,831 (−40%) |
+| minimal | 597 | 1,509 | 0 | 33 | 2,139 (−67%) | 40,255 (−66%) |
+| enforcement-only | 0 | 0 | 0 | 0 | 0 | 0 |
+
+With `--setup init`, as `tiffinai init` leaves the repo, every delivery sends 0 here: all of Saleor's guidance is in the `AGENTS.md` Claude Code loads itself. Not measured: whether agents do as well with less. That needs agent runs, and a repository whose rules matter to its tasks.
+
 ## Rule precision (pending)
 
 To measure: for each rule in a real repository, replay it (`tiffinai replay <id> -n 200 --json`), and label each flagged line by hand as a real mistake or not. Precision is real mistakes over flagged lines. Recall needs the mistakes the rule missed, from review comments that name the same problem (`tiffinai mine --json`). Raw replay counts are not mistakes, and are not to be published as such.
