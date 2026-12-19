@@ -43,4 +43,6 @@ npm run screens -- <workspace> <user-data-dir> <folder>                  # scree
 code --install-extension tiffinai-0.1.0.vsix
 ```
 
-The engine protocol is described in [docs/engine.md](../../docs/engine.md).
+The engine protocol is described in [the engine docs](https://tiffinai.dev/docs/engine).
+
+**Publishing.** Push a tag `vscode-v<version>` matching `package.json`: `.github/workflows/vscode-publish.yml` tests and publishes it to the Marketplace as a pre-release, through Trusted Publishing (no token).
