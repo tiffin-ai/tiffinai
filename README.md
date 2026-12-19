@@ -87,7 +87,7 @@ uv tool install tiffinai
 tiffinai --version
 ```
 
-The command is **tiffinai**. On PyPI the project is published as [**tiffinboxai**](https://pypi.org/project/tiffinboxai/), and [**tiffinai**](https://pypi.org/project/tiffinai/) installs it, so either name works. To pin a version, use `uv tool install tiffinboxai==0.11.0`. With pipx, use `pipx install tiffinboxai`, so `pipx upgrade` updates it. For a one-off check, `uvx tiffinai check`.
+The command is **tiffinai**. On PyPI the project is published as [**tiffinboxai**](https://pypi.org/project/tiffinboxai/), and [**tiffinai**](https://pypi.org/project/tiffinai/) installs it, so either name works. To pin a version, use `uv tool install tiffinboxai==0.12.0`. With pipx, use `pipx install tiffinboxai`, so `pipx upgrade` updates it. For a one-off check, `uvx tiffinai check`.
 
 **Upgrading on Windows.** Close Claude Code and Codex before you run `uv tool upgrade tiffinai` (or install the new version). While an agent is open, its hooks or MCP server keep `tiffinai.exe` in use, and the upgrade fails with "file in use" or "access denied". Close them, upgrade, then open the agent again.
 
@@ -255,7 +255,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: tiffin-ai/tiffinai@v0.11.0
+      - uses: tiffin-ai/tiffinai@v0.12.0
         with:
           trial: "true"
 ```
