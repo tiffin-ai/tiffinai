@@ -45,6 +45,7 @@ class Engine:
         self.methods: dict[str, Callable[[dict], Any]] = {
             "initialize": self.initialize, "shutdown": self.shutdown,
             "project/info": self.info, "rules/list": self.rules, "rules/validate": self.validate,
+            "rules/draft": self.rule_draft, "rules/save": self.rule_save,
             "check/file": self.check_file, "context/preview": self.context, "route/recommend": self.route,
             "providers/list": self.providers, "doctor/run": self.doctor,
             "session/start": self.session_start, "session/send": self.session_send,
@@ -161,6 +162,46 @@ class Engine:
 
         result = build_rules(self.project)
         return {"errors": [str(e) for e in result.errors], "warnings": [str(w) for w in getattr(result, "warnings", [])]}
+
+    def _draft(self, params: dict):
+        """A rule from an editor's answers, by the code `tiffinai rule add` uses: a literal is escaped and matched as
+        a whole name, a pattern is checked, and new checks start on trial."""
+        from .authoring import Draft, check_pattern, clean_paths, literal_pattern, suggest_id
+
+        literal, pattern = str(params.get("literal") or ""), str(params.get("pattern") or "")
+        if literal and not pattern:
+            pattern = literal_pattern(literal)
+        if pattern:
+            pattern = check_pattern(pattern)
+        message, why = str(params.get("message") or ""), str(params.get("why") or "")
+        return Draft(
+            id=str(params.get("id") or suggest_id(literal or pattern, str(params.get("instead") or ""))),
+            description=str(params.get("description") or message or why)[:200], why=why, body=str(params.get("text") or message or why),
+            paths=clean_paths([str(x) for x in params.get("paths") or []]), kind="grep" if pattern else "",
+            pattern=pattern, message=message, trial=params.get("trial", True) is not False,
+        )
+
+    def rule_draft(self, params: dict) -> dict:
+        from .authoring import DraftError, validate
+
+        try:
+            draft = self._draft(params)
+            checked = validate(self.project, draft)
+        except DraftError as error:
+            return {"ok": False, "error": str(error)}
+        return {"ok": True, "path": draft.rel, "text": draft.text(), "warnings": checked.warnings}
+
+    def rule_save(self, params: dict) -> dict:
+        """Write the rule; never over a file that exists."""
+        from .authoring import DraftError, save, validate
+
+        try:
+            draft = self._draft(params)
+            validate(self.project, draft)
+            path = save(self.project, draft)
+        except (DraftError, FileExistsError) as error:
+            return {"ok": False, "error": str(error)}
+        return {"ok": True, "path": self.project.rel(path)}
 
     def check_file(self, params: dict) -> dict:
         """What the rules find in the new lines of one file, as `tiffinai check <file>` does. No command runs."""

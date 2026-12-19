@@ -100,3 +100,19 @@ def test_the_command_speaks_utf8_lines(repo, monkeypatch):
                           capture_output=True, encoding="utf-8", cwd=repo.root, timeout=120)
     answers = [json.loads(line) for line in done.stdout.splitlines()]
     assert [a["id"] for a in answers] == [1, 2, 3] and "result" in answers[1]
+
+
+def test_rules_from_an_editor_selection(repo, monkeypatch):
+    monkeypatch.chdir(repo.root)
+    assert runner.invoke(app, ["init"]).exit_code == 0
+    c = Client(repo)
+    c.call("initialize", {})
+    asked = {"literal": "datetime.now()", "instead": "clock.now()", "message": "Use clock.now().", "why": "Tests freeze the clock.", "paths": ["app/**/*.py"]}
+    draft = c.call("rules/draft", asked)["result"]
+    assert draft["ok"] and draft["path"] == ".context/rules/use-clock-now.md" and "mode: trial" in draft["text"]
+    assert "datetime" in draft["text"] and "(?<![\\w.])" in draft["text"]  # matched as a whole name
+    assert not (repo.root / draft["path"]).exists()  # a draft writes nothing
+    assert c.call("rules/save", asked)["result"] == {"ok": True, "path": ".context/rules/use-clock-now.md"}
+    again = c.call("rules/save", asked)["result"]
+    assert again["ok"] is False and "already exists" in again["error"]  # never over a file
+    assert c.call("rules/draft", {"literal": "x", "message": "m"})["result"]["ok"] is False  # no why

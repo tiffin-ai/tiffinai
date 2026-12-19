@@ -15,6 +15,8 @@
 | `project/info` | | root, whether it is set up, delivery, map setting, your routing limits |
 | `rules/list` | | the rules in `.context/` (id, source, kind, mode, paths, owner, review_by, why) and broken files |
 | `rules/validate` | | errors and warnings, as `tiffinai build` |
+| `rules/draft` | `literal` or `pattern`, `message`, `why`, `paths`, `instead`, `id`, `trial` | the rule file `tiffinai rule add` would write, and its warnings; writes nothing |
+| `rules/save` | the same | writes it, on trial unless `trial` is false; never over a file that exists |
 | `check/file` | `path` | what `tiffinai check <path> --format json` finds on the file's new lines; no command runs |
 | `context/preview` | `task` | what the prompt hook would send for it under the project's delivery, with the rules picked and left out |
 | `route/recommend` | `task`, `agent`, `model`, `effort`, `map` | the same as `tiffinai labs route --json` |
