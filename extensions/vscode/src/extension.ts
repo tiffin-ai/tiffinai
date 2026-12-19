@@ -2,7 +2,7 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { EngineClient, EngineError } from "./engine";
 import { SessionView } from "./session";
-import { findExecutable, findings, Violation } from "./util";
+import { findExecutable, findings, inside, tooSoon, Violation } from "./util";
 
 interface Rule {
   id: string;
@@ -21,6 +21,8 @@ let root = "";
 let executable = "";
 let rules: Rule[] = [];
 let broken: Record<string, string> = {};
+let lastStart = 0;
+const MAX_CHECK_BYTES = 2_000_000; // a bigger file is not checked as you save: run tiffinai check for it
 const output = vscode.window.createOutputChannel("Tiffin AI");
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
@@ -48,28 +50,41 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       });
   } else {
     executable = found;
-    engine = new EngineClient(found, root, (method, params) => {
-      if (method === "session/event") session.event(params);
-    }, (line) => output.appendLine(line));
-    try {
-      const started = await engine.start();
-      output.appendLine(`Tiffin AI engine ${started.engine} (${found})`);
-      await refresh(tree, status);
-    } catch (error) {
-      engine = undefined;
-      status.text = "$(warning) Tiffin AI";
-      status.tooltip = (error as Error).message;
-      status.show();
-      void vscode.window.showErrorMessage(`Tiffin AI: ${(error as Error).message} This extension needs tiffinai 0.12 or later.`);
-    }
+    startEngine = async () => {
+      lastStart = Date.now();
+      const client = new EngineClient(found, root, (method, params) => {
+        if (method === "session/event") session.event(params);
+      }, (line) => output.appendLine(line));
+      try {
+        const started = await client.start();
+        engine = client;
+        output.appendLine(`Tiffin AI engine ${started.engine} (${found})`);
+        await refresh(tree, status);
+        return true;
+      } catch (error) {
+        engine = undefined;
+        status.text = "$(warning) Tiffin AI";
+        status.tooltip = (error as Error).message;
+        status.show();
+        void vscode.window.showErrorMessage(`Tiffin AI: ${(error as Error).message} This extension needs tiffinai 0.12 or later.`);
+        return false;
+      }
+    };
+    await startEngine();
   }
 
   const pendingChecks = new Map<string, NodeJS.Timeout>();
   const check = async (doc: vscode.TextDocument) => {
-    if (!engine || doc.uri.scheme !== "file" || !doc.uri.fsPath.startsWith(root) || doc.uri.fsPath.includes(`${path.sep}.git${path.sep}`)) return;
+    if (doc.uri.scheme !== "file" || !inside(root, doc.uri.fsPath)) return;
+    if (doc.getText().length > MAX_CHECK_BYTES) {
+      output.appendLine(`Not checked as you save, too big: ${doc.uri.fsPath}. tiffinai check covers it.`);
+      return;
+    }
+    const e = await alive();
+    if (!e) return;
     const version = doc.version;
     try {
-      const result = (await engine.request("check/file", { path: doc.uri.fsPath })) as { violations: Violation[] };
+      const result = (await e.request("check/file", { path: doc.uri.fsPath })) as { violations: Violation[] };
       if (doc.version !== version) return; // edited again since: the next save checks it
       const rel = path.relative(root, doc.uri.fsPath).replace(/\\/g, "/");
       diagnostics.set(doc.uri, findings(result.violations ?? [], rel).map((f) => {
@@ -85,13 +100,27 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       output.appendLine(`check ${doc.uri.fsPath}: ${(error as Error).message}`);
     }
   };
+  // Findings worked out under rules that have since changed: check those files again.
+  const recheck = async () => {
+    await refresh(tree, status);
+    for (const doc of vscode.workspace.textDocuments) if (diagnostics.has(doc.uri)) await check(doc);
+  };
   context.subscriptions.push(vscode.workspace.onDidSaveTextDocument((doc) => {
-    if (doc.uri.fsPath.includes(`${path.sep}.context${path.sep}`)) void refresh(tree, status);
+    if (doc.uri.fsPath.includes(`${path.sep}.context${path.sep}`)) { void recheck(); return; }
     if (!vscode.workspace.getConfiguration("tiffinai").get<boolean>("checkOnSave", true)) return;
     clearTimeout(pendingChecks.get(doc.uri.toString()));
     pendingChecks.set(doc.uri.toString(), setTimeout(() => void check(doc), 400));
   }), vscode.workspace.onDidCloseTextDocument((doc) => diagnostics.delete(doc.uri)),
-  vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration("tiffinai.statusBar")) void refresh(tree, status); }));
+  vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration("tiffinai.statusBar")) void refresh(tree, status); }),
+  vscode.workspace.onDidChangeWorkspaceFolders(() => {
+    // Findings belong to the project they came from; a different first folder is a different project.
+    if (vscode.workspace.workspaceFolders?.[0]?.uri.fsPath === root) return;
+    diagnostics.clear();
+    engine?.stop();
+    engine = undefined;
+    void vscode.window.showInformationMessage("Tiffin AI works on the first folder of the workspace, which changed. Reload the window to use the new one.", "Reload")
+      .then((choice) => { if (choice === "Reload") void vscode.commands.executeCommand("workbench.action.reloadWindow"); });
+  }));
 
   const command = (name: string, fn: (...args: never[]) => unknown) => context.subscriptions.push(vscode.commands.registerCommand(name, fn));
   command("tiffinai.refreshRules", () => refresh(tree, status));
@@ -172,13 +201,25 @@ export function deactivate(): void {
   engine?.stop();
 }
 
+let startEngine: (() => Promise<boolean>) | undefined;
+
+/** The engine, started again if it stopped (at most once every ten seconds); undefined if it can't run. */
+async function alive(): Promise<EngineClient | undefined> {
+  if (engine?.running) return engine;
+  if (!startEngine || tooSoon(lastStart, Date.now())) return undefined;
+  output.appendLine("The Tiffin AI engine had stopped; starting it again.");
+  engine?.stop();
+  return (await startEngine()) ? engine : undefined;
+}
+
 async function need(fn: (e: EngineClient) => Promise<void>): Promise<void> {
-  if (!engine) {
+  const e = await alive();
+  if (!e) {
     void vscode.window.showWarningMessage("Tiffin AI is not running: see the Tiffin AI output for why.");
     return;
   }
   try {
-    await fn(engine);
+    await fn(e);
   } catch (error) {
     const message = error instanceof EngineError ? error.message : String(error);
     void vscode.window.showErrorMessage(`Tiffin AI: ${message}`);

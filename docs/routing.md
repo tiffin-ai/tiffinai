@@ -1,6 +1,6 @@
 # Model routing (experimental)
 
-Tiffin AI can say how big a task is likely to be, and which model and effort it needs, within limits you set. It works this out on your computer from the task's words, the files it names or the map predicts, the rules for those files and the paths you protect. No model is asked, and nothing leaves your computer.
+Tiffin AI can say how big a task is likely to be, and which model and effort it needs, within limits you set. It works this out on your computer from the task's words, the files it names or this session already edited, the rules for those files and the paths you protect. Files the map predicts from history are shown, but never make a task bigger. No model is asked, and nothing leaves your computer.
 
 **It only recommends.** A hook can add context to a prompt and can block, but it can't change the model of a conversation that is already running, so Tiffin AI never changes a model behind your back. Applying a recommendation needs an agent that takes a model when it starts, such as `claude --model <model> --effort <level>`; see [What each agent supports](#what-each-agent-supports).
 
@@ -33,11 +33,18 @@ Tiffin AI: routing recommendation
 | standard | standard | medium | add pagination, add an endpoint, fix a bug |
 | complex | advanced | high | refactor connected modules, investigate a race condition, many files in many folders |
 | critical | keep your selection | keep | sign-in, permissions, payments, secrets, cryptography, production, deleting data, protected paths |
-| unknown | keep your selection | keep | "keep going", "do the above": nothing to go on |
+| unknown | keep your selection | keep | "keep going", "fix it", "resolve the issue", "something is wrong with checkout": nothing says what to change |
 
+Signals count in this order: a model the task names ("use Opus to…": your choice, kept), sensitive words and protected paths, what the task says, the files it names or this session already edited, and last the map's guesses.
+
+- **History doesn't make a task bigger.** Files that often changed with `README.md` don't need changing to fix a typo in it. The map's guesses are shown, and only count when the task names no files of its own and a guess is in a protected path: then your selection is kept. Before 0.13, six predicted files in two folders made "Fix a typo in README.md" complex and recommended Opus.
+- **What not to do is not the task.** "Fix the typo in README.md. Do not touch the authentication code." is a typo, not sign-in work.
+- **Several requests in one are sized by the biggest.** "Fix the typo in README.md and refactor the payment module" is critical.
+- **A documentation file named in the task makes it documentation, in any language**: "Corrige la errata en README.md" is simple.
 - **Short is not small.** "fix authentication" is three words and critical.
-- **Narrow words need company.** "session" alone is not sign-in work ("fix the session timeout in the UI" is standard); "session password" is.
+- **Narrow words need company.** "session" alone is not sign-in work ("fix the session timeout in the UI" is standard); "session password" and "session token" are. Signing in written as two words ("sign in", "logged-in") counts.
 - **The task's subject decides over its verbs.** "Fix the README typo" is trivial, though "fix" usually means a bug.
+- **Each part is judged on its own.** `--json` shows the dimensions: intent, scope (named or edited, predicted only, not stated), implementation, reasoning, risk, ambiguity, the files of context it needs and the checking it needs. A big repository is not a hard task.
 - **The certainty is a heuristic**: how many signals agreed. It has not been checked against outcomes, so it is not a probability.
 - **When unsure, your selection stays.**
 
@@ -92,8 +99,29 @@ Each request runs `claude -p`, and the next one goes on with the same conversati
 Checked by hand on 2026-12-19, in an empty repository: a trivial request ran on `claude-haiku-5-5` at low effort, a standard one in the same conversation on `claude-sonnet-5-5` at medium effort, and the second still knew the first. What it can't do:
 
 - **Ask for your permission mid-request.** In `-p` mode Claude Code refuses anything that would ask (`--permission-prompts none`), and the session lists what was refused. Allow such tools in Claude Code's settings, or use `launch`, which keeps Claude Code's own prompts. No permission mode is ever passed.
-- **Change model for free.** A new model can't use the old one's cache, so it reads the whole conversation again. In the check above, the switch cost $0.25 at API prices against $0.01 for the first request: Claude Code's own instructions and tools were 57,000 tokens. So the session changes model only when the task needs another tier, and only in long conversations is it likely to pay off. Whether it does hasn't been measured.
+- **Change model for free.** A new model can't use the old one's cache, so it reads the whole conversation again. In the check above, the switch cost $0.25 at API prices against $0.01 for the first request: Claude Code's own instructions and tools were 57,000 tokens. So the session weighs each switch; see below.
 - **Show what you pay.** The cost is what Claude Code reports at API list prices. On a subscription your usage counts against your plan instead.
+
+### When a switch is worth it
+
+With `--auto`, a move to a more capable model is made when the task needs it. A move to a cheaper one is made only when it is likely to cost less for this request than staying, at list prices:
+
+- **Staying** reads the conversation from cache and writes the answer on the current model.
+- **Switching** writes the conversation into the new model's cache and writes the answer there. When most of the last four requests needed the current model, it adds what coming back to it would cost.
+
+The conversation's length comes from the last request's usage, and the answer's size is a rough guess by complexity. When a switch isn't worth it, the session says so and stays, with your effort. A model whose price isn't known is never switched down from.
+
+`benchmarks/switching.py` plays sequences of requests through three policies at list prices: always stay on Opus, follow every recommendation, or weigh as above. It is a simulation; no conversation was measured.
+
+| Sequence | Stay | Follow | Weighed |
+| --- | ---: | ---: | ---: |
+| two small requests | $0.107 | $0.006 | $0.006 |
+| work, then small follow-ups | $0.575 | $0.264 | $0.337 |
+| six hard requests, then a typo | $3.936 | $3.879 | $3.936 |
+| hard and trivial, alternating | $2.552 | $3.324 (7 switches) | $2.552 |
+| after compaction, a typo | $3.885 | $3.861 | $3.885 |
+
+Following every recommendation cost 30% more than staying when request sizes alternated. Weighing never cost more than staying in these sequences, and it gave up some savings that following found.
 
 ### Checking each request, and trying again higher
 
@@ -145,6 +173,29 @@ tiffinai labs routing set model.codex.standard off       # back to Tiffin AI's c
 
 The names are kept in your home folder, and checked to be letters, digits and `. _ / : # @ -` only. A repository can't name a model. Only Claude Code has the per-request session (`labs session`): the event formats the others print when signed in haven't been seen yet.
 
+## How good is it?
+
+```bash
+tiffinai labs eval routing                 # the labelled tasks in benchmarks/routing/
+tiffinai labs eval routing --set heldout --in-repo   # with this repository's map guesses added
+```
+
+It scores routing against 202 tasks labelled by hand: trivial, simple, standard, complex, critical (sensitive) and ambiguous ones, plus adversarial ones (negations, several requests in one, other languages, misleading history). Each label lists the acceptable outcomes. It reports the acceptable share, over- and underclassification, premium models for small tasks, sensitive tasks routed down, abstention on unclear tasks, a confusion matrix, and how often a long history changes the answer. No model is asked.
+
+| | Before 0.13 | 0.13 |
+| --- | ---: | ---: |
+| Acceptable tier, all tasks without a map | 74.8% | 99.0% |
+| Acceptable tier, held-out tasks seen once (44) | 75.0% | 95.5% |
+| Acceptable tier, second held-out set, seen once (32) | 75.0% | 90.6% |
+| With Django's history map | 52.0% | 94.1% |
+| Premium model for trivial or simple tasks, Django's map | 48.8% | 0% |
+| Sensitive tasks routed down, all 32 | 6 | 0 |
+| Unclear tasks kept, all 21 | 62% | 100% |
+
+The rules were tuned on `dev.jsonl`. `heldout.jsonl` and `heldout2.jsonl` were written before they were scored. Both scored blind showed sign-in work being routed down: "session token", "JWT", "CSRF", "sign in" as two words. That vocabulary was added afterwards, so the 0.13 numbers on all 202 tasks are no longer blind. [benchmarks/routing/RESULTS.md](../benchmarks/routing/RESULTS.md) has every run.
+
+**A label is a person's judgement of what a task needs.** It doesn't show that a cheaper model completes the task: that takes outcome runs (`tiffinai labs eval outcome`), and none were run for routing.
+
 ## What each agent supports
 
 ```bash
@@ -152,6 +203,16 @@ tiffinai labs providers
 ```
 
 lists the coding agents installed on this computer, their versions, and how each can be given a model and an effort. Each claim says whether it was **verified** against the agent itself or taken from its official **documented** behaviour. Billing (subscription or API key) is shown as unknown: Tiffin AI can't see it, and never guesses.
+
+| Agent | Model when it starts (`labs launch`) | Effort when it starts | Model for each request (`labs session`) | Checked |
+| --- | --- | --- | --- | --- |
+| Claude Code | `--model` | `--effort` | yes: `claude -p --resume` with a model per request | run, 2.1.345 |
+| Codex CLI | `-m` | `-c model_reasoning_effort=` | no | options against `--help` 0.179.0; not signed in |
+| GitHub Copilot CLI | `--model`, a model you name | `--reasoning-effort`, only with a named model | no | options against `--help` 1.0.129; not signed in |
+| OpenCode | `-m provider/model`, one you name | no (only `opencode run --variant`) | no | options against `--help` 1.19.6; not signed in |
+| Cursor CLI | not known | not known | no | its docs now lead elsewhere |
+
+`labs launch` chooses once, when the agent starts; after that it is the agent's own session. Only `labs session` chooses per request, and only for Claude Code. A recommendation alone (`labs route`, advisory mode) changes nothing.
 
 ## What it can't do yet
 

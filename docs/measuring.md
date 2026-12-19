@@ -110,6 +110,16 @@ It shows the same numbers as `tiffinai labs report --all`, `tiffinai rework` and
 
 Shell access and setup or test commands can't be set from the page; use `tiffinai labs eval outcome` for those. Its results show up in the page too.
 
+## Does routing pick the right model? (routing eval)
+
+```bash
+tiffinai labs eval routing                      # 202 labelled tasks in benchmarks/routing/
+tiffinai labs eval routing --set heldout --json
+tiffinai labs eval routing --in-repo            # with this repository's map guesses added
+```
+
+It scores `labs route` against tasks labelled by hand with the outcomes acceptable for each. It reports the acceptable share, over- and underclassification, premium models for small tasks, sensitive tasks routed down, abstention on unclear tasks, a confusion matrix, and how often a long history changes the answer. It runs locally and asks no model. A label is a judgement of what a task needs; whether a cheaper model finishes it takes an outcome eval. Results: [benchmarks/routing/RESULTS.md](../benchmarks/routing/RESULTS.md); how routing decides: [routing](routing.md).
+
 ## Does it make a difference? (outcome eval)
 
 `eval map` scores the map alone. `eval outcome` runs a real agent and compares what each task costs:

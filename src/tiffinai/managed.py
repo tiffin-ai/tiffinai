@@ -23,7 +23,7 @@ import subprocess
 from dataclasses import dataclass, field
 from typing import Callable, Iterable
 
-from .routing import AGENTS, MODEL_TIERS, Limits, Recommendation, recommend
+from .routing import AGENTS, MODEL_TIERS, NEEDS, Limits, Recommendation, recommend
 
 
 @dataclass
@@ -45,6 +45,7 @@ class Turn:
     verified: bool | None = None  # the user's check after it: None when there is none
     outcome: str = "unchecked"  # routing.OUTCOMES: why it failed, when it did
     escalated: bool = False  # this was a second try, one tier up
+    api_calls: int = 0  # the model calls the agent made for it (its num_turns)
 
     @property
     def model_confirmed(self) -> bool:
@@ -86,6 +87,7 @@ def read_events(lines: Iterable[str], turn: Turn, show: Callable[[str], None] = 
             turn.text = event.get("result") or ""
             turn.cost = event.get("total_cost_usd")
             turn.usage = event.get("usage") or {}
+            turn.api_calls = int(event.get("num_turns") or 0)
             turn.session_id = event.get("session_id") or turn.session_id
             turn.denied = [d.get("tool_name", "?") for d in event.get("permission_denials") or [] if isinstance(d, dict)]
             if event.get("is_error"):
@@ -129,13 +131,39 @@ class Session:
     home: object = None  # where spend is recorded (tests)
 
     def plan(self, prompt: str) -> tuple[Recommendation | None, str | None, str | None]:
-        """The model and effort for this request: the recommendation within the limits, kept unless the tier changes."""
+        """The model and effort for this request: the recommendation within the limits. A move to a cheaper model
+        is made only when it is likely to cost less than staying, counting the conversation it has to read again
+        (``weigh_switch``); a move to a more capable one is made because the task needs it."""
         if not self.automatic:
             return None, self.model, self.effort
         rec = recommend(self.assess(prompt), "claude", self.limits, self.model, self.effort, self.learned)
         if rec.keeps_selection:
             return rec, self.model, self.effort
+        if self.model and rec.model and rec.model != self.model:
+            weighed = weigh_switch(self.model, rec.model, self.context_tokens(), rec.complexity.tier, self.return_chance())
+            rec.notes.append(weighed.why)
+            if not weighed.worth:
+                return rec, self.model, self.effort
         return rec, rec.model, rec.effort_value
+
+    def return_chance(self, recent: int = 4) -> float:
+        """The share of the last few requests that needed the model in use or more: how likely the conversation is
+        to come back to it after a switch down."""
+        current = tier_of(self.model)
+        if not current:
+            return 0.0
+        tiers = [NEEDS.get(t.complexity, (None, None))[0] for t in self.turns[-recent:] if t.complexity]
+        needed = [t for t in tiers if t]
+        return sum(MODEL_TIERS.index(t) >= MODEL_TIERS.index(current) for t in needed) / len(needed) if needed else 0.0
+
+    def context_tokens(self) -> int:
+        """About how long the conversation is, from the last request's usage: what each of its model calls read,
+        on average. An estimate: the last call read the most."""
+        if not self.turns:
+            return 0
+        u = self.turns[-1].usage or {}
+        total = sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+        return total // max(1, self.turns[-1].api_calls)
 
     def ask(self, prompt: str, show: Callable[[str], None] = lambda _t: None, model: str | None = None, effort: str | None = None,
             escalated: bool = False) -> Turn:
@@ -216,6 +244,49 @@ class Session:
             if t.cost is not None:
                 latest[t.session_id or f"turn {id(t)}"] = t.cost
         return sum(latest.values())
+
+
+# About what a request of each size writes, to weigh a switch. A rough guess, not measured per project.
+OUTPUT_GUESS = {"trivial": 1_000, "simple": 3_000, "standard": 8_000, "complex": 20_000}
+MIN_SAVING = 0.01  # USD: a smaller saving is not worth leaving a warm conversation
+
+
+@dataclass
+class Switch:
+    worth: bool
+    stay: float | None  # USD at list prices for this request on the current model
+    move: float | None  # the same on the proposed model, with the conversation read into its cache again
+    why: str
+
+
+def weigh_switch(current: str, proposed: str, context: int, complexity: str, return_chance: float = 0.0) -> Switch:
+    """Whether moving this conversation to ``proposed`` is likely to cost less than staying on ``current``. A switch
+    makes the new model read the whole conversation into its cache (a cache write); staying reads it from cache.
+    Only this request is counted, so a cheaper model has to pay for itself at once, and ``return_chance`` (how likely
+    the next requests need ``current`` again, from the recent ones) adds what coming back would cost: the
+    conversation written into ``current``'s cache again. Going up is never refused here, since that is about what
+    the task needs. Unknown prices: stay, unless going up."""
+    from .prices import PRICES
+
+    a, b = tier_of(current), tier_of(proposed)
+    up = MODEL_TIERS.index(b) > MODEL_TIERS.index(a) if a and b else (
+        current in PRICES and proposed in PRICES and PRICES[proposed].out > PRICES[current].out)
+    if up:
+        return Switch(True, None, None, f"Moving up to {proposed}: the task needs more than {current}.")
+    if current not in PRICES or proposed not in PRICES:
+        return Switch(False, None, None, f"Staying on {current}: its price or {proposed}'s isn't known, so a switch can't be weighed.")
+    out = OUTPUT_GUESS.get(complexity, 8_000)
+    now, new = PRICES[current], PRICES[proposed]
+    stay = (context * now.read + out * now.out) / 1e6
+    back = return_chance * (context + out) * (now.write_5m - now.read) / 1e6
+    move = (context * new.write_5m + out * new.out) / 1e6 + back
+    if context == 0 or stay - move >= MIN_SAVING:
+        return Switch(True, stay, move, f"Switching to {proposed}: about ${move:.3f} against ${stay:.3f} staying on {current}"
+                      f" ({context:,} tokens of conversation to read again).")
+    because = f"{proposed} would read the {context:,}-token conversation again"
+    if back:
+        because += f", and the next requests will likely need {current} again"
+    return Switch(False, stay, move, f"Staying on {current}: switching would cost about ${move:.3f} against ${stay:.3f}, because {because}.")
 
 
 ENVIRONMENTAL = (

@@ -1,7 +1,27 @@
 # Changelog
 
-## Unreleased
+## 0.13.0
 
+Routing is more accurate and weighs what a model switch costs. All of it is still under `tiffinai labs`. The hooks' default delivery is unchanged.
+
+- `tiffinai labs route` no longer lets history make a task bigger. Before, the map's guesses counted as the task's files: "Fix a typo in README.md" in this repository was "complex" (six predicted files in two folders) and recommended Opus. Now it is "trivial", recommending Haiku. Predicted files are shown, and count only when the task names no files and a guess is in a protected path; then your selection is kept. Files the task names and files the session already edited still count.
+- Other routing fixes:
+  - What a task says not to do ("…; don't touch the auth code") is left out.
+  - A task with several requests is sized by the biggest.
+  - A task that names a model ("use Opus to…") keeps your selection.
+  - A documentation file named in the task makes it documentation, in any language.
+  - Text edits (labels, strings, the copyright year) are trivial, and tidying (unused imports, type hints, logging) is simple.
+  - Tasks that say what to do but not to what ("fix it", "resolve the issue", "something is wrong with checkout") keep your selection.
+  - More sign-in wording is sensitive: "session token", "JWT", "CSRF", "sign in" written as two words.
+  - `--json` shows each dimension separately: intent, scope, implementation, reasoning, risk, ambiguity, context files and verification.
+- `tiffinai labs eval routing` scores routing against 202 hand-labelled tasks in `benchmarks/routing/`, including held-out sets and adversarial cases. It reports the acceptable share, over- and underclassification, premium models for small tasks, sensitive tasks routed down, abstention, a confusion matrix and the effect of history. `--in-repo` adds the repository's real map guesses. Against the old code: 74.8% to 99.0% acceptable on all tasks (held-out, scored blind: 75.0% to 95.5% and 90.6%); with Django's history, 52.0% to 94.1%, and premium models for small tasks 48.8% to 0%; no sensitive task routed down (6 before). See benchmarks/routing/RESULTS.md. These are labels, not outcomes: they don't show that a cheaper model finishes the task.
+- `tiffinai labs session --auto` moves to a cheaper model only when that is likely to cost less for this request than staying. It counts the conversation the new model must write into its cache, and the way back when the last requests needed the current model. It says why it stays. `benchmarks/switching.py` simulates this at list prices. Following every recommendation cost 30% more than staying when request sizes alternated; weighing never cost more than staying in the simulated sequences.
+- VS Code extension 0.2.1:
+  - Findings are checked again when a rule file changes.
+  - The engine starts again if it stopped (at most once every ten seconds).
+  - A folder whose name starts like the project's, such as `shop-old` beside `shop`, is no longer taken as part of it.
+  - Findings are cleared when the workspace's first folder changes.
+  - Files over 2 MB are left to `tiffinai check`.
 - The VS Code extension is on the Visual Studio Marketplace: `tiffin-ai.tiffinai` 0.2.0 is its first release (0.1.0 was a pre-release), published from a `vscode-v*` tag by Trusted Publishing. An even minor version is a release, an odd one a pre-release. The README says how to install it.
 
 ## 0.12.0

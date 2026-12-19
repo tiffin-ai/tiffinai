@@ -1,7 +1,7 @@
 // Small helpers without VS Code, so they can be tested on their own.
 
 import { existsSync } from "node:fs";
-import { delimiter, join } from "node:path";
+import { delimiter, join, posix, win32 } from "node:path";
 
 /** Text made safe to put in HTML: the webview shows agent output and rule text, never as markup. */
 export function escapeHtml(text: string): string {
@@ -72,4 +72,19 @@ export function readWebviewMessage(raw: unknown): FromWebview | undefined {
   if (m.type === "stop" || m.type === "escalate") return { type: m.type };
   if (m.type === "auto" && typeof m.on === "boolean") return { type: "auto", on: m.on };
   return undefined;
+}
+
+/** Whether ``file`` is inside the project folder ``root``: not a sibling that shares its name's start
+ * ("C:\\repo-old" is not in "C:\\repo"), and on Windows whatever the case of the drive letter. */
+export function inside(root: string, file: string, platform: string = process.platform): boolean {
+  const lib = platform === "win32" ? win32 : posix;
+  const fold = (p: string) => (platform === "win32" ? p.toLowerCase() : p);
+  const rel = lib.relative(fold(root), fold(file));
+  return !!rel && !rel.startsWith("..") && !lib.isAbsolute(rel) && !rel.split(lib.sep).includes(".git");
+}
+
+/** Whether it is too soon to start the engine again after it stopped: once every ``gapMs`` at most, so an engine
+ * that can't start is not started over and over. */
+export function tooSoon(lastStart: number, now: number, gapMs = 10_000): boolean {
+  return now - lastStart < gapMs;
 }

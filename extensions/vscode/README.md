@@ -28,6 +28,8 @@ Nothing leaves your computer because of the extension itself. It talks to `tiffi
 - Change the model of a Claude Code, Codex or Cursor chat you started elsewhere. No supported interface allows it.
 - Ask for your permission in the middle of a request in the agent session. Claude Code refuses what would need it, and the session lists it. Use **Start Claude Code With the Right Model** for Claude Code's own prompts.
 - Offer quick fixes. A rule says what to do instead, not how to rewrite your code.
+- Work on more than one folder. In a multi-root workspace it uses the first folder; reload the window after that changes.
+- Check files over 2 MB as you save. `tiffinai check` covers them.
 
 ## Accessibility
 
