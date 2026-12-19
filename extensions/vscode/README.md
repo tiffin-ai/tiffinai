@@ -1,6 +1,6 @@
 # Tiffin AI for VS Code
 
-Install it from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=tiffin-ai.tiffinai), or with `code --install-extension tiffin-ai.tiffinai --pre-release`. It is a pre-release: experimental, and it can change.
+Install it from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=tiffin-ai.tiffinai): search for Tiffin AI in VS Code's Extensions view, or run `code --install-extension tiffin-ai.tiffinai`. The agent session view is experimental and can change.
 
 ![The rules view, a finding in the editor and the Problems panel, and the agent session view](media/screenshots/vscode-dark.png)
 
@@ -47,4 +47,4 @@ code --install-extension tiffinai-0.1.0.vsix
 
 The engine protocol is described in [the engine docs](https://tiffinai.dev/docs/engine).
 
-**Publishing.** Push a tag `vscode-v<version>` matching `package.json`: `.github/workflows/vscode-publish.yml` tests and publishes it to the Marketplace as a pre-release, through Trusted Publishing (no token).
+**Publishing.** Push a tag `vscode-v<version>` matching `package.json`: `.github/workflows/vscode-publish.yml` tests and publishes it to the Marketplace through Trusted Publishing (no token). An even minor version (0.2.x) is a release, an odd one (0.3.x) a pre-release.

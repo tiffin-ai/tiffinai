@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The VS Code extension is on the Visual Studio Marketplace as a pre-release, `tiffin-ai.tiffinai` 0.1.0, published from a `vscode-v*` tag by Trusted Publishing. The README says how to install it.
+- The VS Code extension is on the Visual Studio Marketplace: `tiffin-ai.tiffinai` 0.2.0 is its first release (0.1.0 was a pre-release), published from a `vscode-v*` tag by Trusted Publishing. An even minor version is a release, an odd one a pre-release. The README says how to install it.
 
 ## 0.12.0
 

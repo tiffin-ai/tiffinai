@@ -1,6 +1,7 @@
 name: Publish the VS Code extension
 
-# Push a tag such as vscode-v0.1.0 whose version matches extensions/vscode/package.json.
+# Push a tag such as vscode-v0.2.0 whose version matches extensions/vscode/package.json. As VS Code
+# suggests, an even minor version (0.2.x, 0.4.x) is a release and an odd one (0.3.x) a pre-release.
 # The Marketplace accepts it through Trusted Publishing: the publisher tiffin-ai has a policy for
 # this repository and this workflow file, so no token is stored anywhere.
 on:
@@ -28,8 +29,12 @@ jobs:
           [ "$GITHUB_REF_NAME" = "$want" ] || { echo "Tag $GITHUB_REF_NAME, but package.json says $want"; exit 1; }
       - run: npm ci
       - run: npm test
-      - name: Publish as a pre-release
-        run: >
-          npx vsce publish --oidc --pre-release --no-dependencies
-          --baseContentUrl https://github.com/tiffin-ai/tiffinai/blob/${GITHUB_REF_NAME}/extensions/vscode
-          --baseImagesUrl https://github.com/tiffin-ai/tiffinai/raw/${GITHUB_REF_NAME}/extensions/vscode
+      - name: Publish (a pre-release for an odd minor version)
+        run: |
+          minor="$(node -p "require('./package.json').version.split('.')[1]")"
+          pre=""
+          if [ $((minor % 2)) -eq 1 ]; then pre="--pre-release"; fi
+          echo "Publishing ${GITHUB_REF_NAME} ${pre:-as a release}"
+          npx vsce publish --oidc $pre --no-dependencies \
+            --baseContentUrl "https://github.com/tiffin-ai/tiffinai/blob/${GITHUB_REF_NAME}/extensions/vscode" \
+            --baseImagesUrl "https://github.com/tiffin-ai/tiffinai/raw/${GITHUB_REF_NAME}/extensions/vscode"
