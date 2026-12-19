@@ -1,5 +1,7 @@
 # Tiffin AI for VS Code
 
+![The rules view, a finding in the editor and the Problems panel, and the agent session view](media/screenshots/vscode-dark.png)
+
 Your project's rules in the editor, from the `tiffinai` command on your computer:
 
 - **Checks on the lines you add.** When you save, the file is checked with the project's rules, as `tiffinai check` does: only new lines count. Findings show in the editor and the Problems panel, with why the rule exists. A rule on trial is a warning; it blocks nothing. Click a finding's rule name to open the rule.
@@ -25,6 +27,10 @@ Nothing leaves your computer because of the extension itself. It talks to `tiffi
 - Ask for your permission in the middle of a request in the agent session. Claude Code refuses what would need it, and the session lists it. Use **Start Claude Code With the Right Model** for Claude Code's own prompts.
 - Offer quick fixes. A rule says what to do instead, not how to rewrite your code.
 
+## Accessibility
+
+Checked with axe-core inside VS Code in the dark, light and high-contrast themes: no WCAG 2.2 A or AA violations. What was and wasn't checked: [ACCESSIBILITY.md](ACCESSIBILITY.md).
+
 ## Development
 
 ```bash
@@ -32,6 +38,8 @@ cd extensions/vscode
 npm install
 npm test          # compiles, then runs the client and helper tests with node --test
 npm run package   # builds tiffinai-<version>.vsix
+npm run test:integration -- <workspace> <user-data-dir> <result.json>   # in a VS Code test build
+npm run screens -- <workspace> <user-data-dir> <folder>                  # screenshots and axe, three themes
 code --install-extension tiffinai-0.1.0.vsix
 ```
 

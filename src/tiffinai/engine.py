@@ -23,7 +23,7 @@ PROTOCOL = "1.0"
 MAX_MESSAGE = 1_000_000
 # JSON-RPC's own codes, and ours above -32000.
 PARSE, INVALID, NO_METHOD, BAD_PARAMS, INTERNAL = -32700, -32600, -32601, -32602, -32603
-NOT_READY, TOO_BIG, VERSION, CANCELLED, NOT_FOUND = -32001, -32002, -32003, -32004, -32005
+NOT_READY, TOO_BIG, VERSION, CANCELLED, NOT_FOUND, OVER_BUDGET = -32001, -32002, -32003, -32004, -32005, -32006
 
 
 class Failure(Exception):
@@ -261,12 +261,16 @@ class Engine:
 
         from .complexity import assess
         from .managed import Session
-        from .routing import read_limits
+        from .routing import learned_for, read_limits
 
         limits = read_limits(project=self.project)
         automatic = bool(params.get("auto")) and not params.get("model") and limits.mode != "locked"
+        set_up = self.project.has_rule_inputs
         session = Session(str(self.project.root), limits, lambda task: assess(task, protected=limits.protected),
-                          automatic=automatic, model=params.get("model"), effort=params.get("effort"))
+                          automatic=automatic, model=params.get("model"), effort=params.get("effort"),
+                          verify=str(params["verify"]) if params.get("verify") else None,
+                          auto_escalate=bool(params.get("autoEscalate")) and automatic,
+                          project=self.project if set_up else None, learned=learned_for(self.project, limits) if set_up else {})
         if self.runner:
             session.run = self.runner
         key = uuid.uuid4().hex
@@ -315,7 +319,12 @@ class Engine:
         return data
 
     def session_send(self, params: dict) -> dict:
+        from .routing import budget_left
+
         prompt = str(params["prompt"])
+        over = budget_left(self._session(params).limits)
+        if over and not params.get("override"):
+            raise Failure(OVER_BUDGET, " ".join(over) + " Send again with override to go on.")
         return self._streamed(params, lambda s, show: s.ask(prompt, show, params.get("model"), params.get("effort")))
 
     def session_escalate(self, params: dict) -> dict:

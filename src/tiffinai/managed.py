@@ -40,6 +40,11 @@ class Turn:
     usage: dict = field(default_factory=dict)
     billing: str = "unknown"
     error: str = ""
+    complexity: str = ""  # what routing made of the request
+    model_tier: str | None = None  # the tier it ran on, None if the user's own choice
+    verified: bool | None = None  # the user's check after it: None when there is none
+    outcome: str = "unchecked"  # routing.OUTCOMES: why it failed, when it did
+    escalated: bool = False  # this was a second try, one tier up
 
     @property
     def model_confirmed(self) -> bool:
@@ -116,20 +121,33 @@ class Session:
     session_id: str | None = None
     turns: list[Turn] = field(default_factory=list)
     escalated: set[int] = field(default_factory=set)
+    verify: str | None = None  # the user's check, run after each request: tests, a build
+    auto_escalate: bool = False  # after a failure that is the agent's, try once more one tier up
+    project: object = None  # where outcomes are recorded; None: nowhere
+    learned: dict = field(default_factory=dict)
+    check: Callable[[str, str], tuple[int, str]] | None = None  # runs ``verify``: (exit code, output)
+    home: object = None  # where spend is recorded (tests)
 
     def plan(self, prompt: str) -> tuple[Recommendation | None, str | None, str | None]:
         """The model and effort for this request: the recommendation within the limits, kept unless the tier changes."""
         if not self.automatic:
             return None, self.model, self.effort
-        rec = recommend(self.assess(prompt), "claude", self.limits, self.model, self.effort)
+        rec = recommend(self.assess(prompt), "claude", self.limits, self.model, self.effort, self.learned)
         if rec.keeps_selection:
             return rec, self.model, self.effort
         return rec, rec.model, rec.effort_value
 
-    def ask(self, prompt: str, show: Callable[[str], None] = lambda _t: None, model: str | None = None, effort: str | None = None) -> Turn:
+    def ask(self, prompt: str, show: Callable[[str], None] = lambda _t: None, model: str | None = None, effort: str | None = None,
+            escalated: bool = False) -> Turn:
         rec, chosen_model, chosen_effort = self.plan(prompt)
         model, effort = model or chosen_model, effort or chosen_effort
-        turn = Turn(prompt, model, effort, session_id=self.session_id)
+        before = self.spent()
+        turn = Turn(prompt, model, effort, session_id=self.session_id, escalated=escalated)
+        if escalated and self.turns:
+            turn.complexity = self.turns[-1].complexity  # the request it tries again
+        else:
+            turn.complexity = (rec.complexity if rec else self.assess(prompt)).tier
+        turn.model_tier = tier_of(model)
         try:
             read_events(self.run(claude_command(prompt, model, effort, self.session_id, self.executable), self.cwd), turn, show)
         except OSError as error:
@@ -139,7 +157,40 @@ class Session:
         if not turn.error:
             self.model, self.effort = turn.observed_model or model, effort
         self.turns.append(turn)
+        self._judge(turn)
+        self._remember(turn, self.spent() - before)
+        if self.auto_escalate and turn.outcome == "agent" and not escalated:
+            show("Tiffin AI: the check failed; trying once more, one tier up.")
+            self.escalate(show)
         return turn
+
+    def _judge(self, turn: Turn) -> None:
+        """Run the user's check, and say whose failure a failure is."""
+        if turn.error:
+            turn.outcome = classify(turn, None, "")
+            return
+        if not self.verify:
+            return
+        run = self.check or run_check
+        code, output = run(self.verify, self.cwd)
+        if code != 0 and not looks_environmental(code, output):
+            again, again_output = run(self.verify, self.cwd)  # a flaky test passes the second time
+            if again == 0:
+                turn.verified, turn.outcome = True, "flaky"
+                return
+            output = again_output
+        turn.verified = code == 0
+        turn.outcome = classify(turn, code, output)
+
+    def _remember(self, turn: Turn, cost: float) -> None:
+        try:
+            from .routing import add_spend, record_outcome
+
+            add_spend(cost, self.home)
+            if self.project is not None and turn.complexity:
+                record_outcome(self.project, turn.complexity, turn.model_tier, turn.outcome, turn.escalated, cost)
+        except Exception:  # noqa: BLE001 - numbers are never worth a broken session
+            pass
 
     def escalate(self, show: Callable[[str], None] = lambda _t: None) -> Turn | None:
         """Ask the last request again one model tier up, within the ceiling. Once per request; the work it did
@@ -155,7 +206,7 @@ class Session:
             return None
         self.escalated.add(len(self.turns) - 1)
         again = "The last attempt did not finish the request. Look at what is already done, then complete it:\n\n" + last.prompt
-        return self.ask(again, show, model=spec.models[MODEL_TIERS[up]], effort=last.requested_effort)
+        return self.ask(again, show, model=spec.models[MODEL_TIERS[up]], effort=last.requested_effort, escalated=True)
 
     def spent(self) -> float:
         """What the conversation cost so far at API list prices. A resumed conversation reports its total so far
@@ -167,10 +218,63 @@ class Session:
         return sum(latest.values())
 
 
-def launch_command(model: str | None, effort: str | None, task: str, executable: str = "claude") -> list[str]:
+ENVIRONMENTAL = (
+    "command not found", "is not recognized as an internal or external command", "no module named", "modulenotfounderror",
+    "cannot find module", "enoent", "no such file or directory", "connection refused", "could not resolve host",
+)
+PROVIDER = ("rate limit", "rate_limit", "overloaded", "authentication", "unauthorized", "quota", "billing")
+
+
+def looks_environmental(code: int | None, output: str) -> bool:
+    """A check that couldn't run, rather than one the work failed: a tool or a package missing, a network down."""
+    low = output.lower()
+    return code in (126, 127) or any(text in low for text in ENVIRONMENTAL)
+
+
+def classify(turn: Turn, code: int | None, output: str) -> str:
+    """Whose failure it is. Only "agent" is worth a more capable model; the rest would fail on any model."""
+    if turn.error:
+        low = turn.error.lower()
+        if "cancel" in low:
+            return "cancelled"
+        if any(text in low for text in PROVIDER) or low.startswith("could not start"):
+            return "provider"
+        return "agent"  # it ran out of turns, or stopped on an error of its own
+    if code is None:
+        return "unchecked"
+    if code == 0:
+        return "passed"
+    if looks_environmental(code, output):
+        return "environment"
+    if turn.denied:
+        return "permission"  # it was refused something it needed: the user's call, not a better model's
+    return "agent"
+
+
+def run_check(command: str, cwd: str) -> tuple[int, str]:
+    """The user's own check, as they typed it, in the project. Never the agent's or the repository's."""
+    try:
+        done = subprocess.run(command, shell=True, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20 * 60)
+    except subprocess.TimeoutExpired:
+        return 124, "the check took longer than 20 minutes"
+    return done.returncode, (done.stdout + done.stderr)[-4000:]
+
+
+def tier_of(model: str | None) -> str | None:
+    return next((tier for tier, name in AGENTS["claude"].models.items() if name == model), None)
+
+
+def launch_command(model: str | None, effort: str | None, task: str, executable: str = "claude", agent: str = "claude") -> list[str]:
+    """The agent's own interactive start with a model and effort, from the options its --help lists (checked:
+    claude 2.1.345, codex 0.179.0, copilot 1.0.129, opencode 1.19.6)."""
     cmd = [executable]
-    if model:
-        cmd += ["--model", model]
-    if effort:
-        cmd += ["--effort", effort]
-    return cmd + ([task] if task else [])
+    if agent == "codex":
+        cmd += (["-m", model] if model else []) + (["-c", f"model_reasoning_effort={effort}"] if effort else []) + ([task] if task else [])
+    elif agent == "copilot":
+        # Copilot's default model is "auto", which refuses an effort (checked, 1.0.129): an effort needs a named model.
+        cmd += (["--model", model, *(["--reasoning-effort", effort] if effort else [])] if model else []) + (["-i", task] if task else [])
+    elif agent == "opencode":
+        cmd += (["-m", model] if model else []) + (["--prompt", task] if task else [])  # it takes no effort at start
+    else:
+        cmd += (["--model", model] if model else []) + (["--effort", effort] if effort else []) + ([task] if task else [])
+    return cmd

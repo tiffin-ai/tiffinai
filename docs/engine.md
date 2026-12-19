@@ -22,8 +22,8 @@
 | `route/recommend` | `task`, `agent`, `model`, `effort`, `map` | the same as `tiffinai labs route --json` |
 | `providers/list` | | the same as `tiffinai labs providers --json` |
 | `doctor/run` | | the same as `tiffinai doctor --format json` |
-| `session/start` | `auto`, `model`, `effort` | `session` id |
-| `session/send` | `session`, `prompt` | the request's result (model asked for and confirmed, cost so far at API prices, refused actions); `session/event` notifications with `text` while it runs |
+| `session/start` | `auto`, `model`, `effort`, `verify` (your check command), `autoEscalate` | `session` id |
+| `session/send` | `session`, `prompt`, `override` (go on over budget) | the request's result (model asked for and confirmed, cost so far at API prices, refused actions); `session/event` notifications with `text` while it runs |
 | `session/escalate` | `session` | as `session/send`, the last request one tier up |
 | `session/close` | `session` | `resume`: the Claude Code session id, to go on with `claude --resume` |
 | `shutdown` | | stops running requests; the engine exits after answering |
@@ -42,3 +42,4 @@
 | -32003 | Another major protocol version |
 | -32004 | Cancelled |
 | -32005 | No such session |
+| -32006 | Over your daily or monthly budget (send again with `override`) |
