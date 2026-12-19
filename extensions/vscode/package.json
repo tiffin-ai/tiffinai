@@ -1,0 +1,214 @@
+{
+  "name": "tiffinai",
+  "displayName": "Tiffin AI",
+  "description": "Your project's rules in the editor: checks on the lines you add, the context agents get, and which model a task needs. Runs the tiffinai command on your computer.",
+  "version": "0.1.0",
+  "publisher": "tiffin-ai",
+  "license": "Apache-2.0",
+  "icon": "media/icon.png",
+  "homepage": "https://tiffinai.dev",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/tiffin-ai/tiffinai"
+  },
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "categories": [
+    "Linters",
+    "AI",
+    "Other"
+  ],
+  "keywords": [
+    "code review",
+    "rules",
+    "claude code",
+    "codex",
+    "agents"
+  ],
+  "main": "./out/src/extension.js",
+  "activationEvents": [
+    "workspaceContains:.context"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "Tiffin AI runs the tiffinai command in your project, so it waits until you trust the folder."
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "tiffinai",
+          "title": "Tiffin AI",
+          "icon": "media/mark.svg"
+        }
+      ]
+    },
+    "views": {
+      "tiffinai": [
+        {
+          "id": "tiffinai.rules",
+          "name": "Project rules"
+        },
+        {
+          "type": "webview",
+          "id": "tiffinai.session",
+          "name": "Agent session"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "tiffinai.rules",
+        "contents": "No Tiffin AI rules here yet.\n[Preview what init adds](command:tiffinai.previewInit)\n[Create a rule](command:tiffinai.createRule)\n[See a rule catch a mistake](command:tiffinai.demo)"
+      }
+    ],
+    "commands": [
+      {
+        "command": "tiffinai.checkFile",
+        "title": "Check File",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.checkContribution",
+        "title": "Check Contribution",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.inspectContext",
+        "title": "Inspect Context",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.explainRouting",
+        "title": "Explain Routing Decision",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.startSession",
+        "title": "Start Managed Session",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.launchClaude",
+        "title": "Start Claude Code With the Right Model",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.createRule",
+        "title": "Create Rule",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.ruleFromSelection",
+        "title": "Create Rule From Selection",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.replayRule",
+        "title": "Replay Rule on Past Commits",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.initProject",
+        "title": "Initialize Project",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.previewInit",
+        "title": "Preview Initialization",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.demo",
+        "title": "Run the Demo",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.doctor",
+        "title": "Run Doctor",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.showUsage",
+        "title": "Show Usage",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.refreshRules",
+        "title": "Refresh",
+        "category": "Tiffin AI",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "tiffinai.openSettings",
+        "title": "Open Settings",
+        "category": "Tiffin AI"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "tiffinai.ruleFromSelection",
+          "when": "editorHasSelection",
+          "group": "tiffinai@1"
+        },
+        {
+          "command": "tiffinai.checkFile",
+          "group": "tiffinai@2"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "tiffinai.refreshRules",
+          "when": "view == tiffinai.rules",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "tiffinai.replayRule",
+          "when": "view == tiffinai.rules && viewItem == checked",
+          "group": "inline"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Tiffin AI",
+      "properties": {
+        "tiffinai.executable": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Full path to the tiffinai command. Leave empty to use the one on your PATH. Only your own settings can set this, never a workspace's."
+        },
+        "tiffinai.checkOnSave": {
+          "type": "boolean",
+          "default": true,
+          "description": "Check a file with the project's rules when you save it. Only its new lines count, as with tiffinai check."
+        },
+        "tiffinai.statusBar": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show Tiffin AI's state in the status bar."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p .",
+    "test": "tsc -p . && node --test out/test/client.test.js",
+    "package": "tsc -p . && vsce package --no-dependencies",
+    "test:integration": "tsc -p . && node test/run-integration.js"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/vscode": "1.95.0",
+    "@vscode/test-electron": "4.0.0",
+    "@vscode/vsce": "4.1.1",
+    "typescript": "5.9.3"
+  }
+}
