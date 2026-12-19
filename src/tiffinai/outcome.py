@@ -61,7 +61,8 @@ from .install import add_hook, merge_json
 from .project import CACHE_DIR, CONTEXT_DIR, CONTEXT_HEADER, Project, run_git
 from .report import analyse
 from .route import build_context
-from .settings import configure_auto_import, set_map_with_prompts
+from .route import DELIVERIES
+from .settings import configure_auto_import, set_delivery, set_map_with_prompts
 from .text import estimate_tokens
 
 MCP_SERVER = "mcp__tiffinai"  # all of its tools, in a permission rule
@@ -82,6 +83,9 @@ class Condition:
     tiffin: bool  # add Tiffin AI: rules from .context/, the learned history, hooks and the MCP server
     label: str
     design: str  # the condition's id in the design doc's experiment table
+    delivery: str = "legacy"  # `tiffinai settings delivery` in the Tiffin AI copy
+    enforce: bool = False  # the benchmark's own rule checks are installed as blocking checks
+    map: bool | None = None  # the starting map with the prompt, whatever the eval's option; None: the option
 
 
 CONDITIONS = {
@@ -91,6 +95,12 @@ CONDITIONS = {
         Condition("tiffin", False, True, "Tiffin AI", "C4"),
         Condition("full+tiffin", True, True, "full file + Tiffin AI", "C2"),
         Condition("none", False, False, "no context file", "C0"),
+        # One thing at a time on top of the repo's own instructions:
+        Condition("full+checks", True, True, "full file + checks only", "C5", "enforcement-only", True, False),
+        Condition("full+minimal", True, True, "full file + minimal guidance", "C6", "minimal", False, False),
+        Condition("full+balanced", True, True, "full file + balanced guidance", "C7", "balanced", False, False),
+        Condition("full+map", True, True, "full file + map only", "C8", "enforcement-only", False, True),
+        Condition("full+tiffin+checks", True, True, "full file + balanced + checks", "C9", "balanced", True, None),
     )
 }
 DEFAULT_CONDITIONS = ("full", "tiffin")
@@ -354,7 +364,7 @@ class Setup:
 
 def prepare(
     copy: Project, condition: Condition, context_src: Path, task: Task, mcp_config: Path, python: str, external: bool = False,
-    with_map: bool = False,
+    with_map: bool = False, checks: tuple = (),
 ) -> Setup:
     """Give the copy what ``condition`` gets, and write its MCP config to ``mcp_config``. ``with_map``: the
     Tiffin AI conditions get the starting map with the prompt.
@@ -397,14 +407,18 @@ def prepare(
         if not external:
             _remove_tree(copy.context_dir)
             shutil.copytree(context_src, copy.context_dir)
+        with_map = with_map if condition.map is None else condition.map
         set_map_with_prompts(copy, with_map)
+        set_delivery(copy, condition.delivery)
+        if condition.enforce:
+            write_checks(copy, checks)
         result = build_rules(copy)
         if result.errors:
             setup.error = "the rules did not build: " + "; ".join(str(e) for e in result.errors[:3])
             return setup
         with Index(copy.db_path) as index:
             learn_history(copy, index)
-            context = build_context(copy, index, task.prompt, with_map=with_map, guess_files=False, agent="claude")
+            context = build_context(copy, index, task.prompt, with_map=with_map, guess_files=False, agent="claude", delivery=DELIVERIES[condition.delivery])
         setup.map_files = [e.path for e in context.map]
         setup.context_tokens = context.tokens
 
@@ -420,6 +434,18 @@ def prepare(
         servers["tiffinai"] = {"command": python, "args": ["-m", "tiffinai", "serve"]}
     mcp_config.write_text(json.dumps({"mcpServers": servers}, indent=2), encoding="utf-8")
     return setup
+
+
+def write_checks(copy: Project, checks: tuple) -> None:
+    """The benchmark's rules as blocking checks, so the hooks correct the agent while it works. The same rules
+    score the run afterwards: this is what separates checking during the work from scoring after it."""
+    import yaml
+
+    folder = copy.context_dir / "rules"
+    folder.mkdir(parents=True, exist_ok=True)
+    for rule_id, says, files, forbid in checks:
+        meta = {"id": f"bench-{rule_id}", "paths": list(files), "enforce": {"kind": "grep", "pattern": forbid, "message": says}}
+        (folder / f"bench-{rule_id}.md").write_text(f"---\n{yaml.safe_dump(meta, sort_keys=False)}---\n{says}\n", encoding="utf-8")
 
 
 # --- running the agent ---------------------------------------------------------------------------
@@ -644,6 +670,8 @@ class Options:
     external: bool = False  # someone else's repo: see ``prepare``
     image: str = ""  # the Docker image that judged the runs, for external repos
     map: bool = False  # Tiffin AI sends its starting map with the prompt
+    # The benchmark's checkable rules, (id, says, files, forbid pattern): conditions with ``enforce`` get them as checks.
+    checks: tuple = ()
     claude: str = "claude"
     python: str = sys.executable
 
@@ -686,7 +714,7 @@ def run_one(
     try:
         copy = make_copy(project, task.hash + "^", copy_dir, opts.external)
         mcp_config = work / f"{slug}.mcp.json"
-        setup = prepare(copy, condition, project.context_dir, task, mcp_config, opts.python, opts.external, opts.map)
+        setup = prepare(copy, condition, project.context_dir, task, mcp_config, opts.python, opts.external, opts.map, opts.checks)
         result.removed, result.map_files, result.context_tokens = setup.removed, setup.map_files, setup.context_tokens
         if setup.error:
             result.error = setup.error
