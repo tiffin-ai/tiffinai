@@ -56,6 +56,20 @@ Shows what Tiffin AI itself adds to your sessions: what a new session would get,
 
 To compare two versions of Tiffin AI on the same made-up sessions, see [benchmarks/README.md](../benchmarks/README.md#what-tiffin-ai-adds-itself).
 
+## Hook times
+
+```bash
+tiffinai labs profile hooks            # 10 runs of each hook on this project
+tiffinai labs profile hooks -n 50 --json
+tiffinai labs profile startup          # what the hooks load as they start
+```
+
+Claude Code waits for each hook. `profile hooks` runs them as it does, as new processes, on a made-up short session: a prompt, reading a file, an edit that changes nothing, and stopping. For each hook it shows the median, 95th percentile, fastest and slowest time (99th percentile from 100 runs), how much of it was Tiffin AI's own work and how much was starting Python, how many git processes and SQLite statements it took, and how much it sent the agent. Then the steps that took longest inside Tiffin AI.
+
+`--prompt` sets the task and `--file` the file it reads; by default it picks a file one of your rules covers. The report holds times, counts and sizes, never the prompt, paths or rules. The runs' session files are removed afterwards, which rule notices had been said is put back, and the edits are not counted for `tiffinai rework`.
+
+Times depend on the computer: compare runs made on the same one. Setting `TIFFINAI_PROFILE=<file>` makes any hook or command add its own steps to that file as one JSON line.
+
 ## Reports
 
 `tiffinai labs report` shows where the tokens of your latest Claude Code session went. `tiffinai labs report --all` adds up every session of a project, and compares the work before Claude's first edit for prompts with and without the starting map. Sessions started in a folder above the project are counted with `--include-parents`, and `--days 30 --json` gives the last 30 days as JSON.

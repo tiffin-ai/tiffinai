@@ -7,37 +7,49 @@ command line takes longer than the hooks' own work, so they skip it.
 from __future__ import annotations
 
 import sys
+from typing import Callable
+
+from .profiling import step
+
+
+def _hook(args: list[str]) -> Callable[[], int] | None:
+    """The function for a hook command, loading only its own module."""
+    if args == ["hook", "prompt"]:
+        from .hooks import prompt_hook
+
+        return prompt_hook
+    if args == ["hook", "post-edit"]:
+        from .hooks import file_hook
+
+        return file_hook
+    if args == ["hook", "subagent-start"]:
+        from .hooks import helper_hook
+
+        return helper_hook
+    if args == ["hook", "stop"]:
+        from .hooks import stop_hook
+
+        return stop_hook
+    if args == ["hook", "codex-prompt"]:
+        from .hooks import prompt_hook
+
+        return lambda: prompt_hook(agent="codex")
+    if args == ["hook", "codex-stop"]:
+        from .hooks import codex_stop_hook
+
+        return codex_stop_hook
+    if len(args) == 2 and args[0] == "hook" and not args[1].startswith("-"):
+        # A hook from a newer version, committed by a teammate who upgraded first. An error here would
+        # reach the agent, and exit 2 would block it: a hook this version doesn't know does nothing.
+        return lambda: 0
+    return None
 
 
 def main() -> None:
-    if sys.argv[1:] == ["hook", "prompt"]:
-        from .hooks import prompt_hook
-
-        sys.exit(prompt_hook())
-    if sys.argv[1:] == ["hook", "post-edit"]:
-        from .hooks import file_hook
-
-        sys.exit(file_hook())
-    if sys.argv[1:] == ["hook", "subagent-start"]:
-        from .hooks import helper_hook
-
-        sys.exit(helper_hook())
-    if sys.argv[1:] == ["hook", "stop"]:
-        from .hooks import stop_hook
-
-        sys.exit(stop_hook())
-    if sys.argv[1:] == ["hook", "codex-prompt"]:
-        from .hooks import prompt_hook
-
-        sys.exit(prompt_hook(agent="codex"))
-    if sys.argv[1:] == ["hook", "codex-stop"]:
-        from .hooks import codex_stop_hook
-
-        sys.exit(codex_stop_hook())
-    if len(sys.argv) == 3 and sys.argv[1] == "hook" and not sys.argv[2].startswith("-"):
-        # A hook from a newer version, committed by a teammate who upgraded first. An error here would
-        # reach the agent, and exit 2 would block it: a hook this version doesn't know does nothing.
-        sys.exit(0)
+    with step("import"):
+        hook = _hook(sys.argv[1:])
+    if hook is not None:
+        sys.exit(hook())
 
     from .cli import main as command_line
 

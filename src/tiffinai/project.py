@@ -7,6 +7,8 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from .profiling import count, step
+
 CONTEXT_DIR = ".context"
 CACHE_DIR = ".tiffinai"
 CORE_FILE = "core.md"
@@ -16,7 +18,18 @@ MAP_HEADER = "Files most likely to matter for this task"  # and finding this in 
 
 def run_git(root: Path, *args: str, check: bool = False) -> str:
     """Run a git command in ``root`` and return stdout ('' if git fails and check is False)."""
-    proc = subprocess.run(
+    count("git")
+    with step("git"):
+        proc = _git_text(root, args)
+    if proc.returncode != 0:
+        if check:
+            raise RuntimeError(f"git {' '.join(args)} failed: {proc.stderr.strip()}")
+        return ""
+    return proc.stdout
+
+
+def _git_text(root: Path, args: tuple[str, ...]) -> subprocess.CompletedProcess:
+    return subprocess.run(
         ["git", *args],
         cwd=root,
         stdin=subprocess.DEVNULL,  # never the MCP server's stdin: on Windows, inheriting it can hang the call
@@ -25,16 +38,13 @@ def run_git(root: Path, *args: str, check: bool = False) -> str:
         encoding="utf-8",
         errors="replace",
     )
-    if proc.returncode != 0:
-        if check:
-            raise RuntimeError(f"git {' '.join(args)} failed: {proc.stderr.strip()}")
-        return ""
-    return proc.stdout
 
 
 def git_bytes(root: Path, *args: str, check: bool = False, send: bytes = b"") -> bytes:
     """``run_git`` for output that must arrive exactly as git wrote it, such as the lines of a file."""
-    proc = subprocess.run(["git", *args], cwd=root, input=send, capture_output=True)
+    count("git")
+    with step("git"):
+        proc = subprocess.run(["git", *args], cwd=root, input=send, capture_output=True)
     if proc.returncode != 0:
         if check:
             raise RuntimeError(f"git {' '.join(args[:6])} failed: {proc.stderr.decode('utf-8', 'replace').strip()}")

@@ -379,9 +379,12 @@ def _inputs(project: Project, index: Index | None = None, remember: bool = True)
         names, inputs.listed = saved["sources"], saved["listed"]
     else:
         from .importer import find_sources
+        from .profiling import count, step
 
-        inputs.tracked = project.tracked_files()
-        names, inputs.listed = find_sources(project, inputs.tracked), provenance.digest("\n".join(inputs.tracked))
+        count("instruction files listed")
+        with step("list instruction files"):
+            inputs.tracked = project.tracked_files()
+            names, inputs.listed = find_sources(project, inputs.tracked), provenance.digest("\n".join(inputs.tracked))
         if stamp and remember:
             try:
                 index.set_meta(LISTING, json.dumps({"stamp": stamp, "sources": names, "listed": inputs.listed}))
