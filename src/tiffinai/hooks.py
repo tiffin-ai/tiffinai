@@ -485,6 +485,8 @@ def stop_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr, stdout: Te
         from .chunk import WHOLE_KINDS
         from .contribution import make_plan, run_plan
 
+        if not _any_rule(project, lambda c: c.enforced and c.kind in WHOLE_KINDS):
+            return 0  # nothing to judge the change by: no need to ask git what changed
         turn, edited = turn_edits(project, event.get("session_id"))
         with step("contribution plan"):
             plan = make_plan(project)
@@ -517,6 +519,16 @@ def stop_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr, stdout: Te
             sent.close()
 
 
+def _any_rule(project: Project, wanted, or_rejected: bool = False) -> bool:
+    """Whether a rule the index holds is ``wanted``, or with ``or_rejected`` a rule file couldn't be read. The
+    index has every rule the files have, so without one there, a contribution plan would find none."""
+    from .compile import refresh_rules, rejected_rules
+
+    with step("rules first"), Index(project.db_path) as index:
+        refresh_rules(project, index)
+        return any(wanted(c) for c in index.all_chunks()) or (or_rejected and bool(rejected_rules(index)))
+
+
 def codex_stop_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> int:
     """Show contribution findings at the end of a Codex turn, including shell edits."""
     try:
@@ -528,6 +540,8 @@ def codex_stop_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> i
             return 0
         from .contribution import make_plan, permission, run_plan, to_text
 
+        if not _any_rule(project, lambda c: c.enforced, or_rejected=True):
+            return 0
         plan = make_plan(project)
         if not plan.enforced or not plan.changes:
             return 0

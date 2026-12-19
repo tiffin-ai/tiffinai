@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -28,7 +27,9 @@ def run_git(root: Path, *args: str, check: bool = False) -> str:
     return proc.stdout
 
 
-def _git_text(root: Path, args: tuple[str, ...]) -> subprocess.CompletedProcess:
+def _git_text(root: Path, args: tuple[str, ...]):
+    import subprocess  # loaded only when git runs: most hooks never start it
+
     return subprocess.run(
         ["git", *args],
         cwd=root,
@@ -42,6 +43,8 @@ def _git_text(root: Path, args: tuple[str, ...]) -> subprocess.CompletedProcess:
 
 def git_bytes(root: Path, *args: str, check: bool = False, send: bytes = b"") -> bytes:
     """``run_git`` for output that must arrive exactly as git wrote it, such as the lines of a file."""
+    import subprocess
+
     count("git")
     with step("git"):
         proc = subprocess.run(["git", *args], cwd=root, input=send, capture_output=True)
@@ -96,6 +99,9 @@ class Project:
         nearest = next((folder for folder in (start_path, *start_path.parents) if _has_git(folder)), None)
         if nearest and _set_up(nearest):
             return cls(nearest)
+        if nearest in (start_path, None) and not ({"GIT_DIR", "GIT_WORK_TREE"} & os.environ.keys()):
+            # The top of a checkout, or no checkout at all: git's answer is known without starting it.
+            return cls(start_path)
         top = run_git(start_path, "rev-parse", "--show-toplevel").strip()
         return cls(Path(top).resolve() if top else start_path)
 

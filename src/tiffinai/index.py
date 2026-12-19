@@ -26,6 +26,8 @@ CREATE TABLE IF NOT EXISTS cochange (
 );
 """
 
+SCHEMA_VERSION = 1  # raise it when SCHEMA changes, so that indexes made before get the change
+
 
 @dataclass
 class CommitHit:
@@ -48,7 +50,9 @@ class Index:
             self.db.set_trace_callback(lambda sql: count("sqlite " + sql.lstrip().split(None, 1)[0].lower()) if sql.strip() else None)
         try:
             with step("sqlite schema"):
-                self.db.executescript(SCHEMA)
+                # Each hook opens the index: one cheap read tells it the tables are there already.
+                if self.db.execute("PRAGMA user_version").fetchone()[0] < SCHEMA_VERSION:
+                    self.db.executescript(SCHEMA + f"PRAGMA user_version = {SCHEMA_VERSION};")
         except Exception:
             self.db.close()
             raise

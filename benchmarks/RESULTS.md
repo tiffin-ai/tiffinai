@@ -35,6 +35,23 @@ tiffinai 0.10.0 working tree (the 0.11.0 changes), Python 3.12.14, Windows 11 (1
 
 With 20 runs, p95 and p99 are close to the slowest run, not true percentiles. Process start and Git dominate on Windows: the hooks skip loading the command line (`main.py`), which is why they are about half as long as `--version`. Not measured: Linux and macOS, large repositories (10,000+ files), memory use, MCP server start-up. Those are the next runs to do.
 
+### Hook work since 0.11.0 (`tiffinai labs profile hooks`)
+
+```bash
+tiffinai labs profile hooks -n 8       # in this repository, and in a git worktree of it
+```
+
+Medians of 8 runs on the machine above (2026-12-19), before and after the changes that skip work whose answer is known: the stop hook asks git nothing when no rule is about the whole change, a worktree remembers its instruction files as a checkout does, finding the project doesn't start git at the top of a checkout, and the hooks load less. "Inside" is Tiffin AI's own time, without starting Python, which varied between the two runs (132 ms before, 113 ms after), so compare it first. This repository has 204 files, 14 rules, 4 with checks, none about the whole change.
+
+| Hook | Checkout before | after | Worktree before | after | git processes before → after |
+| --- | ---: | ---: | ---: | ---: | --- |
+| prompt | 508 ms (282 inside) | 407 ms (228) | 599 ms (379) | 399 ms (224) | worktree 1 → 0 |
+| read | 452 ms (247) | 376 ms (192) | 584 ms (355) | 371 ms (181) | worktree 1 → 0 |
+| edit | 668 ms (436) | 557 ms (379) | 871 ms (657) | 660 ms (464) | 4-5 → 4 |
+| stop | 1,090 ms (860) | 352 ms (176) | 1,050 ms (815) | 366 ms (195) | 7 → 0 |
+
+What is left is mostly starting Python (110-130 ms here) and loading Tiffin AI's code (about 140 ms, most of it Python's own `dataclasses`, `json`, `re`, `pathlib` and `sqlite3`). The edit hook's git processes stay: it compares the file with the last commit, and keeps lines removed elsewhere so moved code isn't taken for new code. The spec's targets (prompt under 150 ms, read under 75 ms) can't be met by a hook that starts Python at all; a long-running helper process could get closer, and is not built.
+
 **Time to a first result.** `uv tool install tiffinai` then `tiffinai demo`: the demo's first finding prints within its 5-6 seconds here. The install time depends on the network and uv's cache, and was not measured.
 
 ## File prediction (the map)

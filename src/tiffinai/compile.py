@@ -348,13 +348,33 @@ class _Inputs:
         return provenance.digest(json.dumps([_fingerprint(self.rules), _fingerprint(self.sources), self.listed, sorted(self.links.items())]))
 
 
+def _git_dir(root: Path) -> Path | None:
+    """The folder that holds this checkout's git index: .git itself, or for a worktree or submodule the folder
+    its .git file names. None where that can't be told."""
+    if "GIT_DIR" in os.environ:
+        return None
+    git = root / ".git"
+    if git.is_dir():
+        return git
+    try:
+        first = git.read_text(encoding="utf-8", errors="replace").splitlines()[0]
+    except (OSError, IndexError):
+        return None
+    if not first.startswith("gitdir:"):
+        return None
+    folder = Path(first.removeprefix("gitdir:").strip())
+    folder = folder if folder.is_absolute() else root / folder
+    return folder if folder.is_dir() else None
+
+
 def _listing_stamp(project: Project) -> list[int] | None:
     """What changes when instruction files may have come or gone: git's index, and the folders where they are kept.
-    None where that can't be told, such as in a worktree, whose index is elsewhere."""
-    if not (project.root / ".git").is_dir():
+    None where that can't be told."""
+    git_dir = _git_dir(project.root)
+    if git_dir is None:
         return None
     stamp = []
-    for path in (project.root / ".git" / "index", project.root, project.root / ".claude" / "rules", project.root / ".cursor" / "rules"):
+    for path in (git_dir / "index", project.root, project.root / ".claude" / "rules", project.root / ".cursor" / "rules"):
         try:
             stamp.append(path.stat().st_mtime_ns)
         except FileNotFoundError:

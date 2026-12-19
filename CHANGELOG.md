@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The hooks do less: the stop hook asks git nothing when no rule is about the change as a whole (about 1 s less on Windows), a git worktree remembers its instruction files as a checkout does instead of listing every file on each hook, finding the project doesn't start git at the top of a checkout, and the hooks load fewer modules. Measured with `tiffinai labs profile`; see benchmarks/RESULTS.md.
 - `tiffinai labs profile hooks` times the hooks on your project as Claude Code runs them, and shows where the time goes: starting Python, loading Tiffin AI, finding the project, git processes, SQLite statements and each step, with median, p95, fastest and slowest. `tiffinai labs profile startup` lists what the hooks load. Nothing private is in the report, and the runs leave nothing behind. Any hook or command writes its steps to a file when `TIFFINAI_PROFILE` names one.
 
 ## 0.11.0
