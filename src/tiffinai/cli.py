@@ -1149,7 +1149,7 @@ def _route_for(project, task: str):
 @labs_app.command("launch")
 def launch_command_cli(
     task: str = typer.Argument("", help="The task to start with. Leave it out to choose the model for a session you describe later."),
-    agent: str = typer.Option("claude", "--agent", help="claude (checked) or codex (from its docs, not checked here)."),
+    agent: str = typer.Option("claude", "--agent", help="claude, codex, copilot or opencode. Options checked against each one's --help."),
     yes: bool = typer.Option(False, "--yes", "-y", help="Start without asking."),
 ) -> None:
     """Start the agent as usual, with the model and effort the task needs. Everything after that is the agent's own."""
@@ -1166,10 +1166,7 @@ def launch_command_cli(
     limits, assessment = _route_for(project, task or "start a session")
     rec = recommend(assessment, agent, limits)
     spec = AGENTS[agent]
-    if agent == "codex":
-        cmd = [spec.command] + (["--model", rec.model] if rec.model else []) + (["-c", f"model_reasoning_effort={rec.effort_value}"] if rec.effort_value else []) + ([task] if task else [])
-    else:
-        cmd = launch_command(rec.model, rec.effort_value, task, spec.command)
+    cmd = launch_command(rec.model, rec.effort_value, task, spec.command, agent)
     typer.echo(routing_text(rec, limits).replace("  Recommendation only: nothing was changed.", ""))
     typer.echo("  Will run: " + " ".join(c if " " not in c else f'"{c}"' for c in cmd))
     if not shutil.which(spec.command):
@@ -1186,6 +1183,8 @@ def session_command(
     model: Optional[str] = typer.Option(None, "--model", help="Lock this model for every request."),
     effort: Optional[str] = typer.Option(None, "--effort", help="Lock this effort."),
     budget: Optional[float] = typer.Option(None, "--budget-usd", min=0, help="Ask before going on once the conversation has cost this much at API prices."),
+    verify: Optional[str] = typer.Option(None, "--verify", help="Your check, run after each request, such as \"pytest -q\". A failure that is the agent's can be tried again higher."),
+    auto_escalate: bool = typer.Option(False, "--auto-escalate", help="After a failed check that is the agent's, try once more one tier up, within your ceiling."),
 ) -> None:
     """A Claude Code conversation where each request can get the model it needs. Experimental.
 
@@ -1208,8 +1207,12 @@ def session_command(
     def assessor(task: str):
         return assess_in(project, index, task, limits.protected) if index else assess(task, protected=limits.protected)
 
+    from .routing import budget_left, learned_for
+
     automatic = (auto or limits.mode == "automatic") and not model and limits.mode != "locked"
-    session = Session(str(project.root), limits, assessor, automatic=automatic, model=model, effort=effort)
+    session = Session(str(project.root), limits, assessor, automatic=automatic, model=model, effort=effort, verify=verify,
+                      auto_escalate=auto_escalate and automatic, project=project if project.has_rule_inputs else None,
+                      learned=learned_for(project, limits) if project.has_rule_inputs else {})
     typer.echo(f"Tiffin AI session with Claude Code. Routing: {'automatic' if automatic else 'asks before changing' if not model else 'locked to ' + model}. /quit to end.")
     try:
         while True:
@@ -1232,6 +1235,9 @@ def session_command(
                 session.model, session.automatic = prompt.split(None, 1)[1], False
                 typer.echo(f"Locked to {session.model}.")
                 continue
+            over = budget_left(limits)
+            if over and not typer.confirm(" ".join(over) + " Go on anyway?", default=False):
+                break
             if budget is not None and session.spent() >= budget and not typer.confirm(
                 f"This conversation has cost ${session.spent():.2f} at API prices, over your ${budget:.2f}. Go on?", default=False):
                 break
@@ -1255,6 +1261,8 @@ def session_command(
                 facts.append("refused, needs your permission: " + ", ".join(dict.fromkeys(turn.denied)))
             if turn.error:
                 facts.append(f"error: {turn.error}")
+            if turn.verified is not None:
+                facts.append("check passed" if turn.verified else f"check failed ({turn.outcome})")
             typer.echo("(" + "; ".join(facts) + ")")
     finally:
         if index is not None:
@@ -1263,24 +1271,38 @@ def session_command(
         typer.echo(f"\nTo go on in Claude Code itself: claude --resume {session.session_id}")
 
 
+@labs_app.command("engine")
+def engine_command() -> None:
+    """Serve Tiffin AI to an editor over stdin and stdout (JSON-RPC 2.0, one message per line). For the VS Code extension."""
+    from .engine import Engine
+
+    # Protocol messages are UTF-8 whatever the console's code page; one per line, \n only.
+    sys.stdin.reconfigure(encoding="utf-8", errors="replace")
+    sys.stdout.reconfigure(encoding="utf-8", newline="\n")
+    Engine(_project()).serve()
+
+
 @routing_app.command("show")
 def routing_show(as_json: bool = typer.Option(False, "--json")) -> None:
     """Your routing limits (from your home folder) and the paths treated as sensitive."""
     from .routing import read_limits
 
     limits = read_limits(project=_project())
-    data = {"mode": limits.mode, "max_model": limits.max_model, "max_effort": limits.max_effort, "protected_paths": limits.protected}
+    data = {"mode": limits.mode, "max_model": limits.max_model, "max_effort": limits.max_effort, "protected_paths": limits.protected,
+            "budget_daily": limits.budget_daily, "budget_monthly": limits.budget_monthly, "learning": limits.learning}
     if as_json:
         typer.echo(json.dumps(data, indent=2))
         return
+    money = lambda v: f"${v:.2f} at API prices" if v is not None else "none"  # noqa: E731
     typer.echo(f"mode        {limits.mode}\nmax model   {limits.max_model}\nmax effort  {limits.max_effort}\nprotected   {', '.join(limits.protected)}")
+    typer.echo(f"budgets     {money(limits.budget_daily)} a day, {money(limits.budget_monthly)} a month (sessions Tiffin AI starts)\nlearning    {'on' if limits.learning else 'off'}")
     typer.echo(f"\nKept in {own_file()}. A project can add protected paths in .context/settings.json, nothing else.")
 
 
 @routing_app.command("set")
 def routing_set(
-    key: str = typer.Argument(..., help="mode, max-model or max-effort."),
-    value: str = typer.Argument(..., help="mode: off, advisory, shadow, automatic or locked; max-model: economy, standard, advanced or maximum; max-effort: minimal to max."),
+    key: str = typer.Argument(..., help="mode, max-model, max-effort, budget-daily, budget-monthly or learning."),
+    value: str = typer.Argument(..., help="mode: off, advisory, shadow, automatic or locked; max-model: economy, standard, advanced or maximum; max-effort: minimal to max; budgets: US dollars or off; learning: on or off."),
 ) -> None:
     """Change one of your routing limits. They are yours: kept in your home folder, for every project."""
     from .routing import set_limit
@@ -1618,6 +1640,7 @@ def bench_run(
             opts = outcome.Options(
                 conditions=tuple(names), repeats=repeat, max_turns=max_turns, model=model, timeout_s=timeout * 60,
                 external=True, image=bench.image_name(repo), map=with_map,
+                checks=tuple((r.id, r.says, tuple(r.files), r.forbid.pattern) for r in bench.load_rule_checks(repo) if r.forbid),
             )
             runs = len(tasks) * len(names) * repeat
         plans.append((repo, project, tasks, opts, saved, runs))
