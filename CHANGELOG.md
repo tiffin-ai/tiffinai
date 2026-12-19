@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `tiffinai labs bench`: the `full+tiffin` condition now starts as `tiffinai init` leaves a repo. The repo's instruction files stay, and automatic import sends only what the agent doesn't already load. Before, they were also copied into `.context/`, so every rule in them went to the agent a second time: on Saleor, 86% of what the hooks sent. The `tiffin` condition, which removes the files, still imports them. The size the prompt hook adds is now estimated for Claude Code, as the hook sends it.
+
 ## 0.11.0
 
 - `tiffinai demo` shows the checker at work without a project: in a temporary folder it makes a small repository with two rules, writes a change that calls `datetime.now()` where the project asks for `clock.now()`, runs the same checker as `tiffinai check` (the file, the line, the message and why), fixes it and checks again; then the same for a model change without its migration. It needs Git, and no agent, model, network or setup; it says that the edits are written by the demo, not by an agent. Your settings and Git configuration are not used, and the folder is removed afterwards (`--keep` keeps it). Exit 0 when every step came out as expected.
