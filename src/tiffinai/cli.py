@@ -1097,6 +1097,95 @@ def profile_startup_command(
         typer.echo(f"  {name[:47]:48}{own_us / 1000:>7.1f}ms{cum / 1000:>12.1f}ms")
 
 
+routing_app = typer.Typer(help="Your routing limits, and what shadow routing recorded.", no_args_is_help=True)
+labs_app.add_typer(routing_app, name="routing")
+
+
+@labs_app.command("route")
+def route_command(
+    task: str = typer.Argument(..., help="The task, as you would give it to the agent."),
+    agent: str = typer.Option("claude", "--agent", help="The agent that would do it: claude, or another name for advice only."),
+    model: Optional[str] = typer.Option(None, "--model", help="The model you selected, to show what would be kept."),
+    effort: Optional[str] = typer.Option(None, "--effort", help="The effort you selected."),
+    use_map: bool = typer.Option(True, "--map/--no-map", help="Use the map's guesses as the task's files."),
+    as_json: bool = typer.Option(False, "--json", help="Print the recommendation as JSON."),
+) -> None:
+    """Which model and effort a task needs, within your limits. Worked out on this computer; nothing is changed."""
+    from .complexity import assess, assess_in
+    from .routing import read_limits, recommend
+    from .routing import to_text as routing_text
+
+    project = _project()
+    limits = read_limits(project=project)
+    if project.has_rule_inputs:
+        with _index(project, need_chunks=False) as index:
+            assessment = assess_in(project, index, task, limits.protected, use_map=use_map)
+    else:
+        assessment = assess(task, protected=limits.protected)
+    result = recommend(assessment, agent, limits, model, effort)
+    typer.echo(json.dumps(result.to_json(), indent=2) if as_json else routing_text(result, limits))
+
+
+@labs_app.command("providers")
+def providers_command(as_json: bool = typer.Option(False, "--json", help="Print it as JSON.")) -> None:
+    """Which coding agents are installed here, and what Tiffin AI knows about giving each a model and effort."""
+    from .providers import detect, to_text as providers_text
+
+    found = detect()
+    typer.echo(json.dumps([p.to_json() for p in found], indent=2) if as_json else providers_text(found))
+
+
+@routing_app.command("show")
+def routing_show(as_json: bool = typer.Option(False, "--json")) -> None:
+    """Your routing limits (from your home folder) and the paths treated as sensitive."""
+    from .routing import read_limits
+
+    limits = read_limits(project=_project())
+    data = {"mode": limits.mode, "max_model": limits.max_model, "max_effort": limits.max_effort, "protected_paths": limits.protected}
+    if as_json:
+        typer.echo(json.dumps(data, indent=2))
+        return
+    typer.echo(f"mode        {limits.mode}\nmax model   {limits.max_model}\nmax effort  {limits.max_effort}\nprotected   {', '.join(limits.protected)}")
+    typer.echo(f"\nKept in {own_file()}. A project can add protected paths in .context/settings.json, nothing else.")
+
+
+@routing_app.command("set")
+def routing_set(
+    key: str = typer.Argument(..., help="mode, max-model or max-effort."),
+    value: str = typer.Argument(..., help="mode: off, advisory, shadow, automatic or locked; max-model: economy, standard, advanced or maximum; max-effort: minimal to max."),
+) -> None:
+    """Change one of your routing limits. They are yours: kept in your home folder, for every project."""
+    from .routing import set_limit
+
+    try:
+        set_limit(key.replace("-", "_"), value)
+    except ValueError as error:
+        typer.secho(str(error), fg="red", err=True)
+        raise typer.Exit(1) from None
+    typer.echo(f"{key} is now {value}.")
+
+
+@routing_app.command("report")
+def routing_report(
+    days: int = typer.Option(30, "--days", min=1, help="How many days back."),
+    as_json: bool = typer.Option(False, "--json"),
+) -> None:
+    """What shadow and advisory routing recorded in this project: counts only, never the prompts."""
+    from .routing import report, report_text
+
+    data = report(_project(), days)
+    typer.echo(json.dumps(data, indent=2) if as_json else report_text(data))
+
+
+@routing_app.command("reset")
+def routing_reset() -> None:
+    """Delete what routing recorded in this project."""
+    from .routing import forget
+
+    forget(_project())
+    typer.echo("Routing records deleted.")
+
+
 @app.command()
 def settings(
     name: Optional[str] = typer.Argument(None, help="map, rework or delivery. Leave it out to see all three."),
