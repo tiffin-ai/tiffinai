@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.11.0
+
+- `tiffinai demo` shows the checker at work without a project: in a temporary folder it makes a small repository with two rules, writes a change that calls `datetime.now()` where the project asks for `clock.now()`, runs the same checker as `tiffinai check` (the file, the line, the message and why), fixes it and checks again; then the same for a model change without its migration. It needs Git, and no agent, model, network or setup; it says that the edits are written by the demo, not by an agent. Your settings and Git configuration are not used, and the folder is removed afterwards (`--keep` keeps it). Exit 0 when every step came out as expected.
+- `tiffinai rule add` writes a rule from answers: a literal such as `datetime.now()` (escaped, and matched as a whole name), a regular expression, a file that must change too, or guidance. In a terminal it asks; in a script it takes options (`--literal`, `--pattern`, `--paths`, `--require`, `--instead`, `--message`, `--why`, `--owner`, `--review-by`, `--block`, `--dry-run`, `--yes`, `--replay`) and never waits for input; `--yes` asks nothing in a terminal too. It shows the file first, validates it as `tiffinai build` does, refuses an id another rule has and never overwrites a file, starts new checks on trial, and replays the rule on your history after saving.
+- `tiffinai rule add <template>` starts from one of nine templates, the most asked-for rules of the tiffinai.dev rule library: `use-clock`, `no-breakpoints`, `no-focused-tests`, `no-console-log`, `no-print`, `new-field-needs-migration`, `prisma-schema-needs-migration`, `new-code-needs-test` and `changelog-entry`. `tiffinai rule list --templates` lists them, with `--json` for their example changes and limits.
+- `tiffinai rule list` lists the project's rules: what each checks, whether it blocks or is on trial, its paths and owner, and broken files. With none, it says what to try.
+- `tiffinai init --dry-run` lists the files `init` would create or change, and changes nothing. `init` ends by saying how to take it out again.
+- `tiffinai uninstall` takes out Tiffin AI's hooks and MCP servers, and only those: other hooks and servers, and entries changed by hand, stay. Rules stay; `--index` also deletes `.tiffinai/`. `--dry-run` shows what it would do. It doesn't remove the program.
+- When no rule has a check, `tiffinai check` suggests `tiffinai demo` and `tiffinai rule add`, and `init` suggests `tiffinai rule add` instead of copying an example file.
+- A short guide, `docs/first-run.md`: try it, set up a project, write a first check, each agent, CI, mining, rolling a rule out, taking it out, and what it can't do.
+- The README says what happens automatically after `init` and what you run yourself, what stays on your computer, and what each integration does, agent by agent. Replay is described as optional.
+
 ## 0.10.0
 
 - Rules can name an `owner` and a `review_by` date (`YYYY-MM-DD`) in their frontmatter: who answers for the rule, and when someone should look at it again. Both are optional. `tiffinai build` warns about an empty owner, an unquoted `owner: @ana` (YAML needs the quotes) or a date that isn't real, and ignores that field: the rule and its check still work. `tiffinai doctor` lists them as something to fix.

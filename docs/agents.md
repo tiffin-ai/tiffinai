@@ -23,6 +23,8 @@ Files most likely to matter for this task (from git history and code search):
 - `app/auth/login.py` (login_user): changed in 2 similar past changes (e.g. "Fix login redirect after session expiry")
 ```
 
+To see first which files `init` would create or change, run `tiffinai init --dry-run`. It runs the same setup on copies of those files in a temporary folder, and changes nothing.
+
 After `init`, Claude Code gets the rules automatically. Run `tiffinai init` again to upgrade an earlier setup. Use `--no-codex` to omit Codex configuration, or `--no-auto-import` to use only the rules you maintain in `.context/`.
 
 | When | What is sent | Hook |
@@ -40,6 +42,14 @@ After an edit, the same idea applies to lines: a finding blocks only on a line t
 `tiffinai check` and the GitHub Action are not affected: they check the whole contribution, whoever wrote it.
 
 The `Stop` hook says each finding once in a turn, and never while Claude is already going on because of a stop hook, so an agent that can't put it right can still stop. Everyone with the project's `.claude/settings.json` needs Tiffin AI 0.7.0 or later: older versions don't have this hook, and Claude Code would show their error. From 0.8.0, a hook that a newer version added does nothing in an older one, so later hooks won't need everyone to upgrade first.
+
+## Taking it out
+
+`tiffinai uninstall` takes out what `init` added for agents: the hook commands in `.claude/settings.json` and `.codex/hooks.json`, and the `tiffinai` MCP server in `.mcp.json` and `.codex/config.toml`, as `init` wrote them. Other hooks, other servers and an entry you changed by hand stay, and it says which. A file left empty is deleted. `--dry-run` shows it first. Your rules in `.context/` stay, and so does the index in `.tiffinai/` unless you add `--index`. It is safe to run again.
+
+It doesn't remove the program: `uv tool uninstall tiffinai` (or `pipx uninstall tiffinboxai`) does. Allowed commands are kept in your home folder until `tiffinai approve --revoke`.
+
+By hand: delete the entries whose command starts with `tiffinai hook` from `.claude/settings.json` and `.codex/hooks.json`, the `tiffinai` server from `.mcp.json` and the `[mcp_servers.tiffinai]` table from `.codex/config.toml`, then `.tiffinai/`.
 
 ## Is it working?
 
@@ -104,6 +114,8 @@ After the agent has edited one of the files (17 changes of 2+ files), share of t
   using what the agent is working on       41.1%
   from the task text alone                 36.3%
 ```
+
+On Django REST Framework, Saleor and Django, 100 changes each, the map's top 8 held 53-74% of each change's files, against 12-33% for code search: see [the benchmark results](../benchmarks/RESULTS.md#file-prediction-the-map), with how they were measured and their limits.
 
 Options: `-n` (how many changes, default 40), `-k` (map size), `--full-message` (use the whole commit message, an easier test), `--json` (every case, for analysis).
 

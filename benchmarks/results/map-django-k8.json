@@ -1,0 +1,1541 @@
+{
+  "summary": {
+    "k": 8,
+    "full_message": false,
+    "cases": 100,
+    "recall": 0.5742301587301587,
+    "hit_rate": 0.78,
+    "baseline_recall": 0.14859523809523809,
+    "baseline_hit_rate": 0.24,
+    "multi_file_cases": 67,
+    "after_first": 0.5845771144278606,
+    "after_first_without": 0.5326285240464345
+  },
+  "cases": [
+    {
+      "hash": "56b3b1bf02099ec86c6a4ef7ed17dd674689cedd",
+      "subject": "Fixed #37600 -- Doc'd installation of doc requirements in docs/README.rst.",
+      "files": [
+        "docs/README.rst"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "f608b2407eb85b6874ba1b80c7fd4967bfef8164",
+      "subject": "Fixed #37519, Refs #31317 -- Preserved unrelated deferred SQL when removing unique_together.",
+      "files": [
+        "django/db/backends/base/schema.py",
+        "docs/releases/6.1.5.txt",
+        "tests/migrations/test_operations.py"
+      ],
+      "found": [
+        "django/db/backends/base/schema.py",
+        "tests/migrations/test_operations.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.6666666666666666,
+      "after_first_without": 0.6666666666666666
+    },
+    {
+      "hash": "6fa1a5a554c0d6e0c643604d2125376d181eea7c",
+      "subject": "Fixed #37578 -- Fixed timesince() and timeuntil() when the pivot falls in February of a leap year.",
+      "files": [
+        "django/utils/timesince.py",
+        "tests/utils_tests/test_timesince.py"
+      ],
+      "found": [
+        "django/utils/timesince.py",
+        "tests/utils_tests/test_timesince.py"
+      ],
+      "baseline_found": [
+        "django/utils/timesince.py"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "27c5302811c4141416842c28ab675a35681187b4",
+      "subject": "Adjusted docs linter to cope with sphinx-lint 1.1.0.",
+      "files": [
+        "docs/lint.py",
+        "docs/requirements.txt"
+      ],
+      "found": [
+        "docs/lint.py",
+        "docs/requirements.txt"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "ef0196228539ed15c84f3d84c0ce902839c83d33",
+      "subject": "Fixed #36307 -- Added a depth argument to the naturaltime template filter.",
+      "files": [
+        "django/contrib/humanize/templatetags/humanize.py",
+        "docs/ref/contrib/humanize.txt",
+        "docs/releases/6.2.txt",
+        "tests/humanize_tests/tests.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.3333333333333333,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "de37857e23ad9852f0df343ffb38a69683fd0691",
+      "subject": "Fixed #37372 -- Made handling of NULL values in __in lookups consistent.",
+      "files": [
+        "django/db/models/lookups.py",
+        "django/db/models/sql/query.py",
+        "tests/lookup/tests.py"
+      ],
+      "found": [
+        "django/db/models/lookups.py",
+        "django/db/models/sql/query.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.8333333333333334,
+      "after_first_without": 0.6666666666666666
+    },
+    {
+      "hash": "e41329dc67c94a21290ba66f846ff12b0a2f958d",
+      "subject": "Refs #37372 -- Added tests for NULL handling when negating __in lookups.",
+      "files": [
+        "tests/lookup/tests.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "1d2ebc1a6649140abc35c23ed390010f7fe76779",
+      "subject": "Fixed #37574 -- Handled a missing package in DJANGO_SETTINGS_MODULE.",
+      "files": [
+        "django/conf/__init__.py",
+        "tests/admin_scripts/tests.py",
+        "tests/settings_tests/tests.py"
+      ],
+      "found": [
+        "django/conf/__init__.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.5,
+      "after_first_without": 0.3333333333333333
+    },
+    {
+      "hash": "8eda4c0463aa3e8b530d45386f6def76d7041b4a",
+      "subject": "Revealed tracebacks in servers.LiveServerBase tests.",
+      "files": [
+        "tests/servers/tests.py"
+      ],
+      "found": [
+        "tests/servers/tests.py"
+      ],
+      "baseline_found": [
+        "tests/servers/tests.py"
+      ],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "53155300b4967a7adff142b73b32add8ade44563",
+      "subject": "Fixed #37521, Refs #36496 -- Prevented the SQLite backend from creating directories for URI database names.",
+      "files": [
+        "django/db/backends/sqlite3/base.py",
+        "tests/backends/sqlite/tests.py"
+      ],
+      "found": [
+        "django/db/backends/sqlite3/base.py",
+        "tests/backends/sqlite/tests.py"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "b8c210089282f3656b4b833cdefa77be4ec45e5b",
+      "subject": "Fixed #13680 -- Reported unknown fixture formats when no extension was specified.",
+      "files": [
+        "AUTHORS",
+        "django/core/management/commands/loaddata.py",
+        "tests/fixtures_regress/tests.py"
+      ],
+      "found": [
+        "AUTHORS",
+        "django/core/management/commands/loaddata.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.6666666666666666,
+      "after_first_without": 0.6666666666666666
+    },
+    {
+      "hash": "6cd96370d22133618e6438ed5996785e8f42d95b",
+      "subject": "Fixed #37498 -- Improved GEOSGeometry.tuple performance.",
+      "files": [
+        "django/contrib/gis/geos/collections.py",
+        "django/contrib/gis/geos/linestring.py",
+        "django/contrib/gis/geos/point.py",
+        "django/contrib/gis/geos/polygon.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.0,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "0b6188682a3bbf9dec8e7ca7764f8a63a753104b",
+      "subject": "Refs #37498 -- Improved performance of GEOSCoordSeq.tuple.",
+      "files": [
+        "django/contrib/gis/geos/coordseq.py",
+        "django/contrib/gis/geos/prototypes/__init__.py",
+        "django/contrib/gis/geos/prototypes/coordseq.py"
+      ],
+      "found": [
+        "django/contrib/gis/geos/coordseq.py",
+        "django/contrib/gis/geos/prototypes/coordseq.py"
+      ],
+      "baseline_found": [
+        "django/contrib/gis/geos/coordseq.py",
+        "django/contrib/gis/geos/prototypes/coordseq.py"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 0.6666666666666666
+    },
+    {
+      "hash": "b99dedca4c55290cee5aeca27399a79b8476e59c",
+      "subject": "Refs #37498 -- Added test for a tuple representation of an empty GEOS geometry.",
+      "files": [
+        "tests/gis_tests/geos_tests/test_geos.py"
+      ],
+      "found": [
+        "tests/gis_tests/geos_tests/test_geos.py"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "babdecf8e14b1424ebb52376e2af0adae3043364",
+      "subject": "Refs #37498 -- Increased test coverage of tuple representations of GEOS geometry collections.",
+      "files": [
+        "tests/gis_tests/geos_tests/test_geos.py"
+      ],
+      "found": [
+        "tests/gis_tests/geos_tests/test_geos.py"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "06ab068c2e7f8d30f77f34f0d1359158a1920935",
+      "subject": "Fixed #37555 -- Fixed handling of CSRF + non UTF-8 encodings.",
+      "files": [
+        "AUTHORS",
+        "django/http/request.py",
+        "docs/releases/6.1.5.txt",
+        "tests/requests_tests/tests.py"
+      ],
+      "found": [
+        "django/http/request.py",
+        "tests/requests_tests/tests.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.2222222222222222,
+      "after_first_without": 0.5555555555555555
+    },
+    {
+      "hash": "f10b8bdb493e9dddea3cd3ac52ddf6a32cf35a1b",
+      "subject": "Fixed #37525 -- Stopped resolving annotation names after relations.",
+      "files": [
+        "django/db/models/sql/query.py",
+        "tests/annotations/tests.py"
+      ],
+      "found": [
+        "django/db/models/sql/query.py",
+        "tests/annotations/tests.py"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "0d27781fae8fc6b2c2abdd859191559b184f6e68",
+      "subject": "Refs #37373 -- Prevented reusing the same alias in extra() and annotate().",
+      "files": [
+        "django/db/models/sql/query.py",
+        "docs/releases/6.2.txt",
+        "tests/extra_regress/tests.py"
+      ],
+      "found": [
+        "django/db/models/sql/query.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.3333333333333333,
+      "after_first_without": 0.3333333333333333
+    },
+    {
+      "hash": "8c323bbc62fae0ed91d797aec01709fe58cf32ab",
+      "subject": "Refs #37373 -- Removed unnecessary usage of .extra() in tests.",
+      "files": [
+        "tests/backends/tests.py",
+        "tests/schema/tests.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.0,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "8d399eda7fb05662207728804aece75a31e37577",
+      "subject": "Refs #37373 -- Removed usage of extra(select) in forward many-to-many manager prefetch.",
+      "files": [
+        "django/db/models/fields/related_descriptors.py"
+      ],
+      "found": [
+        "django/db/models/fields/related_descriptors.py"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "772fe0ac781c31cba6827337dcaeb7f08b7473b2",
+      "subject": "Fixed #37590 -- Removed outdated timedelta mention from Task.run_after docs.",
+      "files": [
+        "docs/ref/tasks.txt"
+      ],
+      "found": [],
+      "baseline_found": [
+        "docs/ref/tasks.txt"
+      ],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "aee0a97dfd60d0d241d028cfb89d00355d726d9d",
+      "subject": "Fixed #37310 -- Prevented attributed MediaAsset equality with strings.",
+      "files": [
+        "AUTHORS",
+        "django/forms/widgets.py",
+        "tests/forms_tests/tests/test_media.py"
+      ],
+      "found": [
+        "django/forms/widgets.py",
+        "tests/forms_tests/tests/test_media.py"
+      ],
+      "baseline_found": [
+        "django/forms/widgets.py",
+        "tests/forms_tests/tests/test_media.py"
+      ],
+      "after_first": 0.6666666666666666,
+      "after_first_without": 0.6666666666666666
+    },
+    {
+      "hash": "81cf005f834a2c3fecadd11797749894838f2570",
+      "subject": "Fixed #20151 -- Made ModelAdmin.get_deleted_objects() check delete permissions of unregistered models.",
+      "files": [
+        "django/contrib/admin/utils.py",
+        "docs/ref/contrib/admin/index.txt",
+        "docs/releases/6.2.txt",
+        "tests/modeladmin/tests.py"
+      ],
+      "found": [
+        "docs/ref/contrib/admin/index.txt",
+        "tests/modeladmin/tests.py"
+      ],
+      "baseline_found": [
+        "django/contrib/admin/utils.py",
+        "docs/ref/contrib/admin/index.txt"
+      ],
+      "after_first": 0.4444444444444444,
+      "after_first_without": 0.5555555555555555
+    },
+    {
+      "hash": "88a5954e4f3f97e2c19accc14a58ac1d9b2d9dfa",
+      "subject": "Refs #37372 -- Adjusted bilateral Lookup batch handling test.",
+      "files": [
+        "tests/expressions/test_queryset_values.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "16a253bfbad6e5f0029264847e8c291707f0d52a",
+      "subject": "Fixed #37304 -- Prevented serializing local classes in migrations.",
+      "files": [
+        "django/db/migrations/serializer.py",
+        "tests/migrations/test_writer.py"
+      ],
+      "found": [
+        "django/db/migrations/serializer.py",
+        "tests/migrations/test_writer.py"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "6016ff95f8e67cea25dd3161aeb895bc5eab19d7",
+      "subject": "Fixed #37352 -- Made ServerFormatter.uses_server_time() style-agnostic.",
+      "files": [
+        "django/utils/log.py",
+        "tests/logging_tests/tests.py"
+      ],
+      "found": [
+        "django/utils/log.py",
+        "tests/logging_tests/tests.py"
+      ],
+      "baseline_found": [
+        "django/utils/log.py"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "14f856a279c863a9152bb625705f8320694ba49e",
+      "subject": "Refs #37352 -- Added tests for server_time handling in ServerFormatter.",
+      "files": [
+        "tests/logging_tests/tests.py"
+      ],
+      "found": [
+        "tests/logging_tests/tests.py"
+      ],
+      "baseline_found": [
+        "tests/logging_tests/tests.py"
+      ],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "2f9b2a6bb04f93e9226d9ebed80da19745049551",
+      "subject": "Fixed #37480 -- Corrected FieldError for annotations masked by values().",
+      "files": [
+        "django/db/models/sql/query.py",
+        "tests/annotations/tests.py"
+      ],
+      "found": [
+        "django/db/models/sql/query.py",
+        "tests/annotations/tests.py"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "5af01c5de62d33bbe407e02ece4c8f8f2b7b5dde",
+      "subject": "Fixed #37479 -- Made async signal receivers run sequentially.",
+      "files": [
+        "django/dispatch/dispatcher.py",
+        "docs/releases/6.2.txt",
+        "docs/topics/signals.txt",
+        "tests/signals/tests.py"
+      ],
+      "found": [
+        "django/dispatch/dispatcher.py",
+        "docs/topics/signals.txt",
+        "tests/signals/tests.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.7777777777777777,
+      "after_first_without": 0.7777777777777777
+    },
+    {
+      "hash": "6627fe5101667a292bc47f62f37edc49eb593207",
+      "subject": "Refs #36022 -- Used the django-admin alias in release verification script.",
+      "files": [
+        "scripts/verify_release.sh"
+      ],
+      "found": [
+        "scripts/verify_release.sh"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "2bf461858594c1f1248f8f67be8cee8eee9346cd",
+      "subject": "Fixed #37417 -- Returned HTTP 404 for date overflows in date-based views.",
+      "files": [
+        "django/views/generic/dates.py",
+        "tests/generic_views/test_dates.py",
+        "tests/generic_views/urls.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.0,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "936ffb0bbeae533b8abbd8b8053b3c880e58f6a6",
+      "subject": "Fixed #17752 -- Clarified the serialization docs for multi-table inheritance.",
+      "files": [
+        "docs/topics/serialization.txt"
+      ],
+      "found": [
+        "docs/topics/serialization.txt"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "ed27d4eff76e77081a9c3e09820d16ae7ce1cb26",
+      "subject": "Refs #17752 -- Clarified that the serialization framework is intended for serializing model instances.",
+      "files": [
+        "AUTHORS",
+        "docs/topics/serialization.txt"
+      ],
+      "found": [
+        "AUTHORS",
+        "docs/topics/serialization.txt"
+      ],
+      "baseline_found": [],
+      "after_first": 0.5,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "5b0c26e7f6165433e212b27939e6e7940e0eb471",
+      "subject": "Skipped test_unaccent_with_conforming_strings_off on PostgreSQL 19+.",
+      "files": [
+        "django/db/backends/postgresql/features.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "405670ba21d21101b5402a15779241dbac9fec41",
+      "subject": "Added PostgreSQL 19 to GitHub action builds.",
+      "files": [
+        ".github/workflows/schedule_tests.yml"
+      ],
+      "found": [
+        ".github/workflows/schedule_tests.yml"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "5c113c863a69bccc2f887156d23a15e698c047c5",
+      "subject": "Added CVE-2026-115868, CVE-2026-119642, CVE-2026-124827, CVE-2026-125673, CVE-2026-127929, CVE-2026-132092, and CVE-2026-132809 to security archive.",
+      "files": [
+        "docs/releases/security.txt"
+      ],
+      "found": [
+        "docs/releases/security.txt"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "b0203e4723b8bba6a8a37e3134bf73c6924de10b",
+      "subject": "Added stub release notes for 6.1.5.",
+      "files": [
+        "docs/releases/index.txt"
+      ],
+      "found": [
+        "docs/releases/index.txt"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "1eb6104c5805d55fca4cd6cf9c715521934d45fc",
+      "subject": "Fixed CVE-2026-132092 -- Prevented SQL injection via Range and In lookups.",
+      "files": [
+        "django/db/models/lookups.py",
+        "docs/releases/5.2.20.txt",
+        "docs/releases/6.0.11.txt",
+        "docs/releases/6.1.4.txt",
+        "tests/expressions/models.py",
+        "tests/expressions/test_queryset_values.py",
+        "tests/lookup/tests.py"
+      ],
+      "found": [
+        "django/db/models/lookups.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.3888888888888889,
+      "after_first_without": 0.1111111111111111
+    },
+    {
+      "hash": "c2ccd78ec0a9fe6fe897815db941e09a845a6e91",
+      "subject": "Fixed CVE-2026-132809 -- Fixed heap buffer overflow for 4GB+ WKB geometries.",
+      "files": [
+        "django/contrib/gis/gdal/prototypes/generation.py",
+        "django/contrib/gis/gdal/prototypes/geom.py",
+        "docs/releases/5.2.20.txt",
+        "docs/releases/6.0.11.txt",
+        "docs/releases/6.1.4.txt",
+        "tests/gis_tests/gdal_tests/tests.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.13333333333333333,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "83f15ad66da658d121f4d3beefc5f30ffdfd328a",
+      "subject": "Fixed CVE-2026-127929 -- Rejected reverse relations in ModelAdmin.lookup_allowed().",
+      "files": [
+        "django/contrib/admin/options.py",
+        "docs/releases/5.2.20.txt",
+        "docs/releases/6.0.11.txt",
+        "docs/releases/6.1.4.txt",
+        "tests/modeladmin/tests.py"
+      ],
+      "found": [
+        "django/contrib/admin/options.py",
+        "tests/modeladmin/tests.py"
+      ],
+      "baseline_found": [
+        "django/contrib/admin/options.py"
+      ],
+      "after_first": 0.75,
+      "after_first_without": 0.4166666666666667
+    },
+    {
+      "hash": "3a88a554a0f45792e91e9338bbd01346af654b57",
+      "subject": "Fixed CVE-2026-119642 -- Handled the \"pk\" alias in ModelAdmin.lookup_allowed().",
+      "files": [
+        "django/contrib/admin/options.py",
+        "docs/releases/5.2.20.txt",
+        "docs/releases/6.0.11.txt",
+        "docs/releases/6.1.4.txt",
+        "tests/modeladmin/tests.py"
+      ],
+      "found": [
+        "django/contrib/admin/options.py",
+        "tests/modeladmin/tests.py"
+      ],
+      "baseline_found": [
+        "django/contrib/admin/options.py"
+      ],
+      "after_first": 0.75,
+      "after_first_without": 0.4166666666666667
+    },
+    {
+      "hash": "bc2ceaddafbedbb047c860805e63d855dc855051",
+      "subject": "Fixed CVE-2026-125673 -- Prevented cache poisoning via dot segments in request paths.",
+      "files": [
+        "django/http/request.py",
+        "docs/releases/5.2.20.txt",
+        "docs/releases/6.0.11.txt",
+        "docs/releases/6.1.4.txt",
+        "tests/cache/tests.py",
+        "tests/requests_tests/tests.py"
+      ],
+      "found": [
+        "tests/cache/tests.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.5333333333333333,
+      "after_first_without": 0.20000000000000004
+    },
+    {
+      "hash": "454f44fc8f52d0b925a7661b9809061f257eeac9",
+      "subject": "Fixed CVE-2026-115868 -- Escaped text which fits exactly in Truncator.chars.",
+      "files": [
+        "django/utils/text.py",
+        "docs/releases/5.2.20.txt",
+        "docs/releases/6.0.11.txt",
+        "docs/releases/6.1.4.txt",
+        "tests/utils_tests/test_text.py"
+      ],
+      "found": [
+        "django/utils/text.py",
+        "tests/utils_tests/test_text.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.75,
+      "after_first_without": 0.4166666666666667
+    },
+    {
+      "hash": "a3934abd4c0d43430efec34d6ae933794df2c2f5",
+      "subject": "Fixed CVE-2026-124827 -- Rejected non-default drivers when assigning data definitions to RasterField.",
+      "files": [
+        "django/contrib/gis/db/models/fields.py",
+        "docs/ref/contrib/gis/db-api.txt",
+        "docs/ref/contrib/gis/gdal.txt",
+        "docs/ref/contrib/gis/model-api.txt",
+        "docs/releases/5.2.20.txt",
+        "docs/releases/6.0.11.txt",
+        "docs/releases/6.1.4.txt",
+        "tests/gis_tests/rasterapp/models.py",
+        "tests/gis_tests/rasterapp/test_rasterfield.py",
+        "tests/gis_tests/test_fields.py"
+      ],
+      "found": [
+        "django/contrib/gis/db/models/fields.py",
+        "docs/ref/contrib/gis/db-api.txt",
+        "docs/ref/contrib/gis/gdal.txt",
+        "tests/gis_tests/rasterapp/test_rasterfield.py"
+      ],
+      "baseline_found": [
+        "django/contrib/gis/db/models/fields.py",
+        "docs/ref/contrib/gis/db-api.txt",
+        "docs/ref/contrib/gis/gdal.txt",
+        "docs/ref/contrib/gis/model-api.txt"
+      ],
+      "after_first": 0.3333333333333333,
+      "after_first_without": 0.3333333333333333
+    },
+    {
+      "hash": "84bc44fe170cc08106eda73f3a383a39c643d888",
+      "subject": "Fixed #37520 -- Preserved NULL when negating nullable boolean expressions.",
+      "files": [
+        "django/db/models/expressions.py",
+        "docs/releases/6.1.4.txt",
+        "tests/expressions/tests.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.3333333333333333,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "b1508b3434325940436ff796fb43b5058a1d4a92",
+      "subject": "Refs #37506 -- Added tests for mixed string sizes in bulk_create()/bulk_update().",
+      "files": [
+        "tests/model_fields/test_jsonfield.py",
+        "tests/queries/test_bulk_update.py"
+      ],
+      "found": [
+        "tests/model_fields/test_jsonfield.py",
+        "tests/queries/test_bulk_update.py"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "ff838be9c38ca57a776b91c236084fac180c56d3",
+      "subject": "Fixed #37411 -- Added compatibility for oracledb 26.0.0+.",
+      "files": [
+        "django/contrib/gis/db/backends/oracle/adapter.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "3a9325587d6029406462be7b1c7a1cea32d35e0a",
+      "subject": "Fixed #37506 -- Reverted \"Fixed #37411 -- Added compatibility for oracledb 26.0.0+.\"",
+      "files": [
+        "django/db/backends/oracle/base.py",
+        "docs/releases/6.1.4.txt",
+        "tests/backends/tests.py"
+      ],
+      "found": [
+        "django/db/backends/oracle/base.py",
+        "docs/releases/6.1.4.txt"
+      ],
+      "baseline_found": [],
+      "after_first": 0.3333333333333333,
+      "after_first_without": 0.6666666666666666
+    },
+    {
+      "hash": "2f3b1ef1235c500019a1dc6de44cc15b1389fd53",
+      "subject": "Reverted \"Fixed #37536, Refs #36593 -- Skipped deferred foreign keys in automatic admin changelist joins.\"",
+      "files": [
+        "django/contrib/admin/views/main.py",
+        "docs/releases/6.1.4.txt",
+        "tests/admin_changelist/tests.py"
+      ],
+      "found": [
+        "django/contrib/admin/views/main.py",
+        "docs/releases/6.1.4.txt",
+        "tests/admin_changelist/tests.py"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "bd4799b422c5c0afd4f084d83040604c9da0c37b",
+      "subject": "Fixed #37554 -- Sorted removed models when detecting renamed models.",
+      "files": [
+        "django/db/migrations/autodetector.py"
+      ],
+      "found": [
+        "django/db/migrations/autodetector.py"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "c2478276cf75bc1d3aff93358ef58f7fcf0907c1",
+      "subject": "Reverted \"Fixed #37531, Refs #37004 -- Preserved ordering of sliced querysets in model formsets.\"",
+      "files": [
+        "django/forms/models.py",
+        "docs/releases/6.1.4.txt",
+        "tests/model_formsets/tests.py"
+      ],
+      "found": [
+        "django/forms/models.py",
+        "docs/releases/6.1.4.txt",
+        "tests/model_formsets/tests.py"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "fe7b7dc8b47937e6e4e7979a8b2ec1ba0fa122b2",
+      "subject": "Refs #37505 -- Skipped test_combined_default_ordering_by_related_fields on Oracle.",
+      "files": [
+        "tests/queries/test_qs_combinators.py"
+      ],
+      "found": [
+        "tests/queries/test_qs_combinators.py"
+      ],
+      "baseline_found": [
+        "tests/queries/test_qs_combinators.py"
+      ],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "7028aa69a2319c1898a025815c5b7871d462fc3d",
+      "subject": "Fixed formatting with blacken-docs 1.21.0.",
+      "files": [
+        "docs/ref/forms/fields.txt",
+        "docs/ref/models/expressions.txt"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.0,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "c896b3e536e55ca6cf55515b236ba11cfda072b0",
+      "subject": "Fixed #37538, Refs CVE-2026-84429 -- Ignored unparsable media ranges in Accept headers.",
+      "files": [
+        "django/http/request.py",
+        "tests/requests_tests/test_accept_header.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "f0e7bd90884b5da0a7418f3c78d1fd309c905014",
+      "subject": "Fixed #37531, Refs #37004 -- Preserved ordering of sliced querysets in model formsets.",
+      "files": [
+        "django/forms/models.py",
+        "docs/releases/6.1.4.txt",
+        "tests/model_formsets/tests.py"
+      ],
+      "found": [
+        "django/forms/models.py",
+        "tests/model_formsets/tests.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.6666666666666666,
+      "after_first_without": 0.6666666666666666
+    },
+    {
+      "hash": "07305982d35506750322ecbc54d3818df3aa5790",
+      "subject": "Fixed #37517 -- Corrected parameter names in password hashers docs.",
+      "files": [
+        "docs/topics/auth/passwords.txt"
+      ],
+      "found": [
+        "docs/topics/auth/passwords.txt"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "8afdd2bda1063a737bca7e3ecfa41bbbaf03c161",
+      "subject": "Fixed #37536, Refs #36593 -- Skipped deferred foreign keys in automatic admin changelist joins.",
+      "files": [
+        "django/contrib/admin/views/main.py",
+        "docs/releases/6.1.4.txt",
+        "tests/admin_changelist/tests.py"
+      ],
+      "found": [
+        "django/contrib/admin/views/main.py",
+        "tests/admin_changelist/tests.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.5,
+      "after_first_without": 0.6666666666666666
+    },
+    {
+      "hash": "baa7a80973d32beaa90beed500bd91b17f7c3172",
+      "subject": "Refs CVE-2026-15830 -- Fixed GEOSLimitTest failures on GEOS 3.11.",
+      "files": [
+        "tests/gis_tests/geos_tests/test_geos_limit.py"
+      ],
+      "found": [
+        "tests/gis_tests/geos_tests/test_geos_limit.py"
+      ],
+      "baseline_found": [
+        "tests/gis_tests/geos_tests/test_geos_limit.py"
+      ],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "9bb0da7b7e503fe0adb96ff15ced69f94af19ce0",
+      "subject": "Added stub release notes and release date for 6.1.4, 6.0.11, and 5.2.20.",
+      "files": [
+        "docs/releases/5.2.20.txt",
+        "docs/releases/6.0.11.txt",
+        "docs/releases/6.1.4.txt"
+      ],
+      "found": [
+        "docs/releases/5.2.20.txt",
+        "docs/releases/6.0.11.txt"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 0.6666666666666666
+    },
+    {
+      "hash": "f14af5a88472ca10e2e94b37d6c17ee48cbdeb4d",
+      "subject": "Refs #32831 -- Made memcached tests run sequentially.",
+      "files": [
+        "tests/cache/tests.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "8d4c9fb164a444c04b87a76c0fa107dc75116260",
+      "subject": "Ran memcached tests on scheduled_tests and coverage_tests workflows.",
+      "files": [
+        ".github/workflows/coverage_tests.yml",
+        ".github/workflows/data/test_postgres.py.tpl",
+        ".github/workflows/schedule_tests.yml"
+      ],
+      "found": [
+        ".github/workflows/coverage_tests.yml",
+        ".github/workflows/schedule_tests.yml"
+      ],
+      "baseline_found": [
+        ".github/workflows/coverage_tests.yml"
+      ],
+      "after_first": 0.6666666666666666,
+      "after_first_without": 0.6666666666666666
+    },
+    {
+      "hash": "29d2c0ba4ec475d355f7a18a1a6ab47ddea4a7ca",
+      "subject": "Fixed #37474 -- Fixed crash when cloning combined queries ordered by unselected fields.",
+      "files": [
+        "django/db/models/sql/query.py",
+        "tests/queries/test_qs_combinators.py"
+      ],
+      "found": [
+        "django/db/models/sql/query.py",
+        "tests/queries/test_qs_combinators.py"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "bafcd3390d48a4cb7fb135948ec10f4fd421a303",
+      "subject": "Fixed #37530, #37518 -- Fixed raw block closing tag matching for comment and verbatim tags.",
+      "files": [
+        "AUTHORS",
+        "django/template/base.py",
+        "tests/template_tests/syntax_tests/test_basic.py",
+        "tests/template_tests/syntax_tests/test_verbatim.py"
+      ],
+      "found": [
+        "django/template/base.py",
+        "tests/template_tests/syntax_tests/test_basic.py",
+        "tests/template_tests/syntax_tests/test_verbatim.py"
+      ],
+      "baseline_found": [
+        "django/template/base.py"
+      ],
+      "after_first": 0.6666666666666666,
+      "after_first_without": 0.7777777777777777
+    },
+    {
+      "hash": "1deaff32a95c3c031e503201fc23931292f25a64",
+      "subject": "Fixed #37529 -- Added compatibility with pylibmc 1.8.0.",
+      "files": [
+        "django/core/cache/backends/memcached.py",
+        "docs/releases/6.1.4.txt"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.0,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "2ae04cbd4151d6e84a8a0d5ee63527120f215e33",
+      "subject": "Refs #37529 -- Added tests for cache operations with zero timeouts.",
+      "files": [
+        "tests/cache/tests.py"
+      ],
+      "found": [
+        "tests/cache/tests.py"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "5df78b265b12c242bb28827b96ac26267a068bd0",
+      "subject": "Refs #36005 -- Bumped minimum supported version of PyLibMC.",
+      "files": [
+        "docs/releases/6.2.txt",
+        "tests/requirements/py3.txt"
+      ],
+      "found": [
+        "tests/requirements/py3.txt"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 0.5
+    },
+    {
+      "hash": "10b25774fabaed05fd400968ba6a01b15318bdea",
+      "subject": "Fixed #37505 -- Fixed crash when combining querysets with Meta.ordering referencing related fields.",
+      "files": [
+        "django/db/models/sql/compiler.py",
+        "docs/releases/6.1.4.txt",
+        "tests/queries/test_qs_combinators.py"
+      ],
+      "found": [
+        "django/db/models/sql/compiler.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.3333333333333333,
+      "after_first_without": 0.3333333333333333
+    },
+    {
+      "hash": "0eae0b2584ed1e13d696ae1a5d8016a5c2dc7149",
+      "subject": "Fixed test_rs_driver_instantiated_from_index on Windows.",
+      "files": [
+        "tests/gis_tests/gdal_tests/test_raster.py"
+      ],
+      "found": [
+        "tests/gis_tests/gdal_tests/test_raster.py"
+      ],
+      "baseline_found": [
+        "tests/gis_tests/gdal_tests/test_raster.py"
+      ],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "c67d872765e05ebd009fadf7de8d834b01bae9e4",
+      "subject": "Fixed #37513 -- Raised DoesNotExist for missing non-nullable FKs with FETCH_PEERS.",
+      "files": [
+        "AUTHORS",
+        "django/db/models/fields/related_descriptors.py",
+        "docs/releases/6.1.4.txt",
+        "tests/many_to_one/tests.py"
+      ],
+      "found": [
+        "tests/many_to_one/tests.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.2222222222222222,
+      "after_first_without": 0.3333333333333333
+    },
+    {
+      "hash": "9e2e5a31e2ef2e8673d3c2a38d2a391dbf42cf23",
+      "subject": "Fixed #37499 -- Clarified QuerySet.contains() error for unset primary keys.",
+      "files": [
+        "django/db/models/query.py",
+        "tests/queries/test_contains.py"
+      ],
+      "found": [
+        "django/db/models/query.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.5,
+      "after_first_without": 0.5
+    },
+    {
+      "hash": "102c3c327d4974a58883b47a68f8d85da0be3648",
+      "subject": "Fixed #37423 -- Enforced integer expiry times for file-based sessions.",
+      "files": [
+        "django/contrib/sessions/backends/file.py",
+        "docs/releases/6.2.txt",
+        "tests/sessions_tests/tests.py"
+      ],
+      "found": [
+        "django/contrib/sessions/backends/file.py",
+        "tests/sessions_tests/tests.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.3333333333333333,
+      "after_first_without": 0.6666666666666666
+    },
+    {
+      "hash": "d3954c981368eb4439be63f2f165d400f33bcd70",
+      "subject": "Fixed #37491 -- Reraised RecursionError as ValueError for deeply nested GeoJSON.",
+      "files": [
+        "AUTHORS",
+        "django/contrib/gis/gdal/geojson.py",
+        "docs/releases/5.2.20.txt",
+        "docs/releases/6.0.11.txt",
+        "docs/releases/6.1.4.txt",
+        "docs/spelling_wordlist",
+        "tests/gis_tests/test_geoforms.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.05555555555555555,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "29b7829d6a6ff553feabc99688504a61aa00de3f",
+      "subject": "Fixed #36067 -- Removed \"Delete?\" in admin TabularInline when deletion is not allowed.",
+      "files": [
+        "AUTHORS",
+        "django/contrib/admin/helpers.py",
+        "django/contrib/admin/static/admin/css/base.css",
+        "django/contrib/admin/templates/admin/edit_inline/tabular.html",
+        "docs/intro/_images/admin11t.png",
+        "docs/intro/tutorial07.txt",
+        "tests/admin_inlines/tests.py"
+      ],
+      "found": [
+        "django/contrib/admin/templates/admin/edit_inline/tabular.html",
+        "tests/admin_inlines/tests.py"
+      ],
+      "baseline_found": [
+        "docs/intro/tutorial07.txt"
+      ],
+      "after_first": 0.2222222222222222,
+      "after_first_without": 0.3333333333333333
+    },
+    {
+      "hash": "03158f2189346e35831586dfd0381e37eacb685d",
+      "subject": "Added stub release notes and release date for 6.0.11 and 5.2.20.",
+      "files": [
+        "docs/releases/index.txt"
+      ],
+      "found": [
+        "docs/releases/index.txt"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "f24f38c6b2825f15628c07bf2892f1664eed9361",
+      "subject": "Refs #37498 -- Moved GEOSGeometryBase._GEOS_CLASSES set up to a staticmethod.",
+      "files": [
+        "django/contrib/gis/geos/geometry.py"
+      ],
+      "found": [
+        "django/contrib/gis/geos/geometry.py"
+      ],
+      "baseline_found": [
+        "django/contrib/gis/geos/geometry.py"
+      ],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "c57c20ff4e8b98b21fa85029614f36c933830790",
+      "subject": "Fixed #37442 -- Fixed JSONL deserialization of Unicode line separators.",
+      "files": [
+        "django/core/serializers/jsonl.py",
+        "tests/serializers/test_jsonl.py"
+      ],
+      "found": [
+        "django/core/serializers/jsonl.py",
+        "tests/serializers/test_jsonl.py"
+      ],
+      "baseline_found": [
+        "tests/serializers/test_jsonl.py"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "a868478f9e1c02e1b7ecbc06f1f5393d41ab1e9d",
+      "subject": "Refs #37483, #34118 -- Used inspect.iscoroutinefunction() instead of deprecated asyncio alias.",
+      "files": [
+        "django/db/transaction.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "b75b85e9ac025c30309dc7f80f39c448031898bd",
+      "subject": "Refs #36664 -- Used os.path.commonpath() instead of deprecated os.path.commonprefix().",
+      "files": [
+        "tests/i18n/utils.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "b6c9fda92318089b7cae8e4e74eb597af5fd0a2d",
+      "subject": "Added tests for gdal.Driver instantiation.",
+      "files": [
+        "tests/gis_tests/gdal_tests/test_driver.py",
+        "tests/gis_tests/gdal_tests/test_raster.py",
+        "tests/gis_tests/rasterapp/test_rasterfield.py"
+      ],
+      "found": [
+        "tests/gis_tests/gdal_tests/test_driver.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.3333333333333333,
+      "after_first_without": 0.3333333333333333
+    },
+    {
+      "hash": "60cecbf8c842122eb96628dadb22258dea1360f5",
+      "subject": "Fixed release script to raise AssertionError for missing DEST_FOLDER.",
+      "files": [
+        "scripts/do_django_release.py"
+      ],
+      "found": [
+        "scripts/do_django_release.py"
+      ],
+      "baseline_found": [
+        "scripts/do_django_release.py"
+      ],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "6c8143cf012e562dd713d91490853d7909a83a5f",
+      "subject": "Fixed #36670 -- Improved selector colors in admin m2m filter_vertical widget.",
+      "files": [
+        "django/contrib/admin/static/admin/css/base.css",
+        "django/contrib/admin/static/admin/css/dark_mode.css",
+        "django/contrib/admin/static/admin/css/widgets.css",
+        "tests/admin_widgets/tests.py",
+        "tests/admin_widgets/widgetadmin.py"
+      ],
+      "found": [
+        "django/contrib/admin/static/admin/css/widgets.css",
+        "tests/admin_widgets/tests.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.5,
+      "after_first_without": 0.4166666666666667
+    },
+    {
+      "hash": "2c64002f0df87e66411d16dcceb1c7e5e6e22157",
+      "subject": "Refs #37159 -- Documented building release wheel reproducibly.",
+      "files": [
+        "docs/internals/howto-release-django.txt",
+        "scripts/do_django_release.py"
+      ],
+      "found": [
+        "docs/internals/howto-release-django.txt",
+        "scripts/do_django_release.py"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "a0f2e29e0a98ee14aa808ebe38ec5fb79c8af71f",
+      "subject": "Fixed #37317 -- Deprecated passing table names to createcachetable.",
+      "files": [
+        "AUTHORS",
+        "django/core/management/commands/createcachetable.py",
+        "docs/internals/deprecation.txt",
+        "docs/ref/django-admin.txt",
+        "docs/releases/6.2.txt",
+        "tests/cache/tests.py"
+      ],
+      "found": [
+        "docs/internals/deprecation.txt",
+        "docs/ref/django-admin.txt"
+      ],
+      "baseline_found": [
+        "docs/ref/django-admin.txt"
+      ],
+      "after_first": 0.3333333333333333,
+      "after_first_without": 0.3333333333333333
+    },
+    {
+      "hash": "2d89a635128e1fe91fb01ebd6ec2672ab1f2dd0a",
+      "subject": "Fixed #33752 -- Added support for exception groups to technical 500 debug pages.",
+      "files": [
+        "django/views/debug.py",
+        "django/views/templates/technical_500.html",
+        "django/views/templates/technical_500.txt",
+        "docs/releases/6.2.txt",
+        "tests/view_tests/tests/test_debug.py"
+      ],
+      "found": [
+        "django/views/debug.py",
+        "django/views/templates/technical_500.html",
+        "django/views/templates/technical_500.txt",
+        "tests/view_tests/tests/test_debug.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.75,
+      "after_first_without": 0.75
+    },
+    {
+      "hash": "5d6d1f051e0930537b8eda9760d05441d4279594",
+      "subject": "Fixed #37471 -- Made models.E050 detect generic relations with database-level on_delete.",
+      "files": [
+        "django/db/models/base.py",
+        "docs/releases/6.1.4.txt",
+        "tests/invalid_models_tests/test_models.py"
+      ],
+      "found": [
+        "django/db/models/base.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.3333333333333333,
+      "after_first_without": 0.3333333333333333
+    },
+    {
+      "hash": "9600da0b98b98b00e310c66b964f259ad5932daa",
+      "subject": "Bumped minimum Playwright version to 1.65.0.",
+      "files": [
+        "docs/internals/contributing/writing-code/unit-tests.txt",
+        "tests/requirements/py3-free-threading.txt",
+        "tests/requirements/py3.txt"
+      ],
+      "found": [
+        "docs/internals/contributing/writing-code/unit-tests.txt",
+        "tests/requirements/py3.txt"
+      ],
+      "baseline_found": [],
+      "after_first": 0.6666666666666666,
+      "after_first_without": 0.6666666666666666
+    },
+    {
+      "hash": "95636a4d7e8827832a8574dfcb9ae3d301c58d32",
+      "subject": "Clarified AUTHORS guidance for trivial contributions.",
+      "files": [
+        "docs/internals/contributing/writing-code/coding-style.txt",
+        "docs/internals/contributing/writing-code/submitting-patches.txt"
+      ],
+      "found": [
+        "docs/internals/contributing/writing-code/submitting-patches.txt"
+      ],
+      "baseline_found": [],
+      "after_first": 0.5,
+      "after_first_without": 0.5
+    },
+    {
+      "hash": "9425a85c90c2640f45e311fe2dd1f912553100d1",
+      "subject": "Fixed #37489 -- Added comment documenting Field.template_name.",
+      "files": [
+        "django/forms/fields.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "3f079b9d84a52bf0b04f5ede7125c898fa2a0bcf",
+      "subject": "Fixed #36998 -- Rejected firstof tags without arguments before \"as\".",
+      "files": [
+        "django/template/defaulttags.py",
+        "tests/template_tests/syntax_tests/test_firstof.py"
+      ],
+      "found": [],
+      "baseline_found": [
+        "django/template/defaulttags.py"
+      ],
+      "after_first": 0.0,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "2d50268e63b2ea6faeb69b8d39f36c6b5b57c645",
+      "subject": "Fixed #37081 -- Allowed dots in fixture directory paths in loaddata.",
+      "files": [
+        "AUTHORS",
+        "django/core/management/commands/loaddata.py",
+        "tests/fixtures/tests.py"
+      ],
+      "found": [
+        "AUTHORS"
+      ],
+      "baseline_found": [],
+      "after_first": 0.3333333333333333,
+      "after_first_without": 0.3333333333333333
+    },
+    {
+      "hash": "6a8248f13fe7b51c4414eeaf3554a666464b2636",
+      "subject": "Fixed #18543 -- Corrected ImageField validation documentation.",
+      "files": [
+        "AUTHORS",
+        "docs/ref/models/fields.txt"
+      ],
+      "found": [
+        "docs/ref/models/fields.txt"
+      ],
+      "baseline_found": [],
+      "after_first": 0.5,
+      "after_first_without": 0.5
+    },
+    {
+      "hash": "a1f2b45ce5a327f42437bdb620a817839d0bd067",
+      "subject": "Fixed #30306 -- Added input_type to Textarea widget.",
+      "files": [
+        "django/forms/jinja2/django/forms/widgets/textarea.html",
+        "django/forms/templates/django/forms/widgets/textarea.html",
+        "django/forms/widgets.py",
+        "docs/ref/forms/widgets.txt",
+        "docs/releases/6.2.txt",
+        "tests/forms_tests/widget_tests/test_textarea.py"
+      ],
+      "found": [
+        "django/forms/widgets.py",
+        "docs/ref/forms/widgets.txt"
+      ],
+      "baseline_found": [
+        "django/forms/widgets.py",
+        "docs/ref/forms/widgets.txt"
+      ],
+      "after_first": 0.3333333333333333,
+      "after_first_without": 0.3333333333333333
+    },
+    {
+      "hash": "d9d05f104e3187bd42b4bc288234ef1523a2cc73",
+      "subject": "Fixed #36642 -- Fixed capitalization of locale suggestions in makemessages.",
+      "files": [
+        "django/core/management/commands/makemessages.py",
+        "tests/i18n/test_extraction.py"
+      ],
+      "found": [
+        "django/core/management/commands/makemessages.py",
+        "tests/i18n/test_extraction.py"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "f93a84a80c8706e4b9b2ce130ed5e88409117b72",
+      "subject": "Refs #36642 -- Added makemessages test for en_001 locale.",
+      "files": [
+        "tests/i18n/test_extraction.py"
+      ],
+      "found": [
+        "tests/i18n/test_extraction.py"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "6675dac0ffbaf15eaf725324192de01dc2b17acb",
+      "subject": "Fixed #37482 -- Corrected parse_time() docs about UTC offsets.",
+      "files": [
+        "django/utils/dateparse.py",
+        "docs/ref/utils.txt"
+      ],
+      "found": [
+        "django/utils/dateparse.py",
+        "docs/ref/utils.txt"
+      ],
+      "baseline_found": [
+        "django/utils/dateparse.py",
+        "docs/ref/utils.txt"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "8e3dec67c42f1557fe0ecb11b620ed707b01f498",
+      "subject": "Fixed #37330 -- Fixed QuerySet.values() crash with an annotation transform.",
+      "files": [
+        "django/db/models/sql/query.py",
+        "tests/annotations/tests.py"
+      ],
+      "found": [
+        "django/db/models/sql/query.py"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 0.5
+    },
+    {
+      "hash": "368bef0b2e7a8b74b417af5bb8427758b9e3876a",
+      "subject": "Refs #37330 -- Added further annotations tests for QuerySet.values().",
+      "files": [
+        "tests/annotations/tests.py"
+      ],
+      "found": [
+        "tests/annotations/tests.py"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "b3997c604720ff061e9d3588c86a9bf7ca07fa32",
+      "subject": "Fixed #20551 -- Renamed duplicate \"initial\" fixtures in gis_tests.",
+      "files": [
+        "tests/gis_tests/distapp/tests.py",
+        "tests/gis_tests/geoapp/test_expressions.py",
+        "tests/gis_tests/geoapp/test_feeds.py",
+        "tests/gis_tests/geoapp/test_functions.py",
+        "tests/gis_tests/geoapp/test_regress.py",
+        "tests/gis_tests/geoapp/test_serializers.py",
+        "tests/gis_tests/geoapp/tests.py",
+        "tests/gis_tests/geogapp/tests.py",
+        "tests/gis_tests/relatedapp/tests.py"
+      ],
+      "found": [
+        "tests/gis_tests/geoapp/tests.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.16666666666666666,
+      "after_first_without": 0.125
+    },
+    {
+      "hash": "89e3b1bfcf312d20397c6dd7bc7970c46f384851",
+      "subject": "Refs CVE-2026-15307 -- Optimized lookup preparation of GeoJSON geometries.",
+      "files": [
+        "django/contrib/gis/gdal/raster/source.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "9208dcfec84e49b56b63cb59bcbcb3cbe66f8846",
+      "subject": "Fixed #37388 -- Improved unsafe user input examples in security reporting docs.",
+      "files": [
+        "docs/internals/security.txt"
+      ],
+      "found": [
+        "docs/internals/security.txt"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    }
+  ]
+}

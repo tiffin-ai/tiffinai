@@ -1,0 +1,73 @@
+# Your first ten minutes
+
+Ten short paths. Each says what to run and what you should see. Start with the first; pick the others you need.
+
+## 1. Try it without touching a project (1 minute)
+
+```bash
+uv tool install tiffinai
+tiffinai demo
+```
+
+You see a rule, a change that breaks it (`app/billing/refunds.py:5: [use-clock] Use clock.now() from app/clock.py.`, with the reason), the fix, and "No new problems". Then the same for a model change without its migration. It runs in a temporary folder that is removed afterwards, and uses Git but no agent, model or network: the demo writes the edits itself.
+
+## 2. Set up a project, and see what it changes
+
+```bash
+cd your-project
+tiffinai init --dry-run   # the files it would create or change; changes nothing
+tiffinai init
+```
+
+`init` ends with a summary: which agents are set up, and how many rules are guidance and how many are checks. A new project has no checks yet, so it says so. Commit what it created (`.context/`, and the agent settings) so teammates get it.
+
+## 3. Use the instructions you already have
+
+`init` reads `CLAUDE.md`, `AGENTS.md` and Cursor rules, and gives each agent only what it doesn't already read. Nothing in them becomes a check: they stay guidance. `tiffinai import` splits them into rule files you can edit, and add a check to. See [starting from an existing CLAUDE.md](rules.md#starting-from-an-existing-claudemd).
+
+## 4. Write your first check
+
+```bash
+tiffinai rule add                 # asks what to stop, where, and why
+tiffinai rule add use-clock       # or start from a template: tiffinai rule list --templates
+```
+
+You see the rule file before it is saved. It starts on trial: it reports and blocks nothing. Then make a change that breaks it and run `tiffinai check`: you see the file, the line, the message and why. See [writing a rule with `tiffinai rule add`](rules.md#writing-a-rule-with-tiffinai-rule-add).
+
+## 5. Claude Code
+
+After `init`, open Claude Code in the project and approve the project's hooks and MCP server when it asks (`/hooks` and `/mcp` show them). From then on, Claude gets the rules for each file it opens, a finding right after an edit that breaks a check, and a check of the whole change before it stops. `tiffinai doctor` says whether it is set up. See [with coding agents](agents.md).
+
+## 6. Codex
+
+After `init`, review the project hooks once with `/hooks` in Codex. Codex gets the rules with each prompt, and you see the findings at the end of each turn; Codex itself is not told about them.
+
+## 7. Cursor
+
+`init` does not set up Cursor. Write your rules in Cursor's own format with `tiffinai export -t cursor`, and add the MCP server to `.cursor/mcp.json` if you want Cursor to call `check`. See [Cursor and Codex](agents.md#cursor-and-codex).
+
+## 8. Check pull requests
+
+Add the [GitHub Action](github-action.md) with `trial: "true"` first. It annotates the changed lines, and uses the rules of the branch the pull request goes to, so a pull request can't weaken them. In other CI, run `tiffinai check --base origin/main`; it exits 1 for a blocking finding and 2 when it could not check. Fetch the whole history (`fetch-depth: 0`).
+
+## 9. Find rules in your review comments
+
+```bash
+tiffinai mine
+```
+
+It reads your pull requests' review comments through `gh` (so it needs GitHub and `gh auth login`) and shows the comments that keep coming back. Nothing comes back? Use `--everyone` or a larger `--limit`, or write the rule yourself with `tiffinai rule add`. No GitHub at all? Everything else works without it.
+
+## 10. Roll a rule out safely, or take Tiffin AI out
+
+- `tiffinai replay <id>` shows which of your last 200 commits the rule would have flagged. It is optional, and it shows matches, not mistakes: look at each one.
+- Keep `mode: trial` until the findings are right; then take the line out, and the rule blocks.
+- Give it an `owner` and a `review_by` date, so someone looks after it.
+- To take Tiffin AI out: `tiffinai uninstall --dry-run`, then `tiffinai uninstall`. Your rules stay. `uv tool uninstall tiffinai` removes the program.
+
+## What it can't do
+
+- Pattern checks read lines, not code: they can't follow imports, types or data flow. Use your linter, Semgrep or tests for that; a rule can run them.
+- It can't make an agent follow a rule, and Codex, Cursor and other agents get less than Claude Code: see [what each integration does](../README.md#coding-agents).
+- A replay that finds nothing doesn't prove a rule right, and one that finds a lot doesn't prove it wrong.
+- Judgement calls ("is this name clear?") stay with reviewers.

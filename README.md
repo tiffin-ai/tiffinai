@@ -11,6 +11,8 @@ Turn a recurring review comment into a rule in your Git repository. Tiffin AI ch
 
 The checker uses patterns and commands you approve. It runs without a model, API key or Tiffin AI account.
 
+**Try it without touching a project:** `uv tool install tiffinai`, then `tiffinai demo`. It builds a throwaway repository in a temporary folder, makes a change that breaks a rule, runs the real checker on it, fixes it and checks again, in a few seconds. It needs Git, and no agent, model, network or setup.
+
 **See it working:** the [example project](https://github.com/tiffin-ai/tiffinai-example) shows a review comment that kept coming back, *use `clock.now()`, not `datetime.now()`*, turned into a rule. Its [demo pull request](https://github.com/tiffin-ai/tiffinai-example/pull/1) repeats the mistake, and the check flags the exact line.
 
 **Website:** [tiffinai.dev](https://tiffinai.dev) has the docs, every command, answered questions, and a playground where you can try a rule on a change in your browser.
@@ -57,20 +59,21 @@ Keep your linter for syntax, types and data flow. Tiffin AI is for the project-s
 
 ## What you get
 
+- **Write a rule without learning the format.** `tiffinai rule add` asks what to stop, where, what to use instead and why, then writes the rule file, checks it like `tiffinai build` does, and replays it on your history. It starts on trial. `tiffinai rule add use-clock` starts from one of nine templates; `tiffinai rule list --templates` lists them.
 - **Rules that live in your repo.** One Markdown file per rule in `.context/rules/`: a regular expression, a command to run, or a file that must change too ("a new model field needs a migration"), with the message to show and *why* it matters. Reviewed and versioned like code.
 - **Find rules in your review comments.** `tiffinai mine` reads your pull requests' review comments and finds the ones that keep coming back, with the evidence: which pull requests, the reviewers' own words, and the files. When the comments name code, such as "use `clock.now()`, not `datetime.now()`", it drafts a rule and replays its pattern on your history. When they say the same thing in other words, such as "missing newline at end of file", it shows them as a theme and says what kind of rule might fit, without making up a pattern. No model is called. See [finding rules in your review comments](https://github.com/tiffin-ai/tiffinai/blob/master/docs/rules.md#finding-rules-in-your-review-comments).
 - **Safe to adopt on day one.**
-  - **Replay before you enforce.** `tiffinai replay` runs a rule over your last 200 commits and shows where it would have fired, so you see false positives before anyone is blocked.
+  - **Replay before you enforce.** `tiffinai replay` runs a rule over recent commits (200 by default) and shows where it would have fired, so you can look for false positives before anyone is blocked. It is optional: nothing requires a replay before a rule blocks. It only shows what the pattern matched in the past; you judge whether those were mistakes.
   - **Only new lines count.** Existing code isn't flagged, only what a change adds. Moving a block or reindenting it doesn't count as new.
   - **Trial mode.** Start a rule with `mode: trial` to report without blocking, then switch it on when you trust it.
 - **One check everywhere.**
-  - Locally: `tiffinai check`, before you push.
+  - Locally: run `tiffinai check` before you push. `init` installs no Git hook, so this is a command you run (or put in your own pre-push hook).
   - On pull requests: a GitHub Action that annotates the changed line.
   - In coding agents: Claude Code hooks show the agent the rules for the files it works on, its mistakes right after it makes them, and what the whole change still lacks before it stops. Codex gets the rules with each prompt and shows you its findings each turn.
 - **Rules a pull request can't weaken.** The Action checks a pull request against the base branch's rules, not the ones it brings. `tiffinai init --codeowner @you` makes you the code owner of `.context/`; with code owner review required on your default branch, no rule changes without your approval.
 - **Works with your existing agent instructions.** `tiffinai init` reads `CLAUDE.md`, `AGENTS.md` and Cursor rules, and gives each agent only what it doesn't already read. `tiffinai import` splits them into rule drafts you can review.
 - **Plays well with other tools.** A rule can run your linter or any script; its findings on lines the change didn't touch are shown but don't block. `tiffinai export` writes rules in Claude, Cursor and `AGENTS.md` formats, so they work without Tiffin AI too.
-- **Safe by default.** Commands that rules run need each person's approval, stored outside the repository. `tiffinai build` scans rule files for secrets and prompt injection, and warns about paths that match no files. A broken rule is reported, never silently skipped. Nothing calls a model or a server.
+- **Safe by default.** Commands that rules run need each person's approval, stored outside the repository. `tiffinai build` scans rule files for secrets and prompt injection, and warns about paths that match no files. A broken rule is reported, never silently skipped. Checks call no model and no server. See [what stays on your computer](#what-stays-on-your-computer).
 - **Made for scripts and CI.** Clear exit codes, `--format json` (with each rule's reason) and `--format github`, and `--fail-if-empty` when "nothing was checked" should fail.
 - **See what agents get wrong.** `tiffinai rework` counts how often agents break your rules and whether they fix it in the same request.
 - **Experiments in `tiffinai labs`.** Token and cost reports, a local dashboard, and an eval harness that replays real changes with and without Tiffin AI.
@@ -84,23 +87,52 @@ uv tool install tiffinai
 tiffinai --version
 ```
 
-The command is **tiffinai**. On PyPI the project is published as [**tiffinboxai**](https://pypi.org/project/tiffinboxai/), and [**tiffinai**](https://pypi.org/project/tiffinai/) installs it, so either name works. To pin a version, use `uv tool install tiffinboxai==0.10.0`. With pipx, use `pipx install tiffinboxai`, so `pipx upgrade` updates it. For a one-off check, `uvx tiffinai check`.
+The command is **tiffinai**. On PyPI the project is published as [**tiffinboxai**](https://pypi.org/project/tiffinboxai/), and [**tiffinai**](https://pypi.org/project/tiffinai/) installs it, so either name works. To pin a version, use `uv tool install tiffinboxai==0.11.0`. With pipx, use `pipx install tiffinboxai`, so `pipx upgrade` updates it. For a one-off check, `uvx tiffinai check`.
 
 **Upgrading on Windows.** Close Claude Code and Codex before you run `uv tool upgrade tiffinai` (or install the new version). While an agent is open, its hooks or MCP server keep `tiffinai.exe` in use, and the upgrade fails with "file in use" or "access denied". Close them, upgrade, then open the agent again.
 
 ## Quick start
 
+New here? [Your first ten minutes](https://github.com/tiffin-ai/tiffinai/blob/master/docs/first-run.md) walks through trying it, a first rule, each agent, CI, mining and taking it out.
+
 ```bash
+tiffinai demo                        # see it work on a throwaway project; nothing of yours changes
 cd your-project
+tiffinai init --dry-run              # which files init would create or change
 tiffinai init                        # set up rules, Claude Code and Codex; says what is checked
-tiffinai doctor                      # later: is everything still set up right?
-tiffinai mine                        # which review comments keep coming back?
-tiffinai replay --pattern 'print\(' --paths 'src/**'   # would this rule be noisy?
-# write the rule in .context/rules/ (see below), then:
+tiffinai rule add                    # write your first rule, step by step (or: tiffinai mine)
 tiffinai check                       # check what your branch adds
+tiffinai doctor                      # later: is everything still set up right?
 ```
 
-Then add the [GitHub Action](#check-pull-requests) so pull requests are checked too.
+`tiffinai rule add` asks its questions only in a terminal. In a script, give the answers as options; it never waits for input:
+
+```bash
+tiffinai rule add --literal 'datetime.now()' --instead 'clock.now()' --paths 'app/**/*.py' \
+  --why 'Tests freeze the clock.' --owner '@ana' --dry-run
+```
+
+Then add the [GitHub Action](#check-pull-requests) so pull requests are checked too. No GitHub access is needed for any of the steps above; only `tiffinai mine` reads GitHub.
+
+### What happens automatically
+
+| | After `tiffinai init` |
+| --- | --- |
+| Claude Code | Automatic, once you approve the project's hooks and MCP server: rules for the files it opens, a check after each edit, a check of the whole change before it stops |
+| Codex | Automatic, once you review the hooks with `/hooks`: rules with each prompt, findings shown to you at the end of each turn |
+| Your own commits and pushes | Manual: run `tiffinai check`. No Git hook is installed |
+| Pull requests | Only after you add the [GitHub Action](#check-pull-requests) or run `tiffinai check` in your CI |
+| Review comment mining | Manual: `tiffinai mine` |
+
+### Removing it
+
+```bash
+tiffinai uninstall --dry-run         # what it would take out
+tiffinai uninstall                   # take out Tiffin AI's hooks and MCP servers; --index also deletes .tiffinai/
+uv tool uninstall tiffinai           # then remove the program
+```
+
+`uninstall` takes out only the hook commands and MCP server entries that `init` wrote, and leaves other hooks, other servers and anything changed by hand. Your rules in `.context/` stay; delete the folder yourself if you want them gone. It is safe to run again. Commands you allowed are kept in your home folder until `tiffinai approve --revoke`.
 
 ## Check your contribution
 
@@ -126,6 +158,8 @@ Useful options:
 | `--fail-if-unchecked` | Exit 2 when there are no rules, or the rules about the change could not run; a change no rule is about passes |
 
 ## Turn a review comment into a rule
+
+**The quickest way:** `tiffinai rule add`. It asks what to stop (a call such as `datetime.now()`, or a regular expression), where, what to use instead, and why; or which file must change too, such as a migration. It shows the rule file before saving it, refuses to overwrite one, and starts it on trial. The rest of this section is what it writes for you.
 
 **Not sure which comment to start with?** Ask your pull requests. `tiffinai mine` reads their review comments and shows the ones that keep coming back. Here it is on made-up comments, shortened:
 
@@ -221,7 +255,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: tiffin-ai/tiffinai@v0.10.0
+      - uses: tiffin-ai/tiffinai@v0.11.0
         with:
           trial: "true"
 ```
@@ -251,6 +285,22 @@ Run `tiffinai init` once in the project. It sets up Claude Code and Codex, index
 | Codex | `tiffinai init` configures project hooks and MCP. Hooks supply context with prompts and show you rule findings at the end of a turn. Codex asks you to review the hooks once with `/hooks`. |
 | Other agents | Any agent with shell access can run `tiffinai check`. MCP clients that support local stdio can call the server if configured. |
 
+What each integration does, in detail. *Automatic* means it happens without anyone asking once it is set up; *manual* means someone (you, or the agent) runs a command or calls a tool; *configurable* means you set it up yourself.
+
+| | Claude Code | Codex | Cursor | Other MCP clients | CLI | GitHub Action | Other CI |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Set up by `tiffinai init` | Yes | Yes | No | No | n/a | No: add the workflow | No |
+| Project rules sent with the prompt | Automatic | Automatic | No | Manual (`get_context`) | n/a | n/a | n/a |
+| Rules for a file when it is opened | Automatic | No | No | Manual | n/a | n/a | n/a |
+| Check after each edit, told to the agent | Automatic, blocks on the agent's own new lines | No | No | Manual (`check`) | n/a | n/a | n/a |
+| Whole-change check at the end of a turn | Automatic, the agent keeps working | Automatic, shown to you; the agent is not told | No | No | n/a | n/a | n/a |
+| Whole-change check of a contribution | Manual | Manual | Manual (terminal) | Manual | Manual: `tiffinai check` | Automatic on pull requests | Configurable: `tiffinai check` |
+| Can block | The agent's turn | No | No | No | Exit code 1 | Fails the check unless `trial` | Exit code 1 |
+| Native rule files | n/a | n/a | `tiffinai export -t cursor` | n/a | `tiffinai export` | n/a | n/a |
+| `tiffinai rework` counts | Yes | No | No | No | No | No | No |
+
+Tiffin AI can't make an agent follow a rule. It sends the rules and reports what breaks them; with Claude Code, the agent is asked to fix its own mistakes before it stops.
+
 **Automatic refresh.** Hooks and MCP also read the project's own instruction files, such as `CLAUDE.md`, `AGENTS.md` and Cursor rules, and follow their changes, branch switches included. Each agent gets only what it doesn't read itself: Codex gets `CLAUDE.md`, Claude Code an `AGENTS.md` that its `CLAUDE.md` doesn't include, and both get Cursor's rules. The files themselves and anything you imported by hand stay as they are. See [agent setup](https://github.com/tiffin-ai/tiffinai/blob/master/docs/agents.md) for setup options and scope.
 
 Imported instructions guide agents; they do not become executable checks. To report or block a violation, add a rule with a supported `enforce` check. Use linters, Semgrep and tests for checks that need syntax, data flow or runtime behavior, and keep human review for judgment calls.
@@ -264,6 +314,16 @@ Imported instructions guide agents; they do not become executable checks. To rep
 **Rework reports.** `tiffinai rework` counts checked Claude Code edits, repeated rule violations and fixes observed within the same request. It starts collecting when the hooks are active. It stores local counts and hashes, with rule IDs and agent types; `tiffinai rework --stored` shows all of it and `--delete` removes it. See [what is recorded and how to disable it](https://github.com/tiffin-ai/tiffinai/blob/master/docs/measuring.md#rework).
 
 Pattern rules are line-based.
+
+## What stays on your computer
+
+- **Rules** are files in your repository, `.context/`. The **index** (`.tiffinai/`, ignored by git) holds the rules, what git history says about which files change together, and, with the hooks on, what each agent session was already sent and the counts `tiffinai rework` keeps. `tiffinai rework --stored` shows those counts and `--delete` removes them; `tiffinai uninstall --index` deletes the folder.
+- **Approvals** of rule commands, and your own switches such as whether `rework` counts, are kept in `.tiffinai/` in your home folder, never in the repository.
+- **`tiffinai labs report` and `savings`** read the Claude Code and Codex transcripts already on your computer, and print what they find. They keep no copy.
+- **Tiffin AI sends nothing anywhere.** There is no telemetry and no account. It calls no model and no server, except when you run `tiffinai mine`, which reads your pull requests' review comments from GitHub through `gh`, and `tiffinai labs eval` and `labs bench`, which run Claude Code (and Docker) and so send code and prompts to Anthropic as any Claude Code session does.
+- **Your agents** receive the rules and, if you turn it on, the starting map, as part of their prompt. What they do with it, and where they send it, is up to the agent you use.
+- **Commands in rules** (`lint` and `script`) run only after you allow each one, and can do whatever a program on your computer can.
+- **In CI**, the GitHub Action checks out your code in GitHub's runner and runs the check there.
 
 ## Experimental: `tiffinai labs`
 

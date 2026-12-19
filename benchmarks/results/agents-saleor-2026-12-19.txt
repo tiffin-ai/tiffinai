@@ -1,0 +1,46 @@
+  repo    setup                 finished    solved      cost     time  failed
+  saleor  no context file          10/10     10/10    $0.153      43s       0
+  saleor  full context file        10/10     10/10    $0.219      46s       0
+  saleor  full file + Tiffin AI     10/10     10/10    $0.270      57s       0
+
+"Solved": the real commit's own tests pass on the agent's work.
+
+Outcome eval: 5 past changes, each replayed from its parent commit with Claude Code, 2 times per condition.
+10 of 10 repeats, over 5 changes, finished in every condition; the averages below use those.
+Model: claude-sonnet-5-5 (Claude Code 2.1.345).
+
+  per task                          no context file      full context file  full file + Tiffin AI   change
+  cost                                       $0.153                 $0.219                 $0.270   +43%  +77%
+  tokens (incl. cache)                      192,304                289,105                422,583   +50%  +120%
+  time                                       0m 43s                 0m 46s                 0m 57s   +7%  +32%
+  model turns                                  18.2                   17.9                   20.6   -2%  +13%
+  tool calls                                   17.2                   16.9                   19.6   -2%  +14%
+    searches                                    7.1                    7.1                    7.9   +0%  +11%
+    Tiffin AI tool calls                        0.0                    0.0                    0.4
+  files read                                    3.8                    4.0                    4.3   +5%  +13%
+  edited the right files                        87%                    87%                    90%
+  edited nothing                               0/10                   0/10                   0/10
+  hit the turn limit                           0/10                   0/10                   0/10
+  tests passed                                10/10                  10/10                  10/10
+  rules broken, all runs                          7                      4                      5
+
+full context file against no context file, with 95% ranges:
+  cost                           +43%   (+23% to +89%)
+  tokens (incl. cache)           +50%   (+26% to +102%)
+  time                            +7%   (-9% to +27%)   no clear difference
+  tool calls                      -2%   (-24% to +42%)   no clear difference
+  edited the right files       +0 pts   (+0 pts to +0 pts)   no clear difference
+  tests passed                 +0 pts   (+0 pts to +0 pts)   no clear difference
+  rules broken                   -43%   (-80% to -12%)
+
+full file + Tiffin AI against no context file, with 95% ranges:
+  cost                           +77%   (+46% to +145%)
+  tokens (incl. cache)          +120%   (+87% to +198%)
+  time                           +32%   (+7% to +72%)
+  tool calls                     +14%   (-8% to +55%)   no clear difference
+  edited the right files       +3 pts   (+0 pts to +10 pts)   no clear difference
+  tests passed                 +0 pts   (+0 pts to +0 pts)   no clear difference
+  rules broken                   -29%   (-75% to +0%)   no clear difference
+
+"Edited the right files" is the share of each change's files the agent also changed.
+Between repeats of the same task, cost typically varied by 21%.

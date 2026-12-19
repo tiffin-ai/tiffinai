@@ -1,0 +1,1694 @@
+{
+  "summary": {
+    "k": 5,
+    "full_message": false,
+    "cases": 100,
+    "recall": 0.5026314241314241,
+    "hit_rate": 0.76,
+    "baseline_recall": 0.09824242424242424,
+    "baseline_hit_rate": 0.19,
+    "multi_file_cases": 85,
+    "after_first": 0.4947470176881942,
+    "after_first_without": 0.4536499230616878
+  },
+  "cases": [
+    {
+      "hash": "ada0e0c11acad62838753fa7efb52d9fec84aa1f",
+      "subject": "Fix unsafe writer access in assignedAttribute slug loaders (#20105)",
+      "files": [
+        "saleor/graphql/attribute/dataloaders/assigned_attributes.py",
+        "saleor/graphql/page/tests/mutations/test_page_update.py",
+        "saleor/graphql/product/tests/mutations/test_product_update.py",
+        "saleor/graphql/product/tests/mutations/test_product_variant_update.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.0,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "67a3cecb1d8cd9f76ae37f0ac7b8ccc6fd92dc05",
+      "subject": "Remove 3.22 from supported versions (#20093)",
+      "files": [
+        "SECURITY.md"
+      ],
+      "found": [
+        "SECURITY.md"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "a500e153ff548eb7e197acbbce59a3aa42a86621",
+      "subject": "fix(search): crash when using a backslash (#20085)",
+      "files": [
+        "saleor/core/search.py",
+        "saleor/core/tests/test_search.py",
+        "saleor/graphql/product/tests/queries/test_products_query.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.0,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "1373ed710e3c00782f403f446c86218ca0075128",
+      "subject": "fix(federation): incorrect logics for handling apps (#20078)",
+      "files": [
+        "saleor/graphql/account/resolvers.py",
+        "saleor/graphql/account/tests/queries/test_user.py",
+        "saleor/graphql/order/resolvers.py",
+        "saleor/graphql/order/schema.py",
+        "saleor/graphql/order/tests/queries/test_order_entity.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.0,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "766e2e9df4f49f5bc2bf42779dbbeb65ad5c9ecc",
+      "subject": "Update SECURITY.md with warning about fake websites (#20082)",
+      "files": [
+        "SECURITY.md"
+      ],
+      "found": [
+        "SECURITY.md"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "f2f4d44476e0237916c37ff3cffcda2e8b87af8e",
+      "subject": "Fix missing shipping tax in order undiscounted total (#20058)",
+      "files": [
+        "saleor/checkout/complete_checkout.py",
+        "saleor/checkout/tests/test_checkout_complete.py",
+        "saleor/checkout/tests/test_order_from_checkout.py",
+        "saleor/graphql/checkout/tests/mutations/test_checkout_complete_with_transactions.py",
+        "saleor/graphql/order/tests/mutations/test_order_discount.py",
+        "saleor/order/calculations.py",
+        "saleor/order/tests/test_calculations.py"
+      ],
+      "found": [
+        "saleor/checkout/complete_checkout.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.16666666666666666,
+      "after_first_without": 0.1111111111111111
+    },
+    {
+      "hash": "da46ac5af72c1e3c46b9297ab0b5a485b600e866",
+      "subject": "Add externalReference support to ProductMedia (#19874) (#20064)",
+      "files": [
+        "saleor/graphql/product/mutations/product/product_media_create.py",
+        "saleor/graphql/product/mutations/product/product_media_delete.py",
+        "saleor/graphql/product/mutations/product/product_media_update.py",
+        "saleor/graphql/product/tests/mutations/test_product_media_create.py",
+        "saleor/graphql/product/tests/mutations/test_product_media_delete.py",
+        "saleor/graphql/product/tests/mutations/test_product_media_update.py",
+        "saleor/graphql/product/types/products.py",
+        "saleor/graphql/schema.graphql",
+        "saleor/product/models.py"
+      ],
+      "found": [
+        "saleor/graphql/schema.graphql",
+        "saleor/product/models.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.4166666666666667,
+      "after_first_without": 0.25
+    },
+    {
+      "hash": "2e15a0cfd3d37dcdc23fdc9d6ebb886b5342ad26",
+      "subject": "Add externalReference lookups to attributes, metadata mutations and stockBulkUpdate results (#19958) (#20063)",
+      "files": [
+        "saleor/graphql/attribute/filters.py",
+        "saleor/graphql/attribute/tests/queries/test_attribute_where.py",
+        "saleor/graphql/meta/mutations/base.py",
+        "saleor/graphql/meta/mutations/delete_metadata.py",
+        "saleor/graphql/meta/mutations/delete_private_metadata.py",
+        "saleor/graphql/meta/mutations/update_metadata.py",
+        "saleor/graphql/meta/mutations/update_private_metadata.py",
+        "saleor/graphql/meta/permissions.py",
+        "saleor/graphql/schema.graphql",
+        "saleor/graphql/warehouse/bulk_mutations/stock_bulk_update.py",
+        "saleor/graphql/warehouse/tests/bulk_mutations/test_stock_bulk_update.py"
+      ],
+      "found": [
+        "saleor/graphql/schema.graphql",
+        "saleor/graphql/warehouse/bulk_mutations/stock_bulk_update.py",
+        "saleor/graphql/warehouse/tests/bulk_mutations/test_stock_bulk_update.py"
+      ],
+      "baseline_found": [
+        "saleor/graphql/schema.graphql"
+      ],
+      "after_first": 0.20000000000000004,
+      "after_first_without": 0.3
+    },
+    {
+      "hash": "fd3a4580036e980bb921ecdfe8b5e2c8746ae848",
+      "subject": "Filter product variants by externalReference (#19905) (#20062)",
+      "files": [
+        "saleor/graphql/product/filters/product_variant.py",
+        "saleor/graphql/product/tests/queries/test_product_query.py",
+        "saleor/graphql/product/tests/queries/test_product_variants_query_with_where.py",
+        "saleor/graphql/schema.graphql"
+      ],
+      "found": [
+        "saleor/graphql/product/filters/product_variant.py",
+        "saleor/graphql/schema.graphql"
+      ],
+      "baseline_found": [],
+      "after_first": 0.3333333333333333,
+      "after_first_without": 0.5555555555555555
+    },
+    {
+      "hash": "db4d503fa2d4cb23486dba4e04bc60a616e706f5",
+      "subject": "chore: bump Django v5.2.20 (#20065)",
+      "files": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "found": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "e41e385707866e76b8be3ccca0e49da4c7341a53",
+      "subject": "docs: update security policy (#20057)",
+      "files": [
+        "SECURITY.md"
+      ],
+      "found": [
+        "SECURITY.md"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "d2f08adcb5a3ab90d29ca2b7a4ea35bcadcc2947",
+      "subject": "Drop unused product id query from handle_promotion_toggle (#20046)",
+      "files": [
+        "saleor/discount/tasks.py",
+        "saleor/discount/tests/test_tasks.py"
+      ],
+      "found": [
+        "saleor/discount/tasks.py",
+        "saleor/discount/tests/test_tasks.py"
+      ],
+      "baseline_found": [
+        "saleor/discount/tasks.py"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "e1ccf4d580025b06c2ff01441a1e798dc4635f24",
+      "subject": "build(deps): bump the all-github-action-updates group across 1 directory with 5 updates (#20038)",
+      "files": [
+        ".github/workflows/bump-dependencies.yml",
+        ".github/workflows/create-tag-with-release-pr.yml",
+        ".github/workflows/dispatch-release-pr-manually.yml",
+        ".github/workflows/e2e.yml",
+        ".github/workflows/linters.yaml",
+        ".github/workflows/publish-containers.yml",
+        ".github/workflows/publish-load-test.yml",
+        ".github/workflows/test-migrations-compatibility.yml",
+        ".github/workflows/tests.yaml"
+      ],
+      "found": [
+        ".github/workflows/publish-containers.yml",
+        ".github/workflows/tests.yaml"
+      ],
+      "baseline_found": [],
+      "after_first": 0.3333333333333333,
+      "after_first_without": 0.25
+    },
+    {
+      "hash": "4974a295ddd33b1a34ebac1b1d6c0730d7edc8ee",
+      "subject": "build(deps): bump django-countries from 7.6.1 to 9.1.0 (#20003)",
+      "files": [
+        "pyproject.toml",
+        "saleor/graphql/schema.graphql",
+        "uv.lock"
+      ],
+      "found": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "baseline_found": [],
+      "after_first": 0.6666666666666666,
+      "after_first_without": 0.6666666666666666
+    },
+    {
+      "hash": "559428a21ccc014afc56825e91dde3436d71e37a",
+      "subject": "build(deps): bump faker from 40.32.0 to 40.43.0 (#20004)",
+      "files": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "found": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "b8025bac2a0bdcf9f23e65be1db72e6b7ecfe043",
+      "subject": "Fix deadlock between order line mutations and order price recalculation (#20017) (#20030)",
+      "files": [
+        "saleor/graphql/order/mutations/order_line_delete.py",
+        "saleor/graphql/order/mutations/order_line_discount_remove.py",
+        "saleor/graphql/order/mutations/order_line_discount_update.py",
+        "saleor/graphql/order/mutations/order_line_update.py",
+        "saleor/graphql/order/mutations/order_lines_create.py",
+        "saleor/graphql/order/tests/mutations/test_order_discount.py",
+        "saleor/graphql/order/tests/mutations/test_order_line_delete.py",
+        "saleor/graphql/order/tests/mutations/test_order_line_update.py",
+        "saleor/graphql/order/tests/mutations/test_order_lines_create.py",
+        "saleor/order/tests/test_calculations.py",
+        "saleor/tests/fixtures.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.03333333333333333,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "2d5b63d5a3569754448edb40a444acb7a388da6f",
+      "subject": "Fix password reset links expiring while the user has a session (#20018)",
+      "files": [
+        "saleor/core/tokens.py",
+        "saleor/graphql/account/tests/mutations/authentication/test_set_password.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.5,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "f172c77763ecbc8ea9b4c886058f92e2c83afdf2",
+      "subject": "Allow target=\"_blank\" on EditorJS links by default (#20028)",
+      "files": [
+        "saleor/core/editorjs/cleaners.py",
+        "saleor/core/editorjs/tests/test_editorjs.py",
+        "saleor/settings.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.16666666666666666,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "5e1679b1e91f76ac9fd553a62adeffb6e9acf5c3",
+      "subject": "build(deps): upgrade filelock and setuptools (#20016)",
+      "files": [
+        "uv.lock"
+      ],
+      "found": [
+        "uv.lock"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "6f714faf25f3dbdd6ee2cbc2427b40cc890990c5",
+      "subject": "Type parameter modernisation (#20006)",
+      "files": [
+        "saleor/core/prices.py",
+        "saleor/core/utils/update_mutation_manager.py",
+        "saleor/discount/utils/manual_discount.py",
+        "saleor/graphql/account/dataloaders.py",
+        "saleor/graphql/core/context.py",
+        "saleor/graphql/core/dataloaders.py",
+        "saleor/graphql/core/federation/entities.py",
+        "saleor/graphql/core/mutations.py",
+        "saleor/graphql/site/dataloaders.py",
+        "saleor/graphql/translations/dataloaders.py",
+        "saleor/webhook/response_schemas/shipping.py",
+        "saleor/webhook/response_schemas/utils/annotations.py",
+        "saleor/webhook/transport/synchronous/transport.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.0,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "b6b478571dc8ee76b03185ddadc3f1f1ee3158b2",
+      "subject": "Keep MessageGroupId on retried Celery tasks and automatic checkout completion (#20010) (#20013)",
+      "files": [
+        "saleor/checkout/tasks.py",
+        "saleor/checkout/tests/test_tasks.py",
+        "saleor/core/sqs.py",
+        "saleor/core/tests/test_sqs.py",
+        "saleor/tests/fixtures.py",
+        "saleor/webhook/transport/tests/test_utils.py"
+      ],
+      "found": [
+        "saleor/checkout/tasks.py",
+        "saleor/checkout/tests/test_tasks.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.26666666666666666,
+      "after_first_without": 0.26666666666666666
+    },
+    {
+      "hash": "ea4a69fa6faa22de77a30eaee0447dd7dacaadb3",
+      "subject": "Fix product filters generating SQL that makes Postgres scan the catalogue (#19998) (#20009)",
+      "files": [
+        "saleor/graphql/channel/filters.py",
+        "saleor/graphql/product/filters/product.py",
+        "saleor/graphql/product/filters/product_helpers.py",
+        "saleor/graphql/product/types/categories.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.0,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "1d707dcf6127b098c187a181e5ee344017cdb064",
+      "subject": "build(semgrep): add rule matching unassigned queryset (#19997)",
+      "files": [
+        ".gitignore",
+        ".pre-commit-config.yaml"
+      ],
+      "found": [
+        ".pre-commit-config.yaml"
+      ],
+      "baseline_found": [],
+      "after_first": 0.0,
+      "after_first_without": 0.5
+    },
+    {
+      "hash": "89817cdd10423619d6d6be54a61ead11fca90cfa",
+      "subject": "build(deps): bump the all-github-action-updates group with 2 updates (#19980)",
+      "files": [
+        ".github/workflows/tests.yaml"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "697574a4c4d9af3add0bbd21b07f86024c89a336",
+      "subject": "Apply the discounted_price_dirty filter when only_dirty_products is set (#19984)",
+      "files": [
+        "CHANGELOG.md",
+        "saleor/product/tests/test_product_minimal_variant_price.py",
+        "saleor/product/utils/variant_prices.py"
+      ],
+      "found": [
+        "saleor/product/tests/test_product_minimal_variant_price.py",
+        "saleor/product/utils/variant_prices.py"
+      ],
+      "baseline_found": [
+        "saleor/product/tests/test_product_minimal_variant_price.py",
+        "saleor/product/utils/variant_prices.py"
+      ],
+      "after_first": 0.6666666666666666,
+      "after_first_without": 0.6666666666666666
+    },
+    {
+      "hash": "326d0e2aaace629d532a258e0bc293482d12ae46",
+      "subject": "build(deps): upgrade django-storages to v1.14.6 (#19370)",
+      "files": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "found": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "baseline_found": [
+        "pyproject.toml"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "d6bfad5a14528848e04457fc0ea27f40980ebef5",
+      "subject": "Bump Django to 5.2.19 (#19992)",
+      "files": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "found": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "dfbf13948fa0f71094555fcbbbe4ceccf9ce4eff",
+      "subject": "Remove the OpenTelemetry requests instrumentor (#19986)",
+      "files": [
+        "CHANGELOG.md",
+        "pyproject.toml",
+        "saleor/core/telemetry/__init__.py",
+        "saleor/core/telemetry/tests/test_init.py",
+        "saleor/settings.py",
+        "uv.lock"
+      ],
+      "found": [
+        "CHANGELOG.md",
+        "pyproject.toml",
+        "saleor/core/telemetry/tests/test_init.py",
+        "saleor/settings.py",
+        "uv.lock"
+      ],
+      "baseline_found": [
+        "CHANGELOG.md",
+        "pyproject.toml",
+        "saleor/core/telemetry/__init__.py"
+      ],
+      "after_first": 0.8000000000000002,
+      "after_first_without": 0.8666666666666667
+    },
+    {
+      "hash": "0e3fa1b022558b33fb9ff5efdadebd3bbccdb83b",
+      "subject": "Add app_list, app_set_active and webhook_set_active commands (#19969)",
+      "files": [
+        "saleor/app/management/commands/utils.py",
+        "saleor/app/tests/test_app_commands.py",
+        "saleor/core/utils/tests/test_url.py",
+        "saleor/core/utils/url.py"
+      ],
+      "found": [
+        "saleor/app/tests/test_app_commands.py"
+      ],
+      "baseline_found": [
+        "saleor/app/management/commands/utils.py"
+      ],
+      "after_first": 0.2222222222222222,
+      "after_first_without": 0.2222222222222222
+    },
+    {
+      "hash": "cc4aea76e397b1dead74363c266c579ae808770f",
+      "subject": "Run the release lock step in UTC (#19974)",
+      "files": [
+        ".release-it.json"
+      ],
+      "found": [
+        ".release-it.json"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "c982006cc04c77a97def93218dedac8d715eb041",
+      "subject": "Fix duplicate OIDC is_staff writes and user webhooks (#19964)",
+      "files": [
+        "saleor/plugins/openid_connect/plugin.py",
+        "saleor/plugins/openid_connect/tests/test_plugin.py",
+        "saleor/plugins/openid_connect/tests/test_utils.py",
+        "saleor/plugins/openid_connect/utils.py"
+      ],
+      "found": [
+        "saleor/plugins/openid_connect/tests/test_utils.py",
+        "saleor/plugins/openid_connect/utils.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.8888888888888888,
+      "after_first_without": 0.5555555555555555
+    },
+    {
+      "hash": "167865cede5fd87f7be0b48ac06096d95ebe7453",
+      "subject": "Fix OIDC last_login duplicate writes and refresh check ignoring days (#19963)",
+      "files": [
+        "saleor/plugins/openid_connect/tests/test_utils.py",
+        "saleor/plugins/openid_connect/utils.py"
+      ],
+      "found": [
+        "saleor/plugins/openid_connect/tests/test_utils.py",
+        "saleor/plugins/openid_connect/utils.py"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "487885d437feed94922cdbdf16a76552c120b550",
+      "subject": "Fix OIDC access tokens rewriting is_staff on every request (#19960)",
+      "files": [
+        "saleor/plugins/openid_connect/tests/test_utils.py",
+        "saleor/plugins/openid_connect/utils.py"
+      ],
+      "found": [
+        "saleor/plugins/openid_connect/tests/test_utils.py",
+        "saleor/plugins/openid_connect/utils.py"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "1771e1cf6c6115a5b191db182266ba034b89a817",
+      "subject": "chore: bump virtualenv + uv (#19952)",
+      "files": [
+        ".devcontainer/Dockerfile",
+        ".github/workflows/bump-dependencies.yml",
+        ".github/workflows/e2e.yml",
+        ".github/workflows/linters.yaml",
+        ".github/workflows/test-migrations-compatibility.yml",
+        ".github/workflows/tests.yaml",
+        ".pre-commit-config.yaml",
+        "Dockerfile",
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "found": [
+        ".devcontainer/Dockerfile",
+        ".pre-commit-config.yaml",
+        "Dockerfile",
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "baseline_found": [],
+      "after_first": 0.4444444444444444,
+      "after_first_without": 0.5185185185185185
+    },
+    {
+      "hash": "01650613a0dff24e6bdfa904bea1ca3d27d1e687",
+      "subject": "Enable the OpenTelemetry threading instrumentor by default (#19951)",
+      "files": [
+        "CHANGELOG.md",
+        "pyproject.toml",
+        "saleor/core/telemetry/tests/test_init.py",
+        "saleor/settings.py",
+        "uv.lock"
+      ],
+      "found": [
+        "pyproject.toml",
+        "saleor/settings.py"
+      ],
+      "baseline_found": [
+        "CHANGELOG.md",
+        "pyproject.toml"
+      ],
+      "after_first": 0.5833333333333334,
+      "after_first_without": 0.4166666666666667
+    },
+    {
+      "hash": "46436ca5cc777b0dccee809e96d5b51cb6fd49c9",
+      "subject": "Fix dev container exec working directory and shadowed pytest (#19950)",
+      "files": [
+        ".devcontainer/Dockerfile",
+        ".devcontainer/docker-compose.yml",
+        ".worktree-container/docker-compose.yml"
+      ],
+      "found": [
+        ".devcontainer/Dockerfile",
+        ".devcontainer/docker-compose.yml"
+      ],
+      "baseline_found": [],
+      "after_first": 0.16666666666666666,
+      "after_first_without": 0.6666666666666666
+    },
+    {
+      "hash": "ec535e23e86b0eda600e7824854d016df1249ea5",
+      "subject": "Add OpenTelemetry library instrumentors enabled from initialize_telemetry() (#19949)",
+      "files": [
+        "CHANGELOG.md",
+        "pyproject.toml",
+        "saleor/core/telemetry/__init__.py",
+        "saleor/core/telemetry/metric.py",
+        "saleor/core/telemetry/tests/test_init.py",
+        "saleor/core/telemetry/trace.py",
+        "saleor/settings.py",
+        "saleor/tests/settings.py",
+        "uv.lock"
+      ],
+      "found": [
+        "saleor/core/telemetry/__init__.py",
+        "saleor/core/telemetry/metric.py"
+      ],
+      "baseline_found": [
+        "pyproject.toml",
+        "saleor/core/telemetry/__init__.py",
+        "saleor/core/telemetry/metric.py"
+      ],
+      "after_first": 0.25,
+      "after_first_without": 0.20833333333333334
+    },
+    {
+      "hash": "5acd08ffe7389d7323344dd3e1398d8a46367919",
+      "subject": "build(deps): bump the all-github-action-updates group across 1 directory with 3 updates (#19942)",
+      "files": [
+        ".github/workflows/create-tag-with-release-pr.yml",
+        ".github/workflows/dispatch-release-pr-manually.yml",
+        ".github/workflows/publish-containers.yml",
+        ".github/workflows/publish-load-test.yml"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.1111111111111111,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "9ae360ae76b4777c7101215d8b3348022fcd3683",
+      "subject": "chore: bump certifi to 2026.10.19 (#19944)",
+      "files": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "found": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "343ac59f0de2ffd11e0f2c82ac6df609a6789b66",
+      "subject": "chore: bump certifi 2026.10.18 (#19939)",
+      "files": [
+        ".github/workflows/check-licenses.yaml",
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "found": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "baseline_found": [],
+      "after_first": 0.6666666666666666,
+      "after_first_without": 0.6666666666666666
+    },
+    {
+      "hash": "013a66f2cc7bfd03eb96d8ae5178ebf57468c774",
+      "subject": "chore: bump Pillow to v13.0.0 (#19930)",
+      "files": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "found": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "0c0e2697cc72aa999f7786ae8aeda7665bd4285f",
+      "subject": "fix: dev dependencies required to run HTTP server (#19923)",
+      "files": [
+        ".github/workflows/tests.yaml",
+        "saleor/core/management/commands/populatedb.py",
+        "saleor/core/tests/test_core.py",
+        "saleor/core/utils/anonymization.py",
+        "saleor/webhook/payloads.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.0,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "dfa97c976418c4760ffd63d34b5e13698dfd85e8",
+      "subject": "feat(build): cache DB across workflow runs (#19900)",
+      "files": [
+        ".github/workflows/tests.yaml"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "52de41769a9497ddb97956378b6573f7b3bd34a5",
+      "subject": "Add externalReference filter to products where input (#19904)",
+      "files": [
+        "saleor/graphql/product/filters/product.py",
+        "saleor/graphql/product/tests/queries/test_collection_query.py",
+        "saleor/graphql/product/tests/queries/test_products_query_with_where.py",
+        "saleor/graphql/schema.graphql"
+      ],
+      "found": [
+        "saleor/graphql/schema.graphql"
+      ],
+      "baseline_found": [],
+      "after_first": 0.3333333333333333,
+      "after_first_without": 0.3333333333333333
+    },
+    {
+      "hash": "23ee3fd5bd63c506cb0bcfbe28e1976047b2ed7d",
+      "subject": "Add sizeRounding argument to thumbnail fields, default to UP (#19913)",
+      "files": [
+        "CHANGELOG.md",
+        "saleor/graphql/account/types.py",
+        "saleor/graphql/app/types.py",
+        "saleor/graphql/core/enums.py",
+        "saleor/graphql/core/types/common.py",
+        "saleor/graphql/order/types.py",
+        "saleor/graphql/product/tests/queries/test_product_query.py",
+        "saleor/graphql/product/types/categories.py",
+        "saleor/graphql/product/types/collections.py",
+        "saleor/graphql/product/types/products.py",
+        "saleor/graphql/schema.graphql",
+        "saleor/thumbnail/__init__.py",
+        "saleor/thumbnail/tests/test_utils.py",
+        "saleor/thumbnail/utils.py"
+      ],
+      "found": [
+        "saleor/thumbnail/tests/test_utils.py",
+        "saleor/thumbnail/utils.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.23076923076923075,
+      "after_first_without": 0.15384615384615385
+    },
+    {
+      "hash": "a31848549f5dc5843fe9e66422bf34a915559ee5",
+      "subject": "build(deps): actions to latest (#19809)",
+      "files": [
+        ".github/workflows/bump-dependencies.yml",
+        ".github/workflows/e2e.yml",
+        ".github/workflows/linters.yaml",
+        ".github/workflows/migrations-perf-test.yml",
+        ".github/workflows/test-env-cleanup-cron.yml",
+        ".github/workflows/test-env-cleanup.yml",
+        ".github/workflows/test-env-deploy.yml",
+        ".github/workflows/test-migrations-compatibility.yml",
+        ".github/workflows/tests.yaml"
+      ],
+      "found": [
+        ".github/workflows/bump-dependencies.yml",
+        ".github/workflows/migrations-perf-test.yml",
+        ".github/workflows/test-env-deploy.yml"
+      ],
+      "baseline_found": [],
+      "after_first": 0.375,
+      "after_first_without": 0.3333333333333333
+    },
+    {
+      "hash": "782a751f622c4a047798ce7084b7c66c0877ec6f",
+      "subject": "build(deps): bump virtualenv (#19901)",
+      "files": [
+        "uv.lock"
+      ],
+      "found": [
+        "uv.lock"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "fc761930b6db466fc1dab38c837a2e46b668c30c",
+      "subject": "Add `Z` to avoid flapping exclude-newer-package date on CI and dev machines (#19897)",
+      "files": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "found": [
+        "pyproject.toml"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 0.5
+    },
+    {
+      "hash": "3d55246dee4755014cf218c08a78d0d61acf3241",
+      "subject": "Fix duplicate checkout line created by concurrent adds of the same variant (#19889) (#19891)",
+      "files": [
+        "saleor/checkout/utils.py",
+        "saleor/graphql/checkout/mutations/utils.py",
+        "saleor/graphql/checkout/tests/mutations/test_checkout_lines_add.py",
+        "saleor/graphql/checkout/tests/mutations/test_utils.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.2222222222222222,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "e5e4625a231d72d06517bd7840a070f3c57000f1",
+      "subject": "Add externalReference support to Voucher (#19893)",
+      "files": [
+        "saleor/discount/models.py",
+        "saleor/graphql/discount/mutations/voucher/voucher_create.py",
+        "saleor/graphql/discount/mutations/voucher/voucher_delete.py",
+        "saleor/graphql/discount/mutations/voucher/voucher_update.py",
+        "saleor/graphql/discount/resolvers.py",
+        "saleor/graphql/discount/schema.py",
+        "saleor/graphql/discount/tests/mutations/test_voucher_create.py",
+        "saleor/graphql/discount/tests/mutations/test_voucher_delete.py",
+        "saleor/graphql/discount/tests/mutations/test_voucher_update.py",
+        "saleor/graphql/discount/tests/queries/test_voucher.py",
+        "saleor/graphql/discount/types/vouchers.py",
+        "saleor/graphql/schema.graphql"
+      ],
+      "found": [
+        "saleor/graphql/schema.graphql"
+      ],
+      "baseline_found": [],
+      "after_first": 0.15151515151515152,
+      "after_first_without": 0.0909090909090909
+    },
+    {
+      "hash": "bb75f87973abe24056a5d0dff1708ca097e95599",
+      "subject": "Reject products sortBy with neither field nor attributeId (#19798)",
+      "files": [
+        "saleor/graphql/product/tests/test_product_sorting_attributes.py",
+        "saleor/graphql/utils/sorting.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.0,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "1cdffcab1011ac218000b3d15b1317bc7c9bde77",
+      "subject": "chore: bump Django to v5.2.18 (#19883)",
+      "files": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "found": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "ddf48d82e4a1e7f35ba5c9ca6bef1f8bb725c065",
+      "subject": "Add externalReference support to Collection (#19870)",
+      "files": [
+        "saleor/graphql/product/mutations/collection/collection_create.py",
+        "saleor/graphql/product/mutations/collection/collection_delete.py",
+        "saleor/graphql/product/mutations/collection/collection_update.py",
+        "saleor/graphql/product/resolvers.py",
+        "saleor/graphql/product/schema.py",
+        "saleor/graphql/product/tests/mutations/test_collection_create.py",
+        "saleor/graphql/product/tests/mutations/test_collection_delete.py",
+        "saleor/graphql/product/tests/mutations/test_collection_update.py",
+        "saleor/graphql/product/tests/queries/test_collection_query.py",
+        "saleor/graphql/product/types/collections.py",
+        "saleor/graphql/schema.graphql",
+        "saleor/product/models.py"
+      ],
+      "found": [
+        "saleor/graphql/schema.graphql"
+      ],
+      "baseline_found": [],
+      "after_first": 0.0909090909090909,
+      "after_first_without": 0.0909090909090909
+    },
+    {
+      "hash": "62c1fd378587345ab245bc242baf52456cde7f51",
+      "subject": "fix(warehouse): wrong stock quantity when same stock across N warehouses (#19876)",
+      "files": [
+        "saleor/warehouse/availability.py",
+        "saleor/warehouse/tests/test_stock_availability.py"
+      ],
+      "found": [
+        "saleor/warehouse/availability.py"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 0.5
+    },
+    {
+      "hash": "e6f8775128e419e84555af85edc9841166404aaf",
+      "subject": "Fix stock webhook subscriptions failing when the variant was deleted (#19871)",
+      "files": [
+        "saleor/graphql/webhook/subscription_types.py",
+        "saleor/webhook/tests/subscription_webhooks/test_create_deliveries_for_subscription.py"
+      ],
+      "found": [
+        "saleor/graphql/webhook/subscription_types.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.5,
+      "after_first_without": 0.5
+    },
+    {
+      "hash": "ecb6cdc7ff1be0e79d91ee765547500ffe0eb66a",
+      "subject": "Add externalReference support to Category (#19869)",
+      "files": [
+        "saleor/graphql/product/mutations/category/category_create.py",
+        "saleor/graphql/product/mutations/category/category_delete.py",
+        "saleor/graphql/product/mutations/category/category_update.py",
+        "saleor/graphql/product/resolvers.py",
+        "saleor/graphql/product/schema.py",
+        "saleor/graphql/product/tests/mutations/test_category_create.py",
+        "saleor/graphql/product/tests/mutations/test_category_delete.py",
+        "saleor/graphql/product/tests/mutations/test_category_update.py",
+        "saleor/graphql/product/tests/queries/test_category_query.py",
+        "saleor/graphql/product/types/categories.py",
+        "saleor/graphql/schema.graphql",
+        "saleor/product/models.py"
+      ],
+      "found": [
+        "saleor/graphql/schema.graphql"
+      ],
+      "baseline_found": [],
+      "after_first": 0.0909090909090909,
+      "after_first_without": 0.0909090909090909
+    },
+    {
+      "hash": "cfd5519bbca3a1425505ddcb70b89d1a78b501d3",
+      "subject": "Add externalReference support to Promotion (#19868)",
+      "files": [
+        "saleor/discount/error_codes.py",
+        "saleor/discount/models.py",
+        "saleor/graphql/discount/mutations/promotion/promotion_create.py",
+        "saleor/graphql/discount/mutations/promotion/promotion_delete.py",
+        "saleor/graphql/discount/mutations/promotion/promotion_update.py",
+        "saleor/graphql/discount/resolvers.py",
+        "saleor/graphql/discount/schema.py",
+        "saleor/graphql/discount/tests/mutations/test_promotion_create.py",
+        "saleor/graphql/discount/tests/mutations/test_promotion_delete.py",
+        "saleor/graphql/discount/tests/mutations/test_promotion_update.py",
+        "saleor/graphql/discount/tests/queries/test_promotion.py",
+        "saleor/graphql/discount/types/promotions.py",
+        "saleor/graphql/schema.graphql"
+      ],
+      "found": [
+        "saleor/graphql/schema.graphql"
+      ],
+      "baseline_found": [],
+      "after_first": 0.08333333333333333,
+      "after_first_without": 0.08333333333333333
+    },
+    {
+      "hash": "adb813e632adce5259d82aad04491d6985439b8c",
+      "subject": "Improve `test_get_default_fulfillment_payload` (#19867)",
+      "files": [
+        "saleor/order/tests/test_notifications.py"
+      ],
+      "found": [
+        "saleor/order/tests/test_notifications.py"
+      ],
+      "baseline_found": [
+        "saleor/order/tests/test_notifications.py"
+      ],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "8385ca60ecefa3a068aed3d1a28188e096cdc543",
+      "subject": "feat(orders): notify staff when `draftOrderComplete()` is called (#19863)",
+      "files": [
+        "saleor/graphql/order/mutations/draft_order_complete.py",
+        "saleor/graphql/order/tests/mutations/test_draft_order_complete.py",
+        "saleor/graphql/schema.graphql",
+        "saleor/order/notifications.py",
+        "saleor/order/tests/test_notifications.py"
+      ],
+      "found": [
+        "saleor/graphql/order/mutations/draft_order_complete.py",
+        "saleor/graphql/order/tests/mutations/test_draft_order_complete.py"
+      ],
+      "baseline_found": [
+        "saleor/graphql/order/mutations/draft_order_complete.py",
+        "saleor/graphql/order/tests/mutations/test_draft_order_complete.py"
+      ],
+      "after_first": 0.3333333333333333,
+      "after_first_without": 0.3333333333333333
+    },
+    {
+      "hash": "532023db50ac9d48b41f898e990c141805046c01",
+      "subject": "chore: upgrade urllib3 and cryptography (#19858)",
+      "files": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "found": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "baseline_found": [
+        "pyproject.toml"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "c69c56cae409755df994d60b5d142f8e37f2253e",
+      "subject": "Store order base prices in dedicated columns so a dropped tax calculation cannot leave untaxed totals (#19801) (#19806)",
+      "files": [
+        "CHANGELOG.md",
+        "saleor/discount/tests/test_utils/test_fetch_promotion_rules_for_order.py",
+        "saleor/discount/utils/order.py",
+        "saleor/graphql/order/filters.py",
+        "saleor/graphql/order/mutations/draft_order_complete.py",
+        "saleor/graphql/order/tests/mutations/test_draft_order_complete.py",
+        "saleor/graphql/order/tests/queries/test_draft_order_with_filter.py",
+        "saleor/order/calculations.py",
+        "saleor/order/models.py"
+      ],
+      "found": [
+        "saleor/order/calculations.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.125,
+      "after_first_without": 0.125
+    },
+    {
+      "hash": "7d7e4e0b1041f853f1f5b1283f67110cbb247f18",
+      "subject": "build(deps): bump soupsieve in the uv group across 1 directory (#19808)",
+      "files": [
+        "uv.lock"
+      ],
+      "found": [
+        "uv.lock"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "aa2bccc9504d7c8e275c483df4cecb64ddbccefc",
+      "subject": "Clear stale assigned delivery on checkout instance in payload (#19849)",
+      "files": [
+        "saleor/webhook/payloads.py",
+        "saleor/webhook/tests/test_webhook_payloads.py"
+      ],
+      "found": [
+        "saleor/webhook/payloads.py",
+        "saleor/webhook/tests/test_webhook_payloads.py"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "cf43e116e2a16fd6b4cb5741248ca76e2bf49123",
+      "subject": "fix/migrations: Respect POPULATE_DEFAULTS in account migration 0103 (#19845)",
+      "files": [
+        "CHANGELOG.md",
+        "saleor/account/migrations/0103_create_default_customer_type.py",
+        "saleor/account/migrations/tasks/saleor3_23.py",
+        "saleor/account/tests/test_customer_type.py"
+      ],
+      "found": [
+        "CHANGELOG.md"
+      ],
+      "baseline_found": [
+        "CHANGELOG.md"
+      ],
+      "after_first": 0.2222222222222222,
+      "after_first_without": 0.2222222222222222
+    },
+    {
+      "hash": "80a49cfce01cbc80165e477bdbf1c8e6cbb482f9",
+      "subject": "Add a cursor to the user search vector backfill task (#19842)",
+      "files": [
+        "CHANGELOG.md",
+        "saleor/core/search_tasks.py",
+        "saleor/core/tests/test_search_tasks.py"
+      ],
+      "found": [
+        "saleor/core/search_tasks.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.6666666666666666,
+      "after_first_without": 0.3333333333333333
+    },
+    {
+      "hash": "9ea6bdeae2e704cc01f6659e9c4f87a83d0ce245",
+      "subject": "Emit webhooks when setPassword confirms an account (#19833)",
+      "files": [
+        "saleor/graphql/account/mutations/account/confirm_account.py",
+        "saleor/graphql/account/mutations/authentication/set_password.py",
+        "saleor/graphql/account/tests/mutations/account/test_confirm_account.py",
+        "saleor/graphql/account/tests/mutations/authentication/test_set_password.py",
+        "saleor/graphql/schema.graphql"
+      ],
+      "found": [
+        "saleor/graphql/account/mutations/authentication/set_password.py",
+        "saleor/graphql/account/tests/mutations/authentication/test_set_password.py",
+        "saleor/graphql/schema.graphql"
+      ],
+      "baseline_found": [
+        "saleor/graphql/account/mutations/authentication/set_password.py",
+        "saleor/graphql/account/tests/mutations/authentication/test_set_password.py",
+        "saleor/graphql/schema.graphql"
+      ],
+      "after_first": 0.6666666666666666,
+      "after_first_without": 0.6666666666666666
+    },
+    {
+      "hash": "58e2eb7cabb6ce37678062ff04b051ef58c5e479",
+      "subject": "ci: replace path filters in tests and e2e with an in-job change check (#19786)",
+      "files": [
+        ".github/workflows/e2e.yml",
+        ".github/workflows/tests.yaml"
+      ],
+      "found": [
+        ".github/workflows/e2e.yml"
+      ],
+      "baseline_found": [],
+      "after_first": 0.5,
+      "after_first_without": 0.5
+    },
+    {
+      "hash": "38a37f7d77cdda6f73399d94ea618057d2782928",
+      "subject": "Fix checkout payload crash when assigned delivery is deleted concurrently (#19820)",
+      "files": [
+        "saleor/webhook/payloads.py",
+        "saleor/webhook/tests/test_webhook_payloads.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.0,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "5ff56489737c78a9a5631d528f699303c953696a",
+      "subject": "chore: bump pyjwt 2.15.0 (#19825)",
+      "files": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "found": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "88e7a46c704817aa6d40ed5d653d2efb2ade7890",
+      "subject": "Remove 3.21 from supported versions (#19818)",
+      "files": [
+        "SECURITY.md"
+      ],
+      "found": [
+        "SECURITY.md"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "361982487beabd7a9c0b7e5e936434a6753f1602",
+      "subject": "Expose idempotencyKey on transaction action requested webhooks (#19811)",
+      "files": [
+        "saleor/graphql/schema.graphql",
+        "saleor/graphql/webhook/subscription_types.py",
+        "saleor/payment/tests/test_tasks.py"
+      ],
+      "found": [
+        "saleor/graphql/schema.graphql",
+        "saleor/graphql/webhook/subscription_types.py"
+      ],
+      "baseline_found": [
+        "saleor/graphql/schema.graphql"
+      ],
+      "after_first": 0.6666666666666666,
+      "after_first_without": 0.6666666666666666
+    },
+    {
+      "hash": "4cb1609a90eade14b6275a407bc7a00c35698090",
+      "subject": "Fix `giftCardBulkCreate` removing existing tags from previously created gift cards (#19794) (#19804)",
+      "files": [
+        "saleor/graphql/giftcard/bulk_mutations/gift_card_bulk_create.py",
+        "saleor/graphql/giftcard/tests/bulk_mutations/test_gift_card_bulk_create.py"
+      ],
+      "found": [],
+      "baseline_found": [
+        "saleor/graphql/giftcard/bulk_mutations/gift_card_bulk_create.py",
+        "saleor/graphql/giftcard/tests/bulk_mutations/test_gift_card_bulk_create.py"
+      ],
+      "after_first": 0.5,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "e89fc5597ec7554c9d93bacaa8ee870f069742ab",
+      "subject": "feat: deprecate product rating API and fix attribute sorting bug (#19783)",
+      "files": [
+        "saleor/graphql/core/descriptions.py",
+        "saleor/graphql/product/bulk_mutations/product_bulk_create.py",
+        "saleor/graphql/product/mutations/product/product_create.py",
+        "saleor/graphql/product/sorters.py",
+        "saleor/graphql/product/tests/queries/test_products_query.py",
+        "saleor/graphql/product/tests/test_product_sorting_attributes.py",
+        "saleor/graphql/product/types/products.py",
+        "saleor/graphql/schema.graphql",
+        "saleor/product/managers.py",
+        "saleor/product/models.py"
+      ],
+      "found": [
+        "saleor/graphql/product/types/products.py",
+        "saleor/graphql/schema.graphql"
+      ],
+      "baseline_found": [],
+      "after_first": 0.2222222222222222,
+      "after_first_without": 0.2222222222222222
+    },
+    {
+      "hash": "80205e99997fe45bc0301ddeecbab40ff184b001",
+      "subject": "Refresh order charge and authorize statuses when prices are recalculated (#19766)",
+      "files": [
+        "saleor/graphql/order/tests/integration/test_draft_order.py",
+        "saleor/order/calculations.py",
+        "saleor/order/tests/test_calculations.py"
+      ],
+      "found": [
+        "saleor/order/calculations.py",
+        "saleor/order/tests/test_calculations.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.6666666666666666,
+      "after_first_without": 0.6666666666666666
+    },
+    {
+      "hash": "6e2dc35d0cbc7de85ce3503d5e872e2f672ba70e",
+      "subject": "chore: upgrade pyjwt, cryptography, and sqlparse to latest (#19776)",
+      "files": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "found": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "fee5e80f132b52c46a77697867c9e542a55fa29c",
+      "subject": "Drop the markdown runtime dependency (#19716)",
+      "files": [
+        "pyproject.toml",
+        "saleor/product/migrations/0045_md_to_html.py",
+        "uv.lock"
+      ],
+      "found": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "baseline_found": [],
+      "after_first": 0.6666666666666666,
+      "after_first_without": 0.6666666666666666
+    },
+    {
+      "hash": "da32dce9e048a8fb2a7177b4665d2c704df504f0",
+      "subject": "Authenticate the request in the external auth mutations (#19747)",
+      "files": [
+        "saleor/graphql/account/mutations/authentication/external_obtain_access_tokens.py",
+        "saleor/graphql/account/mutations/authentication/external_refresh.py",
+        "saleor/graphql/account/tests/mutations/authentication/test_external_obtain_access_tokens.py",
+        "saleor/graphql/account/tests/mutations/authentication/test_external_refresh.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.0,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "75226b584dee0150e35f0a8f573c5f4063d7e341",
+      "subject": "Add ID sort field to ProductVariantSortField (#19744)",
+      "files": [
+        "saleor/graphql/product/sorters.py",
+        "saleor/graphql/product/tests/queries/test_product_variants_query.py",
+        "saleor/graphql/schema.graphql"
+      ],
+      "found": [
+        "saleor/graphql/product/sorters.py",
+        "saleor/graphql/schema.graphql"
+      ],
+      "baseline_found": [
+        "saleor/graphql/product/sorters.py",
+        "saleor/graphql/schema.graphql"
+      ],
+      "after_first": 0.6666666666666666,
+      "after_first_without": 0.6666666666666666
+    },
+    {
+      "hash": "0a8ebb54338192b71a92c12035be8cf3cffc7f8a",
+      "subject": "docs(security): add guidelines about attachments (#19740)",
+      "files": [
+        "SECURITY.md"
+      ],
+      "found": [
+        "SECURITY.md"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "497e0390aea84e1b5053e8186cdfe3392be8b1bc",
+      "subject": "Add Order.transactionSummaries for customer-facing payment history (#19746)",
+      "files": [
+        "saleor/graphql/order/types.py",
+        "saleor/graphql/payment/types.py",
+        "saleor/graphql/schema.graphql",
+        "saleor/payment/models.py",
+        "saleor/payment/tests/fixtures/transaction_item.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.16666666666666666,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "0a11eb911e006199daa1352ff5b76a07214f43fa",
+      "subject": "Return NOT_FOUND when a product is deleted mid productMediaCreate (#19732)",
+      "files": [
+        "saleor/graphql/product/mutations/product/product_media_create.py",
+        "saleor/graphql/product/tests/mutations/test_product_media_create.py"
+      ],
+      "found": [
+        "saleor/graphql/product/mutations/product/product_media_create.py",
+        "saleor/graphql/product/tests/mutations/test_product_media_create.py"
+      ],
+      "baseline_found": [
+        "saleor/graphql/product/mutations/product/product_media_create.py",
+        "saleor/graphql/product/tests/mutations/test_product_media_create.py"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "3e1b49f05450d067ff3ef2dc88ded4372f739db6",
+      "subject": "Allow skipping address validation in customerCreate and customerUpdate (#19729)",
+      "files": [
+        "saleor/graphql/account/i18n.py",
+        "saleor/graphql/account/tests/mutations/staff/test_customer_create.py",
+        "saleor/graphql/account/tests/mutations/staff/test_customer_update.py"
+      ],
+      "found": [
+        "saleor/graphql/account/tests/mutations/staff/test_customer_update.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.3333333333333333,
+      "after_first_without": 0.3333333333333333
+    },
+    {
+      "hash": "0dd42f27eb2b70a53e223fb70bff325b2c83735c",
+      "subject": "Drop removed attribute presentation flags from populatedb data (#19731)",
+      "files": [
+        "saleor/static/populatedb_data.json"
+      ],
+      "found": [
+        "saleor/static/populatedb_data.json"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "3c2c23846cf68bb61d34f3d238e238d508db747f",
+      "subject": "Update oss sample db (#19669)",
+      "files": [
+        "saleor/core/management/commands/populatedb.py",
+        "saleor/core/tests/test_core.py",
+        "saleor/core/utils/random_data.py",
+        "saleor/static/populatedb_data.json"
+      ],
+      "found": [
+        "saleor/core/management/commands/populatedb.py",
+        "saleor/core/utils/random_data.py",
+        "saleor/static/populatedb_data.json"
+      ],
+      "baseline_found": [],
+      "after_first": 0.7777777777777777,
+      "after_first_without": 0.7777777777777777
+    },
+    {
+      "hash": "e417c4efc0be6af8172117741860f0a6d4a5dae5",
+      "subject": "Remove the deprecated Sendgrid email plugin (#19725)",
+      "files": [
+        "CHANGELOG.md",
+        "pyproject.toml",
+        "saleor/graphql/notifications/tests/test_external_notification_dispatch.py",
+        "saleor/plugins/sendgrid/__init__.py",
+        "saleor/plugins/sendgrid/plugin.py",
+        "saleor/plugins/sendgrid/tasks.py",
+        "saleor/plugins/sendgrid/tests/__init__.py",
+        "saleor/plugins/sendgrid/tests/conftest.py",
+        "saleor/plugins/sendgrid/tests/test_plugin.py",
+        "saleor/plugins/sendgrid/tests/test_tasks.py",
+        "saleor/settings.py",
+        "uv.lock"
+      ],
+      "found": [
+        "saleor/plugins/sendgrid/plugin.py",
+        "saleor/plugins/sendgrid/tasks.py",
+        "saleor/plugins/sendgrid/tests/test_plugin.py",
+        "saleor/plugins/sendgrid/tests/test_tasks.py"
+      ],
+      "baseline_found": [
+        "pyproject.toml",
+        "saleor/graphql/notifications/tests/test_external_notification_dispatch.py",
+        "saleor/plugins/sendgrid/__init__.py",
+        "saleor/plugins/sendgrid/plugin.py"
+      ],
+      "after_first": 0.393939393939394,
+      "after_first_without": 0.3636363636363636
+    },
+    {
+      "hash": "b2c08482a9d3150048ef6cdaa6a4ab8dca7a1943",
+      "subject": "Remove the attribute presentation flags from the ORM (#19694)",
+      "files": [
+        "CHANGELOG.md",
+        "saleor/attribute/models/base.py",
+        "saleor/attribute/tests/fixtures/attribute.py",
+        "saleor/attribute/tests/model_helpers.py",
+        "saleor/graphql/attribute/tests/queries/test_attribute_filtering_with_channels.py",
+        "saleor/graphql/attribute/tests/queries/test_attribute_pagination.py",
+        "saleor/graphql/attribute/tests/queries/test_selected_attribute.py",
+        "saleor/product/tests/fixtures/product_type.py",
+        "saleor/static/populatedb_data.json"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.08333333333333333,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "b74ce75e06777f2d3f9b70d79147aaee6edb35b6",
+      "subject": "Remove no-op discounted-price compat tasks (#19721)",
+      "files": [
+        "saleor/graphql/discount/tests/mutations/test_promotion_create.py",
+        "saleor/graphql/discount/tests/mutations/test_sale_delete.py",
+        "saleor/product/tasks.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.0,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "bd04b32aa2aa7052ea1255c194a6df1a5af92086",
+      "subject": "Remove unused taxed_prices template tag (#19717)",
+      "files": [
+        "saleor/core/templatetags/__init__.py",
+        "saleor/core/templatetags/taxed_prices.py",
+        "templates/price.html"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.0,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "89c649e39b40ae0dd6ee9df93560b12ba280fff1",
+      "subject": "Reject GraphQL subscription operations sent over HTTP (#19719)",
+      "files": [
+        "saleor/graphql/core/tests/test_view.py",
+        "saleor/graphql/views.py"
+      ],
+      "found": [
+        "saleor/graphql/views.py"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 0.5
+    },
+    {
+      "hash": "50bb594fe55c0487a0502682d24cca46be237d9d",
+      "subject": "feat(images): add size limits (#19715)",
+      "files": [
+        "saleor/core/utils/__init__.py",
+        "saleor/product/tasks.py",
+        "saleor/product/tests/test_tasks.py",
+        "saleor/product/utils/tasks_utils.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.2222222222222222,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "e6a01b6a5cb5d7d83af5fa3e7d23744d9a441e06",
+      "subject": "Delete detached FILE attribute values in object update mutations so clients no longer need the permission-restricted attributeValueDelete to clean up after replacing or clearing a file (#19709) (#19722)",
+      "files": [
+        "saleor/graphql/attribute/utils/attribute_assignment.py",
+        "saleor/graphql/attribute/utils/shared.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.0,
+      "after_first_without": 0.0
+    },
+    {
+      "hash": "abfc51af0b2726870695db2324d1034ef5447f4e",
+      "subject": "Limit the number of pixels of images we decode (#19678)",
+      "files": [
+        "saleor/core/apps.py",
+        "saleor/graphql/core/tests/test_file_validation.py",
+        "saleor/graphql/core/validators/file.py",
+        "saleor/graphql/product/tests/mutations/test_product_media_create.py",
+        "saleor/product/tasks.py",
+        "saleor/product/tests/test_tasks.py",
+        "saleor/product/utils/tasks_utils.py",
+        "saleor/settings.py",
+        "saleor/thumbnail/tests/test_views.py",
+        "saleor/thumbnail/utils.py",
+        "saleor/thumbnail/validators.py",
+        "saleor/thumbnail/views.py"
+      ],
+      "found": [
+        "saleor/graphql/core/validators/file.py",
+        "saleor/settings.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.21212121212121213,
+      "after_first_without": 0.15151515151515152
+    },
+    {
+      "hash": "b4c7152c84ee39974f9ef9792274c73f9e4b4bbd",
+      "subject": "build(deps-dev): bump pytest-cov from 6.3.0 to 7.1.0 (#19710)",
+      "files": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "found": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "0ab95b13407e8f3f01467a83cea039f094004f84",
+      "subject": "build(deps): bump requests-hardened from 1.3.0b1 to 1.3.0 (#19711)",
+      "files": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "found": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "565aaaef044d7459ac34fef237cf28523f9835c7",
+      "subject": "build(deps): bump phonenumberslite from 9.0.32 to 9.0.36 (#19712)",
+      "files": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "found": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "030c1676145d63154687fa394d1a4abb224b1ac2",
+      "subject": "build(deps-dev): bump pytest-memray from 1.8.0 to 1.9.0 (#19655)",
+      "files": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "found": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "52176aa118acac26dd7a4f6027c8879f7d16b7a8",
+      "subject": "build(deps): bump sendgrid from 6.12.4 to 6.12.5 (#19656)",
+      "files": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "found": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "baseline_found": [
+        "pyproject.toml"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    },
+    {
+      "hash": "5480f20770769f046836326143f13fb2f205c21b",
+      "subject": "build(deps-dev): bump pre-commit from 4.6.0 to 4.6.1 (#19693)",
+      "files": [
+        "uv.lock"
+      ],
+      "found": [
+        "uv.lock"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "57fdb643e55ffd828c3bf37718d8e5b19d92dc1b",
+      "subject": "Update migrations skill (#19673)",
+      "files": [
+        ".claude/skills/saleor-migrations/SKILL.md"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null
+    },
+    {
+      "hash": "a543f77acc849ceb634223b94690586d8f032b10",
+      "subject": "Upgrade uvicorn to 0.52.1 (#19698)",
+      "files": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "found": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0
+    }
+  ]
+}
