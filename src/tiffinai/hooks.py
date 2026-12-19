@@ -130,18 +130,24 @@ def prompt_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout, agent: s
         with step("session"):
             sent = _sent_to(project, event)
         with_map = map_with_prompts(project)
+        delivery = _delivery(project)
         with Index(project.db_path) as index:
             with step("refresh rules"):
                 refresh_rules(project, index)
             with step("notice"):
                 notice = _notice(project, index, event)
             text = ""
-            if len(prompt.strip()) >= MIN_PROMPT_CHARS:
+            if len(prompt.strip()) >= MIN_PROMPT_CHARS and (_proactive(delivery) or with_map):
                 if with_map:
                     _refresh_quietly(project, index)
                 edited = edited_files(project, event.get("session_id"))
                 with step("build context"):
-                    context = build_context(project, index, prompt, with_map=with_map, edited=edited, guess_files=False, told=sent.told, agent=agent)
+                    context = build_context(
+                        project, index, prompt, with_map=with_map, edited=edited, guess_files=False, told=sent.told,
+                        agent=agent, delivery=delivery,
+                    )
+                if not _proactive(delivery):
+                    context.picked, context.overflow = [], []  # only the map, which the project turned on
                 with step("claim"):
                     text = _claimed(context, sent, LIMIT - len(notice) - 100)
             if text or notice:
@@ -190,7 +196,7 @@ def helper_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> int:
         from .compile import refresh_rules
 
         sent = _sent_to(project, event)
-        if not _lacks_essentials(event, sent):
+        if not _lacks_essentials(event, sent) or not _proactive(_delivery(project)):
             return 0
         with Index(project.db_path) as index:
             refresh_rules(project, index)
@@ -212,21 +218,45 @@ def _lacks_essentials(event: dict[str, Any], sent: Sent) -> bool:
     return bool(event.get("agent_id") or sent.compacted)
 
 
-def _essentials(project: Project, index: Index, sent: Sent, room: int = LIMIT - 100) -> str:
+def _essentials(project: Project, index: Index, sent: Sent, room: int = LIMIT - 100, delivery=None) -> str:
     from .route import essentials
 
-    return _claimed(essentials(project, index, sent.told, "claude"), sent, room)
+    return _claimed(essentials(project, index, sent.told, "claude", delivery or _delivery(project)), sent, room)
 
 
-def _file_rules(chunks: list, rel: str, sent: Sent, room: int) -> str:
+def _delivery(project: Project):
+    """How much guidance this project's hooks send by themselves (`tiffinai settings delivery`)."""
+    from .route import DELIVERIES
+    from .settings import delivery
+
+    return DELIVERIES[delivery(project)]
+
+
+def _proactive(delivery) -> bool:
+    """Whether a delivery sends any guidance unasked: "enforcement-only" sends none, only what the checks find."""
+    return delivery.core or delivery.prompt > 0
+
+
+def _file_rules(chunks: list, rel: str, sent: Sent, room: int, delivery=None) -> str:
     """The rules for a file the agent has just opened or edited, if it hasn't had them yet. What doesn't
-    fit in ``room`` characters comes with the next file it applies to."""
-    from .route import FILE_BUDGET, rules_for_file
+    fit in ``room`` characters, or in the delivery's budget, comes with the next file it applies to; with
+    the legacy delivery also when this one is opened or edited again. Otherwise a file the agent has had
+    its rules for brings nothing new, unless those rules changed. A helper, and the agent after its
+    conversation was compacted, start again."""
+    from .route import LEGACY, rules_for_file
 
+    delivery = delivery or LEGACY
+    matching = rules_for_file(chunks, rel, delivery)
+    if not matching or delivery.file <= 0:
+        return ""
+    if not delivery.reopened:
+        signature = "\n".join(f"{c.id}\0{c.render()}" for c in matching)
+        if not sent.claim("opened " + rel, signature):
+            return ""
     title = f"Project rules for `{rel}` and files like it:"
-    lines, left = [], FILE_BUDGET
+    lines, left = [], delivery.file
     room -= len(title) + 1
-    for c in rules_for_file(chunks, rel):
+    for c in matching:
         name, text = "rule " + c.id, c.render()
         if len(text) > LIMIT // 2:
             name = "read hint for " + name
@@ -428,10 +458,13 @@ def _rules_to_send(project: Project, index: Index, chunks: list, event: dict[str
     """What an agent should know about the file it works on, and the essentials if it may have lost them."""
     parts = []
     room -= len(CONTEXT_HEADER) + 4
-    if room > LIMIT // 2 and _lacks_essentials(event, sent) and (text := _essentials(project, index, sent, room)):
+    delivery = _delivery(project)
+    if not _proactive(delivery):
+        return ""
+    if room > LIMIT // 2 and _lacks_essentials(event, sent) and (text := _essentials(project, index, sent, room, delivery)):
         parts.append(text)
         room -= len(text) + 2
-    if any(c.paths and not c.enforced for c in chunks) and (text := _file_rules(chunks, rel, sent, room)):
+    if any(c.paths and not c.enforced for c in chunks) and (text := _file_rules(chunks, rel, sent, room, delivery)):
         parts.append(text)
     return "\n\n".join([CONTEXT_HEADER, *parts]) if parts else ""
 

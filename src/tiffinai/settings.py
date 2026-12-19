@@ -1,7 +1,7 @@
 """Project automation settings and the user's rework setting.
 
-Whether the starting map goes along with every prompt belongs to the project, so it is kept in
-`.context/settings.json` and shared with the repository. Whether edits are counted for `tiffinai rework`
+Whether the starting map goes along with every prompt, and how much guidance the hooks send by themselves,
+belong to the project, so they are kept in `.context/settings.json` and shared with the repository. Whether edits are counted for `tiffinai rework`
 is yours alone: it is kept in your home folder, where no repository can turn it back on.
 """
 
@@ -14,7 +14,9 @@ from pathlib import Path
 from .project import CACHE_DIR, Project
 
 SETTINGS_FILE = "settings.json"
-MAP, REWORK, AUTO_IMPORT = "map_with_prompts", "count_rework", "auto_import"
+MAP, REWORK, AUTO_IMPORT, DELIVERY = "map_with_prompts", "count_rework", "auto_import", "delivery"
+# How much guidance the hooks send by themselves. Each is described in route.DELIVERIES.
+DELIVERY_NAMES = ("legacy", "comprehensive", "balanced", "minimal", "enforcement-only")
 
 
 def _load(path: Path) -> dict:
@@ -30,7 +32,7 @@ def _load(path: Path) -> dict:
     return data
 
 
-def _set(path: Path, key: str, value: bool) -> None:
+def _set(path: Path, key: str, value: bool | str) -> None:
     data = {**_load(path), key: value}
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(f"{path.name}.{os.getpid()}")
@@ -56,6 +58,21 @@ def map_with_prompts(project: Project) -> bool:
 
 def set_map_with_prompts(project: Project, on: bool) -> None:
     _set(project_file(project), MAP, on)
+
+
+def delivery(project: Project) -> str:
+    """How much guidance the hooks send by themselves: "legacy", as always, unless the project chose another."""
+    try:
+        value = _load(project_file(project)).get(DELIVERY)
+    except ValueError:
+        return "legacy"
+    return value if value in DELIVERY_NAMES else "legacy"
+
+
+def set_delivery(project: Project, name: str) -> None:
+    if name not in DELIVERY_NAMES:
+        raise ValueError(f"No such delivery: {name}. Choose one of {', '.join(DELIVERY_NAMES)}.")
+    _set(project_file(project), DELIVERY, name)
 
 
 def auto_import_enabled(project: Project) -> bool:

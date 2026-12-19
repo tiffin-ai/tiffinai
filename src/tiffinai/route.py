@@ -23,6 +23,37 @@ FILE_BUDGET = 1500  # tokens of rules sent when the agent opens one file; the re
 MAP_FILES_FOR_RULES = 3  # how many of the map's top files may bring their path rules along
 
 
+@dataclass(frozen=True)
+class Delivery:
+    """How much guidance the hooks send by themselves (`tiffinai settings delivery`). The checks run the same
+    in all of them, and the MCP tools answer what they are asked."""
+
+    name: str
+    prompt: int  # tokens for what goes with a prompt: core.md, the map if it is on, and the rules
+    file: int  # tokens of rules when the agent opens or edits a file
+    hold_map_share: bool  # keep the map's share of ``prompt`` empty even when the map is off, as it always was
+    must_only: bool  # only rules of priority "must"
+    core: bool  # send core.md
+    reopened: bool  # opening or editing a file again sends rules for it that didn't fit before
+
+
+DELIVERIES = {
+    d.name: d
+    for d in (
+        Delivery("legacy", DEFAULT_BUDGET, FILE_BUDGET, True, False, True, True),
+        Delivery("comprehensive", 3000, 3000, False, False, True, False),
+        Delivery("balanced", 1000, 600, False, False, True, False),
+        Delivery("minimal", 600, 300, False, True, True, False),
+        Delivery("enforcement-only", 0, 0, False, False, False, False),
+    )
+}
+LEGACY = DELIVERIES["legacy"]
+
+
+def _wanted(chunks: list[Chunk], delivery: Delivery) -> list[Chunk]:
+    return [c for c in chunks if c.priority == "must"] if delivery.must_only else chunks
+
+
 @dataclass
 class Pick:
     chunk: Chunk
@@ -117,11 +148,11 @@ def select_rules(
     return picked, overflow[:8]
 
 
-def rules_for_file(chunks: list[Chunk], rel: str) -> list[Chunk]:
+def rules_for_file(chunks: list[Chunk], rel: str, delivery: Delivery = LEGACY) -> list[Chunk]:
     """The rules whose paths match a file, the most important first. Among equals, a rule about this
     part of the repo comes before one about every file of a kind (``**/*.py``)."""
     matching = []
-    for c in chunks:
+    for c in _wanted(chunks, delivery):
         globs = [p for p in c.paths if any_glob(rel, [p])] if not c.enforced else []
         if globs:
             matching.append((PRIORITY_RANK.get(c.priority, 1), all(g.startswith("**/*.") for g in globs), c.id, c))
@@ -140,8 +171,10 @@ def build_context(
     guess_files: bool = True,
     told: Callable[[str, str], bool] = lambda _name, _text: False,
     agent: str | None = None,
+    delivery: Delivery | None = None,
 ) -> Context:
-    """``edited``: files the agent already edited this session. They steer the map, and rules
+    """``delivery``: what the hooks send by themselves; it sets ``budget``. None, for MCP and the commands:
+    what they were asked for, as always. ``edited``: files the agent already edited this session. They steer the map, and rules
     attached to their paths apply, just like files the task names. ``guess_files``: also send the
     rules for the map's top files. The hooks don't: those rules come once the agent opens the files.
     ``told`` says which texts the agent has already, by name: they are left out. ``agent``: "claude" or "codex",
@@ -166,12 +199,20 @@ def build_context(
         core = index.get_meta(RULE_CORE)
     if core is None:  # callers that construct an index directly for replay and evaluation
         core = project.core_text()
+    if delivery is not None:
+        budget = delivery.prompt
+        if not delivery.core:
+            core = ""
+        if not with_map and not delivery.hold_map_share:
+            map_tokens = 0
     rule_budget = max(0, budget - estimate_tokens(core) - map_tokens)
-    chunks = [c for c in index.all_chunks() if c.for_agent(agent)]
+    chunks = _wanted([c for c in index.all_chunks() if c.for_agent(agent)], delivery or LEGACY)
     picked, overflow = select_rules(chunks, index, task, files, rule_budget, likely, told)
     return Context(task, "" if told("core", core) else core, entries, picked, overflow, budget)
 
 
-def essentials(project: Project, index: Index, told: Callable[[str, str], bool], agent: str | None = None) -> Context:
+def essentials(
+    project: Project, index: Index, told: Callable[[str, str], bool], agent: str | None = None, delivery: Delivery | None = None,
+) -> Context:
     """What applies whatever the task is: core.md and the rules for the whole project."""
-    return build_context(project, index, "", with_map=False, told=told, agent=agent)
+    return build_context(project, index, "", with_map=False, told=told, agent=agent, delivery=delivery)

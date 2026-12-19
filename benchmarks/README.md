@@ -27,6 +27,15 @@ Passing the tests is not the only aim of a rulebook. If a repo has a `rules.yaml
 
 Only rules a script can check are scored, so this is a sample of the rulebook. `tiffinai labs bench rules saleor` shows how often the repo's own commits break each one. A rule its authors often break isn't fair to score.
 
+## Replaying what the hooks sent
+
+`replay_hooks.py` takes the transcripts of a finished run, and plays each Tiffin AI run's prompt and the files its agent read and changed against the hooks again, under each delivery (`tiffinai settings delivery`). No agent runs, so it costs nothing:
+
+```bash
+uv run python benchmarks/replay_hooks.py ~/.tiffinai/bench/repos/saleor/.tiffinai/eval/<run>             # instruction files copied into .context/
+uv run python benchmarks/replay_hooks.py ~/.tiffinai/bench/repos/saleor/.tiffinai/eval/<run> --setup init
+```
+
 ## What to keep in mind
 
 - **The agent can't run tests**, in any condition. Scores are lower than for an agent that can.
