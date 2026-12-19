@@ -339,6 +339,8 @@ These commands measure usage, cost and results. They can change or go away betwe
 | `tiffinai labs providers` | Which coding agents are installed, and how each can be given a model |
 | `tiffinai labs launch` / `labs session` | Start Claude Code with the model a task needs, once or for each request |
 | `tiffinai labs engine` | Tiffin AI for an editor, over stdin and stdout ([protocol](docs/engine.md)) |
+
+**VS Code.** An experimental extension in [extensions/vscode](extensions/vscode/README.md) shows findings when you save, lists the rules, makes a rule from a selection, shows what an agent would be sent and which model a task needs, and starts Claude Code with that model. It runs the `tiffinai` on your computer and is not on the Marketplace yet: build it with `npm run package` and install the `.vsix`.
 | `tiffinai labs dashboard` | A local web page with your usage, to run and compare experiments |
 | `tiffinai labs eval` | Replays recent changes with Claude Code, with and without Tiffin AI |
 | `tiffinai labs bench` | Runs that eval on other projects, judged by their own tests in Docker |
