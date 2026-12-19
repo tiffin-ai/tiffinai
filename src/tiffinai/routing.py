@@ -11,6 +11,7 @@ careful; it can never turn routing on, raise the ceiling or name a model.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -58,11 +59,28 @@ AGENTS = {
         # By list price (prices.py, checked 2026-12-13): luna < terra < sol < astra.
         {"economy": "gpt-6-luna", "standard": "gpt-6.2-sol", "advanced": "gpt-6.3-astra", "maximum": "gpt-6.3-astra"},
         ("low", "medium", "high", "xhigh", "max"),
-        "codex --model <model> -c model_reasoning_effort=<level>",
-        "official docs read 2026-12-19 (learn.chatgpt.com); Codex is not installed where this was written, so not run",
+        "codex -m <model> -c model_reasoning_effort=<level>",
+        "-m and -c checked against codex --help 0.179.0 on 2026-12-19; the effort key and the model names from OpenAI's docs; not signed in, so not run",
         "codex",
     ),
+    # Which models a Copilot or OpenCode account has depends on the account: name them with
+    # `tiffinai labs routing set model.copilot.standard <model>`. Until then only the effort is given.
+    "copilot": Agent(
+        "copilot", "GitHub Copilot CLI", {},
+        ("minimal", "low", "medium", "high", "xhigh", "max"),
+        "copilot --model <model> --reasoning-effort <level> -i <task>",
+        "copilot --help 1.0.129, 2026-12-19; not signed in, so not run",
+        "copilot",
+    ),
+    "opencode": Agent(
+        "opencode", "OpenCode", {},
+        (),  # its interactive start takes no effort; `opencode run --variant` does
+        "opencode -m <provider/model> --prompt <task>",
+        "opencode --help 1.19.6, 2026-12-19; not signed in, so not run",
+        "opencode",
+    ),
 }
+MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/:#@-]{0,99}")
 
 
 @dataclass
@@ -76,6 +94,7 @@ class Limits:
     budget_daily: float | None = None  # USD at API list prices, for sessions Tiffin AI starts; None: no budget
     budget_monthly: float | None = None
     learning: bool = True  # recommend higher for tiers that kept failing here (never lower)
+    models: dict = field(default_factory=dict)  # agent -> tier -> model name, the user's own
 
 
 @dataclass
@@ -153,9 +172,15 @@ def recommend(
             notes.append(f"Lowered to your ceiling ({limits.max_model}, {limits.max_effort} effort).")
     if spec is None:
         notes.append(f"Tiffin AI doesn't know how to give {agent} a model: the tier is advice only.")
-    model = spec.models.get(tier) if spec and tier else None
+    model = ((limits.models.get(agent) or {}).get(tier) or spec.models.get(tier)) if spec and tier else None
+    if spec and tier and not model:
+        notes.append(f"No {tier} model is named for {spec.label}: set one with `tiffinai labs routing set model.{agent}.{tier} <model>`. Only the effort is given.")
     effort_value = effort_for(spec, effort) if spec and effort else None
-    if spec and effort and effort_value != effort:
+    if agent == "copilot" and not model and effort_value:
+        effort_value = None  # its "auto" model refuses an effort (checked, Copilot CLI 1.0.129)
+    if spec and effort and effort_value is None:
+        notes.append(f"{spec.label} takes no effort when it starts: {effort} effort is advice only.")
+    elif spec and effort and effort_value != effort:
         notes.append(f"{spec.label} has no '{effort}' effort; nearest: {effort_value}.")
     return Recommendation(agent, assessment, tier, effort, model, effort_value, selected_model, selected_effort, capped, notes)
 
@@ -183,6 +208,12 @@ def read_limits(home: Path | None = None, project=None) -> Limits:
                 setattr(limits, key, float(mine[key]))
         if isinstance(mine.get("learning"), bool):
             limits.learning = mine["learning"]
+        models = mine.get("models")
+        if isinstance(models, dict):
+            limits.models = {
+                a: {k: v for k, v in tiers.items() if k in MODEL_TIERS and isinstance(v, str) and MODEL_NAME.fullmatch(v)}
+                for a, tiers in models.items() if a in AGENTS and isinstance(tiers, dict)
+            }
     if project is not None:
         try:
             theirs = _load(project_file(project)).get("routing") or {}
@@ -200,6 +231,23 @@ def set_limit(key: str, value: str, home: Path | None = None) -> None:
 
     allowed = {"mode": MODES, "max_model": MODEL_TIERS, "max_effort": EFFORTS, "learning": ("on", "off")}
     stored: object = value
+    if key.startswith("model."):
+        _, agent, tier = (key.split(".") + ["", ""])[:3]
+        if agent not in AGENTS or tier not in MODEL_TIERS:
+            raise ValueError(f"Use model.<agent>.<tier>: agents {', '.join(AGENTS)}; tiers {', '.join(MODEL_TIERS)}.")
+        if value != "off" and not MODEL_NAME.fullmatch(value):
+            raise ValueError("A model name is letters, digits and . _ / : # @ -, at most 100 characters.")
+        path = own_file(home)
+        current = _load(path).get("routing")
+        current = current if isinstance(current, dict) else {}
+        models = current.get("models") if isinstance(current.get("models"), dict) else {}
+        tiers = dict(models.get(agent) or {})
+        if value == "off":
+            tiers.pop(tier, None)
+        else:
+            tiers[tier] = value
+        _set(path, "routing", {**current, "models": {**models, agent: tiers}})
+        return
     if key in ("budget_daily", "budget_monthly"):
         if value in ("off", "none"):
             stored = None

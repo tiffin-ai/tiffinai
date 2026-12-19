@@ -72,7 +72,9 @@ A recommendation becomes a choice only when the agent is started with it. Two co
 
 ```bash
 tiffinai labs launch "Fix the typo in the README"     # claude --model claude-haiku-5-5 --effort low "Fix the typo in the README"
-tiffinai labs launch --agent codex "Refactor checkout" # from Codex's docs, not checked here
+tiffinai labs launch --agent codex "Refactor checkout"      # codex -m gpt-6.3-astra -c model_reasoning_effort=high "Refactor checkout"
+tiffinai labs launch --agent copilot "Add pagination"       # copilot --model <yours> --reasoning-effort medium -i "Add pagination"
+tiffinai labs launch --agent opencode "Add pagination"      # opencode -m <yours> --prompt "Add pagination"
 ```
 
 It shows the recommendation and the exact command, asks, then starts the agent as usual. From there it is the agent's own session: its screen, permissions, hooks and `--resume`.
@@ -124,6 +126,24 @@ tiffinai labs routing set budget-monthly 50
 ```
 
 What sessions Tiffin AI starts cost, as Claude Code reports it at API list prices, is added up in your home folder. Before each request in `labs session`, or in the VS Code session, Tiffin AI checks your budgets. Once one is used up, the session asks before going on, and the editor gets error -32006. It is not a hard cap: a request that is already running finishes, and can take the total over. Sessions you start yourself aren't counted. On a subscription the figure is not what you pay: your use counts against your plan instead.
+
+### Codex, Copilot CLI and OpenCode
+
+Each command line is built from the options the agent's own `--help` lists. Each was run without signing in, and each accepted the options and stopped only at sign-in: Codex 0.179.0, Copilot CLI 1.0.129 and OpenCode 1.19.6, on 2026-12-19. Signed-in runs haven't been made. What was learned on the way:
+
+- **Codex** takes the model as `-m`, and the effort as the config key `model_reasoning_effort` with `-c`. That key is from OpenAI's documentation; Codex only checks it once signed in. The model names are by list price: `gpt-6-luna`, `gpt-6.2-sol` and `gpt-6.3-astra`.
+- **Copilot CLI** takes `--reasoning-effort none|minimal|low|medium|high|xhigh|max`. Its default model, `auto`, refuses an effort, so the effort is given only with a model you have named.
+- **OpenCode** takes `-m provider/model`. Its interactive start takes no effort; `opencode run --variant` does.
+
+Which models a Copilot or OpenCode account has depends on the account, so name them yourself, per tier. Until you do, only the effort is given, where the agent takes one:
+
+```bash
+tiffinai labs routing set model.copilot.standard claude-sonnet-5.5
+tiffinai labs routing set model.opencode.advanced anthropic/claude-opus-5-5
+tiffinai labs routing set model.codex.standard off       # back to Tiffin AI's choice
+```
+
+The names are kept in your home folder, and checked to be letters, digits and `. _ / : # @ -` only. A repository can't name a model. Only Claude Code has the per-request session (`labs session`): the event formats the others print when signed in haven't been seen yet.
 
 ## What each agent supports
 

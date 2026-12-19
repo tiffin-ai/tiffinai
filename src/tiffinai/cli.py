@@ -1149,7 +1149,7 @@ def _route_for(project, task: str):
 @labs_app.command("launch")
 def launch_command_cli(
     task: str = typer.Argument("", help="The task to start with. Leave it out to choose the model for a session you describe later."),
-    agent: str = typer.Option("claude", "--agent", help="claude (checked) or codex (from its docs, not checked here)."),
+    agent: str = typer.Option("claude", "--agent", help="claude, codex, copilot or opencode. Options checked against each one's --help."),
     yes: bool = typer.Option(False, "--yes", "-y", help="Start without asking."),
 ) -> None:
     """Start the agent as usual, with the model and effort the task needs. Everything after that is the agent's own."""
@@ -1166,10 +1166,7 @@ def launch_command_cli(
     limits, assessment = _route_for(project, task or "start a session")
     rec = recommend(assessment, agent, limits)
     spec = AGENTS[agent]
-    if agent == "codex":
-        cmd = [spec.command] + (["--model", rec.model] if rec.model else []) + (["-c", f"model_reasoning_effort={rec.effort_value}"] if rec.effort_value else []) + ([task] if task else [])
-    else:
-        cmd = launch_command(rec.model, rec.effort_value, task, spec.command)
+    cmd = launch_command(rec.model, rec.effort_value, task, spec.command, agent)
     typer.echo(routing_text(rec, limits).replace("  Recommendation only: nothing was changed.", ""))
     typer.echo("  Will run: " + " ".join(c if " " not in c else f'"{c}"' for c in cmd))
     if not shutil.which(spec.command):

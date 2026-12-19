@@ -264,10 +264,17 @@ def tier_of(model: str | None) -> str | None:
     return next((tier for tier, name in AGENTS["claude"].models.items() if name == model), None)
 
 
-def launch_command(model: str | None, effort: str | None, task: str, executable: str = "claude") -> list[str]:
+def launch_command(model: str | None, effort: str | None, task: str, executable: str = "claude", agent: str = "claude") -> list[str]:
+    """The agent's own interactive start with a model and effort, from the options its --help lists (checked:
+    claude 2.1.345, codex 0.179.0, copilot 1.0.129, opencode 1.19.6)."""
     cmd = [executable]
-    if model:
-        cmd += ["--model", model]
-    if effort:
-        cmd += ["--effort", effort]
-    return cmd + ([task] if task else [])
+    if agent == "codex":
+        cmd += (["-m", model] if model else []) + (["-c", f"model_reasoning_effort={effort}"] if effort else []) + ([task] if task else [])
+    elif agent == "copilot":
+        # Copilot's default model is "auto", which refuses an effort (checked, 1.0.129): an effort needs a named model.
+        cmd += (["--model", model, *(["--reasoning-effort", effort] if effort else [])] if model else []) + (["-i", task] if task else [])
+    elif agent == "opencode":
+        cmd += (["-m", model] if model else []) + (["--prompt", task] if task else [])  # it takes no effort at start
+    else:
+        cmd += (["--model", model] if model else []) + (["--effort", effort] if effort else []) + ([task] if task else [])
+    return cmd
