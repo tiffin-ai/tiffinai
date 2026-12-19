@@ -9,7 +9,7 @@ What has been measured, how, and what has not been. Every number here can be run
 | How long do the hooks and commands take? | Measured, one Windows machine | Hooks 0.5-1.3 s per call (p50), `check` 2.1 s, `demo` 5-6 s. See below |
 | Does the map find the right files? | Measured on Django, DRF and Saleor (100 changes each), and earlier on one TypeScript repository | 53-74% of a change's files in the top 8, against 12-33% for code search. See below |
 | How many tokens does Tiffin AI add? | Measured by `benchmarks/context_overhead.py` on each change to what is sent | Not changed by 0.11.0: no hook or MCP output changed |
-| Do agents finish tasks better with it? | Pilot: Saleor, 5 tasks, 30 Claude Code runs | No: all three setups passed every task's tests. With Tiffin AI the agent cost 23% more than with Saleor's own files alone. See below |
+| Do agents finish tasks better with it? | Pilot: Saleor, 5 tasks, 30 Claude Code runs. **Flawed setup, see below** | No difference in outcome. The extra cost it showed came from how the benchmark set Tiffin AI up, not from what `tiffinai init` sends |
 | Do the rules flag the right lines? | Measured on Saleor and Django history | No false alarms on 1,000 commits; the migration rule found 39 of 51 field additions (76%). See below |
 
 ## Hook and command latency
@@ -111,10 +111,14 @@ A pilot, not a verdict: 5 past Saleor changes, each replayed from its parent com
 | Tool calls | 17.2 | 16.9 | 19.6 |
 | Rules broken, all 10 runs | 7 | 4 | 5 |
 
+**The Tiffin AI setup in this pilot was wrong.** The benchmark copied Saleor's `AGENTS.md` into `.context/` as rules. Claude Code already loads that file (Saleor's `CLAUDE.md` is a link to it), so the agent got most of it twice: 86% of the rule text the hooks sent was already in its instructions. `tiffinai init` doesn't do this: it reads the instruction files and leaves out what the agent loads itself. On the same commit, prompt and file reads, the hooks sent 5,752 tokens in the benchmark's setup and 0 in `init`'s. The benchmark now starts as `init` does; the pilot has not been run again. Read the cost rows below as the cost of sending an agent its instructions twice, not as Tiffin AI's cost.
+
+Two more things the transcripts show: the agent never asked for the map (`map_files` was offered in all 10 Tiffin AI runs and called in none, and the starting map is off by default), so these runs say nothing about it; and Saleor has no rules with checks, so Tiffin AI had nothing to enforce.
+
 What it shows:
 
 - **No difference in outcome.** Every setup solved every task, so these tasks were too easy to separate them. Edited files: 90% against 87%, within noise.
-- **Tiffin AI made the agent more expensive.** Against Saleor's own files alone: 23% more cost, 46% more tokens, 24% more time. Against no files at all: +77% cost (95% range +46% to +145%) and +32% time (+7% to +72%).
+- **Sending the instructions twice made the agent more expensive.** Against Saleor's own files alone: 23% more cost, 46% more tokens, 24% more time. The extra tokens are almost all the duplicate text, about 6,500 tokens a run, read again on each later turn (about 128,000 of the 133,000 extra tokens).
 - **Rules broken:** 7 with no files, 4 with Saleor's files, 5 with Tiffin AI. Too few to tell apart; against no files the range for Tiffin AI includes no change (-75% to +0%).
 - Cost varied by 21% between two runs of the same task. With 5 tasks, any difference smaller than that is noise.
 
