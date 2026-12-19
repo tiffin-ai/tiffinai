@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.12.0
+
+Most of this release is experimental, under `tiffinai labs`, and can change or go away. The hooks' default delivery is unchanged, byte for byte; they are faster, and the benchmark's Tiffin AI setup is corrected.
 
 - `tiffinai labs launch --agent codex|copilot|opencode` starts each with the model and effort a task needs, with the options its own `--help` lists (checked without signing in: Codex 0.179.0, Copilot CLI 1.0.129, OpenCode 1.19.6). Copilot gets an effort only with a named model, as its `auto` model refuses one. `tiffinai labs routing set model.<agent>.<tier> <model>` names your own models, for accounts whose models Tiffin AI can't know.
 - `tiffinai labs session --verify "<check>" --auto-escalate` runs your check after each request, tells the agent's failures from a missing tool, a refused permission, a flaky test or a provider outage, and tries the agent's own failures once more one tier up. Each request's outcome is recorded as counts in the project. A complexity whose recommendation failed half or more of at least 8 checked requests is then recommended one tier higher there; never lower (`labs routing set learning off`). `labs routing set budget-daily` and `budget-monthly` set budgets at API prices for sessions Tiffin AI starts; the session asks before going over (not a hard cap).
