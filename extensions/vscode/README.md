@@ -1,5 +1,7 @@
 # Tiffin AI for VS Code
 
+Install it from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=tiffin-ai.tiffinai), or with `code --install-extension tiffin-ai.tiffinai --pre-release`. It is a pre-release: experimental, and it can change.
+
 ![The rules view, a finding in the editor and the Problems panel, and the agent session view](media/screenshots/vscode-dark.png)
 
 Your project's rules in the editor, from the `tiffinai` command on your computer:
