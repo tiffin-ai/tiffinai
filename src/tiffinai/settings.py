@@ -32,7 +32,7 @@ def _load(path: Path) -> dict:
     return data
 
 
-def _set(path: Path, key: str, value: bool | str) -> None:
+def _set(path: Path, key: str, value: object) -> None:
     data = {**_load(path), key: value}
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(f"{path.name}.{os.getpid()}")

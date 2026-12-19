@@ -93,6 +93,38 @@ Checked by hand on 2026-12-19, in an empty repository: a trivial request ran on 
 - **Change model for free.** A new model can't use the old one's cache, so it reads the whole conversation again. In the check above, the switch cost $0.25 at API prices against $0.01 for the first request: Claude Code's own instructions and tools were 57,000 tokens. So the session changes model only when the task needs another tier, and only in long conversations is it likely to pay off. Whether it does hasn't been measured.
 - **Show what you pay.** The cost is what Claude Code reports at API list prices. On a subscription your usage counts against your plan instead.
 
+### Checking each request, and trying again higher
+
+```bash
+tiffinai labs session --auto --verify "pytest -q" --auto-escalate
+```
+
+With `--verify`, your check runs after each request. A check that fails is run once more: if it passes then, the test is flaky and nothing else happens. Otherwise Tiffin AI decides whose failure it is:
+
+| Outcome | When | Tried again higher? |
+| --- | --- | --- |
+| agent | the check failed, or the agent ran out of turns or stopped on its own error | yes, with `--auto-escalate`: once, one tier up, within your ceiling |
+| environment | the check couldn't run: exit 126 or 127, a missing command, package or file, no network | no |
+| permission | Claude Code refused an action it needed | no: allow it, or use `launch` |
+| flaky | the check passed on its second run | no |
+| provider | a rate limit, an outage or a sign-in problem | no |
+| cancelled | you stopped it | no |
+
+A second try is told to look at what is already done. Your changes stay as they are, and no git command is run. Nothing that already happened, such as a command the agent ran, is undone or repeated by Tiffin AI. The cost of every try is counted, the failed one included.
+
+### What it learns
+
+Every request in a session Tiffin AI starts is recorded in the project: its complexity, the model tier it ran on, the outcome, and whether it was tried again higher. Categories and counts only, never the request. Only outcomes your check judged, and only the agent's own failures, count as evidence. Once at least 8 requests of one complexity have run on its recommended tier, and half or more of them failed the check or had to be tried again higher, that complexity is recommended one tier higher in this project, with a note that says why. It never recommends lower, and your ceiling still wins. These are fixed rules, not a trained model, and they haven't been checked against tasks held out from the evidence. `tiffinai labs routing set learning off` turns it off. `tiffinai labs routing report` shows the outcomes and what was learned. `tiffinai labs routing reset` deletes both.
+
+### Budgets
+
+```bash
+tiffinai labs routing set budget-daily 5        # US dollars at API list prices; off to remove
+tiffinai labs routing set budget-monthly 50
+```
+
+What sessions Tiffin AI starts cost, as Claude Code reports it at API list prices, is added up in your home folder. Before each request in `labs session`, or in the VS Code session, Tiffin AI checks your budgets. Once one is used up, the session asks before going on, and the editor gets error -32006. It is not a hard cap: a request that is already running finishes, and can take the total over. Sessions you start yourself aren't counted. On a subscription the figure is not what you pay: your use counts against your plan instead.
+
 ## What each agent supports
 
 ```bash
@@ -105,4 +137,3 @@ lists the coding agents installed on this computer, their versions, and how each
 
 - Change the model of a running Claude Code or Codex conversation. No supported hook allows it.
 - Show that routing saves money. A cheaper model is only cheaper if it finishes the task without extra tries. That needs measured runs, and none have been done.
-- Learn from outcomes. The recommendations come from fixed rules, the same every time.
