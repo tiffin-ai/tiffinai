@@ -1263,6 +1263,17 @@ def session_command(
         typer.echo(f"\nTo go on in Claude Code itself: claude --resume {session.session_id}")
 
 
+@labs_app.command("engine")
+def engine_command() -> None:
+    """Serve Tiffin AI to an editor over stdin and stdout (JSON-RPC 2.0, one message per line). For the VS Code extension."""
+    from .engine import Engine
+
+    # Protocol messages are UTF-8 whatever the console's code page; one per line, \n only.
+    sys.stdin.reconfigure(encoding="utf-8", errors="replace")
+    sys.stdout.reconfigure(encoding="utf-8", newline="\n")
+    Engine(_project()).serve()
+
+
 @routing_app.command("show")
 def routing_show(as_json: bool = typer.Option(False, "--json")) -> None:
     """Your routing limits (from your home folder) and the paths treated as sensitive."""
