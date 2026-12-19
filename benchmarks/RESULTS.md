@@ -75,7 +75,7 @@ Each of the last 100 commits that edited 1 to 15 existing files is a test. Its s
 
 After the agent has edited one of a change's files, the map lists 58.5-72.3% of the rest, against 48.8-63.3% from the task text alone.
 
-**Vague prompts.** `tiffinai map` lists nothing for "continue with my tickets" and "fix it" on DRF, Saleor and Django, and lists files for "keep going" on all three. That is a known gap, not abstention.
+**Vague prompts.** In 0.11.0, `tiffinai map` listed nothing for "continue with my tickets" and "fix it" on DRF, Saleor and Django, but listed files for "keep going" on all three, because "keep" is in real commit subjects. Since then a prompt made only of words that say to go on ("keep going", "carry on", "do the above", "make it better", "next one") gets no map. Of the last 1,000 commit subjects of each of the three, none is changed by this: the 3 it holds back ("Fix #7706 (#7724)" and the like) have no words to search for, and got no map before either, so the scores above stand without a new run.
 
 **Limits.** A commit subject is a short, after-the-fact task description; real tasks say more, or less. Refactors (more than 15 files) are left out. The map is off by default, and whether it makes an agent's work better is a separate question (below). Raw results: `benchmarks/results/map-*.json`.
 

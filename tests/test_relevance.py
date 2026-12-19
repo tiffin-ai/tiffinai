@@ -62,6 +62,16 @@ def test_vague_prompt_gets_no_map(repo):
         assert set(top) == {"app/auth/session.py", "app/auth/login.py"}  # a real task still gets its map
 
 
+
+def test_a_prompt_that_only_goes_on_gets_no_map(repo):
+    """Words such as "keep" or "better" are in real commit subjects; alone in a prompt, they say only to go on."""
+    commit(repo.root, "Keep going with the login form, and make the session handling better", {"app/auth/login.py": "x = 3\n"}, T + 5 * 86400)
+    with Index(repo.db_path) as index:
+        learn(repo, index)
+        for prompt in ("keep going", "carry on", "do the above", "make it better", "ok go ahead, next one", "finish the remaining parts"):
+            assert task_map(repo, index, prompt) == [], prompt
+        assert task_map(repo, index, "keep the login form working")  # one word that names something is enough
+
 DECISIONS = """---
 id: decisions
 description: Decisions in force
