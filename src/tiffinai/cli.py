@@ -1392,6 +1392,34 @@ def eval_map(
     typer.echo(score.to_json() if as_json else score.render())
 
 
+@eval_app.command("routing")
+def eval_routing(
+    cases: List[Path] = typer.Option([], "--cases", help="JSON-lines files of labelled tasks. Default: benchmarks/routing/*.jsonl here."),
+    only: Optional[str] = typer.Option(None, "--set", help="Only the cases from this file, such as dev or heldout."),
+    in_repo: bool = typer.Option(False, "--in-repo", help="Add this repository's map guesses to each task, as `labs route` does."),
+    as_json: bool = typer.Option(False, "--json", help="Print every case as JSON."),
+) -> None:
+    """Score model routing against hand-labelled tasks: acceptable tiers, over- and underclassification, sensitive
+    tasks kept, unclear tasks abstained on. Local; no model is asked."""
+    from . import routing_eval
+
+    project = _project()
+    paths = list(cases) or sorted((project.root / "benchmarks" / "routing").glob("*.jsonl"))
+    if not paths:
+        typer.secho("No labelled tasks: pass --cases, or run this where benchmarks/routing/ is.", fg="red")
+        raise typer.Exit(1)
+    loaded = [c for c in routing_eval.load(paths) if not only or c.source == only]
+    if in_repo:
+        if not project.has_rule_inputs:
+            typer.secho("--in-repo needs a project Tiffin AI knows (run `tiffinai init`).", fg="red")
+            raise typer.Exit(1)
+        with _index(project, need_chunks=False) as index:
+            loaded = routing_eval.with_map(loaded, project, index)
+    results = routing_eval.run(loaded)
+    title = ", ".join(filter(None, [only, f"map of {project.root.name}" if in_repo else ""]))
+    typer.echo(routing_eval.to_json(results) if as_json else routing_eval.render(results, title))
+
+
 @eval_app.command("outcome")
 def eval_outcome(
     n: int = typer.Option(20, "-n", help="How many recent changes to replay."),

@@ -33,6 +33,21 @@ tiffinai 0.10.0 working tree (the 0.11.0 changes), Python 3.12.14, Windows 11 (1
 | `doctor` | 1411 | 1391 | 1467 | 1526 | 20 |
 | `demo` | 4611 | 5922 | 6062 | 6062 | 2 |
 
+**Again with 0.13.0 (2026-12-20)**, same machine, same benchmark, 20 runs each (raw times: results/latency-2026-12-20.json). The table above is the historical baseline, before the 0.12 hook work; this is the current code:
+
+| Command | Cold | p50 | p95 | p99 | p50 against 0.10 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `tiffinai --version` | 714 | 727 | 781 | 807 | −34% |
+| `hook prompt` | 387 | 338 | 377 | 384 | −39% |
+| `hook post-edit` (Read) | 311 | 325 | 375 | 387 | −38% |
+| `hook post-edit` (Edit, with a finding) | 538 | 527 | 585 | 605 | −37% |
+| `hook stop` | 814 | 773 | 814 | 913 | −40% |
+| `check --base HEAD` | 1358 | 1352 | 1518 | 1529 | −36% |
+| `doctor` | 978 | 990 | 1069 | 1123 | −29% |
+| `demo` | 3056 | 2956 | 2959 | 2959 | −50% |
+
+Part of the difference is Python itself: this run had byte-code caching on, as an installed tiffinai has; the 0.10 run's environment is not recorded. Routing a task (`complexity.assess` and `routing.recommend`, without the map) takes about 0.1 ms; the hooks only route in advisory or shadow mode.
+
 With 20 runs, p95 and p99 are close to the slowest run, not true percentiles. Process start and Git dominate on Windows: the hooks skip loading the command line (`main.py`), which is why they are about half as long as `--version`. Not measured: Linux and macOS, large repositories (10,000+ files), memory use, MCP server start-up. Those are the next runs to do.
 
 ### Hook work since 0.11.0 (`tiffinai labs profile hooks`)

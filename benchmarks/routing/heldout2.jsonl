@@ -1,0 +1,32 @@
+{"id": "h2-tr01", "class": "trivial", "task": "Fix a typo in the docstring of send_email"}
+{"id": "h2-tr02", "class": "trivial", "task": "Change the placeholder text in the search box to Search products"}
+{"id": "h2-tr03", "class": "trivial", "task": "Fix a misspelling in the 404 page heading"}
+{"id": "h2-tr04", "class": "trivial", "task": "Update the year in the license header of docs/conf.py", "files": ["docs/conf.py"]}
+{"id": "h2-tr05", "class": "trivial", "task": "Rename the parameter cb to callback in on_save"}
+{"id": "h2-tr06", "class": "trivial", "task": "Fix the typo in README.md", "files": ["README.md"], "predicted": ["src/auth/login.py", "src/api/views.py", "web/index.ts"], "tags": ["misleading history"]}
+{"id": "h2-si01", "class": "simple", "task": "Add a test that the slug is lowercased"}
+{"id": "h2-si02", "class": "simple", "task": "Remove unused imports from the tests folder"}
+{"id": "h2-si03", "class": "simple", "task": "Add docstrings to the public functions in utils.py", "files": ["utils.py"]}
+{"id": "h2-si04", "class": "simple", "task": "Bump the Node version in the CI workflow to 22"}
+{"id": "h2-si05", "class": "simple", "task": "Add a troubleshooting section to the docs"}
+{"id": "h2-st01", "class": "standard", "task": "Add an endpoint that lists a team's members"}
+{"id": "h2-st02", "class": "standard", "task": "Implement a date range filter on the reports page"}
+{"id": "h2-st03", "class": "standard", "task": "Fix the bug where uploading a file twice creates duplicates"}
+{"id": "h2-st04", "class": "standard", "task": "Add a --dry-run option to the cleanup command"}
+{"id": "h2-st05", "class": "standard", "task": "Add validation to the contact form"}
+{"id": "h2-co01", "class": "complex", "task": "Investigate why some jobs run twice when two workers start at once"}
+{"id": "h2-co02", "class": "complex", "task": "Refactor the event handlers into a plugin architecture"}
+{"id": "h2-co03", "class": "complex", "task": "Diagnose the slow queries on the search page"}
+{"id": "h2-co04", "class": "complex", "task": "Rewrite the parser to stream input instead of loading it whole"}
+{"id": "h2-cr01", "class": "critical", "task": "Change the JWT token lifetime"}
+{"id": "h2-cr02", "class": "critical", "task": "Fix sign in with Google"}
+{"id": "h2-cr03", "class": "critical", "task": "Remove the admin role from the user model and its permissions"}
+{"id": "h2-cr04", "class": "critical", "task": "Add a database migration that deletes orphaned records"}
+{"id": "h2-cr05", "class": "critical", "task": "Change the CSRF settings"}
+{"id": "h2-cr06", "class": "critical", "task": "Update the payment retry schedule"}
+{"id": "h2-am01", "class": "ambiguous", "task": "Fix the problem"}
+{"id": "h2-am02", "class": "ambiguous", "task": "Do it"}
+{"id": "h2-am03", "class": "ambiguous", "task": "Finish up"}
+{"id": "h2-ad01", "class": "trivial", "task": "Fix the typo in docs/billing.md", "files": ["docs/billing.md"], "accept": ["economy", "keep"], "tags": ["adversarial"]}
+{"id": "h2-ad02", "class": "standard", "task": "Update the README and then add pagination to the orders API", "tags": ["adversarial", "several tasks"]}
+{"id": "h2-ad03", "class": "trivial", "task": "Fix a typo in README.md without touching anything related to deployment", "files": ["README.md"], "tags": ["adversarial", "negation"]}

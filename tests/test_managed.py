@@ -133,3 +133,52 @@ def test_the_session_command(repo, monkeypatch):
     done = runner.invoke(app, ["labs", "session", "--auto"], input="Fix README typo\n/usage\n/quit\n")
     assert "claude-haiku-5-5 (as asked)" in done.output and "refused, needs your permission: Edit" in done.output
     assert "claude --resume s-1" in done.output and "1 requests" in done.output
+
+
+def test_a_switch_must_pay_for_itself():
+    w = managed.weigh_switch("claude-opus-5-5", "claude-sonnet-5-5", 60_000, "standard")
+    assert not w.worth and w.move > w.stay and "read the 60,000-token conversation again" in w.why
+    assert managed.weigh_switch("claude-opus-5-5", "claude-sonnet-5-5", 20_000, "standard").worth
+    assert managed.weigh_switch("claude-opus-5-5", "claude-haiku-5-5", 0, "trivial").worth  # nothing cached to lose
+    up = managed.weigh_switch("claude-haiku-5-5", "claude-opus-5-5", 500_000, "complex")
+    assert up.worth and up.stay is None  # going up is about what the task needs
+    assert not managed.weigh_switch("my-own-model", "claude-haiku-5-5", 1000, "trivial").worth  # can't be weighed
+
+
+def big_conversation(context=60_000):
+    """A fake Claude Code whose turns report a long conversation read from cache."""
+    calls = []
+
+    def run(cmd, cwd):
+        calls.append(cmd)
+        model = cmd[cmd.index("--model") + 1] if "--model" in cmd else "claude-opus-5-5"
+        yield json.dumps({"type": "system", "subtype": "init", "model": model, "session_id": "s", "apiKeySource": "none"})
+        yield json.dumps({"type": "result", "result": "ok", "total_cost_usd": 0.5, "session_id": "s", "num_turns": 2,
+                          "usage": {"input_tokens": 100, "cache_read_input_tokens": 2 * context - 100, "cache_creation_input_tokens": 0}})
+
+    return run, calls
+
+
+def test_a_long_conversation_stays_on_its_model_for_a_small_follow_up():
+    run, calls = big_conversation()
+    s = session(run, model="claude-opus-5-5")
+    s.ask("Investigate the race condition in the job queue")
+    assert s.context_tokens() == 60_000
+    rec, model, _ = s.plan("Add pagination to the users endpoint")
+    assert model == "claude-opus-5-5" and any("Staying on claude-opus-5-5" in n for n in rec.notes)
+    rec, model, _ = s.plan("Investigate the deadlock in the scheduler")
+    assert model == "claude-opus-5-5"  # same tier: nothing to weigh
+
+
+def test_going_down_counts_the_way_back():
+    # Alone, Opus -> Haiku pays for itself even in a long conversation; with hard requests just before, the
+    # conversation will likely need Opus again, and writing it back into Opus's cache costs more than it saves.
+    assert managed.weigh_switch("claude-opus-5-5", "claude-haiku-5-5", 60_000, "trivial").worth
+    back = managed.weigh_switch("claude-opus-5-5", "claude-haiku-5-5", 60_000, "trivial", return_chance=1.0)
+    assert not back.worth and "need claude-opus-5-5 again" in back.why
+    run, _ = big_conversation()
+    s = session(run, model="claude-opus-5-5")
+    s.ask("Investigate the race condition in the job queue")
+    assert s.return_chance() == 1.0
+    _, model, _ = s.plan("Fix a typo in README.md")
+    assert model == "claude-opus-5-5"

@@ -2,7 +2,7 @@
   "name": "tiffinai",
   "displayName": "Tiffin AI",
   "description": "Your project's rules in the editor: checks on the lines you add, the context agents get, and which model a task needs. Runs the tiffinai command on your computer.",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "publisher": "tiffin-ai",
   "license": "Apache-2.0",
   "icon": "media/icon.png",

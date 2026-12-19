@@ -157,6 +157,9 @@ def recommend(
     if limits.mode == "locked":
         tier, effort = None, None
         notes.append("Routing is locked: your selection is kept.")
+    elif assessment.asked_model:
+        tier, effort = None, None
+        notes.append(f"The task asks for {assessment.asked_model}: your selection is kept.")
     elif tier is None:
         notes.append(
             "Sensitive work: your selection is kept." if assessment.tier == "critical" else "Not enough to go on: your selection is kept."

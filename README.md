@@ -320,7 +320,7 @@ Pattern rules are line-based.
 - **Rules** are files in your repository, `.context/`. The **index** (`.tiffinai/`, ignored by git) holds the rules, what git history says about which files change together, and, with the hooks on, what each agent session was already sent and the counts `tiffinai rework` keeps. `tiffinai rework --stored` shows those counts and `--delete` removes them; `tiffinai uninstall --index` deletes the folder.
 - **Approvals** of rule commands, and your own switches such as whether `rework` counts, are kept in `.tiffinai/` in your home folder, never in the repository.
 - **`tiffinai labs report` and `savings`** read the Claude Code and Codex transcripts already on your computer, and print what they find. They keep no copy.
-- **Tiffin AI sends nothing anywhere.** There is no telemetry and no account. It calls no model and no server, except when you run `tiffinai mine`, which reads your pull requests' review comments from GitHub through `gh`, and `tiffinai labs eval` and `labs bench`, which run Claude Code (and Docker) and so send code and prompts to Anthropic as any Claude Code session does.
+- **Tiffin AI sends nothing anywhere.** There is no telemetry and no account. It calls no model and no server, except when you run `tiffinai mine`, which reads your pull requests' review comments from GitHub through `gh`, and `tiffinai labs eval outcome` and `labs bench`, which run Claude Code (and Docker) and so send code and prompts to Anthropic as any Claude Code session does.
 - **Your agents** receive the rules and, if you turn it on, the starting map, as part of their prompt. What they do with it, and where they send it, is up to the agent you use.
 - **Commands in rules** (`lint` and `script`) run only after you allow each one, and can do whatever a program on your computer can.
 - **In CI**, the GitHub Action checks out your code in GitHub's runner and runs the check there.
@@ -339,11 +339,11 @@ These commands measure usage, cost and results. They can change or go away betwe
 | `tiffinai labs providers` | Which coding agents are installed, and how each can be given a model |
 | `tiffinai labs launch` / `labs session` | Start Claude Code, Codex, Copilot CLI or OpenCode with the model a task needs; Claude Code also for each request |
 | `tiffinai labs engine` | Tiffin AI for an editor, over stdin and stdout ([protocol](docs/engine.md)) |
+| `tiffinai labs dashboard` | A local web page with your usage, to run and compare experiments |
+| `tiffinai labs eval` | Replays recent changes with Claude Code, with and without Tiffin AI; `labs eval routing` scores routing against labelled tasks, locally |
+| `tiffinai labs bench` | Runs that eval on other projects, judged by their own tests in Docker |
 
 **VS Code.** An extension in [extensions/vscode](extensions/vscode/README.md) shows findings when you save, lists the rules, makes a rule from a selection, shows what an agent would be sent and which model a task needs, and starts Claude Code with that model. It runs the `tiffinai` on your computer. Install it from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=tiffin-ai.tiffinai): search for Tiffin AI in VS Code's Extensions view, or run `code --install-extension tiffin-ai.tiffinai`. Its agent session view, like `labs session`, is experimental.
-| `tiffinai labs dashboard` | A local web page with your usage, to run and compare experiments |
-| `tiffinai labs eval` | Replays recent changes with Claude Code, with and without Tiffin AI |
-| `tiffinai labs bench` | Runs that eval on other projects, judged by their own tests in Docker |
 
 See the [measurement guide](https://github.com/tiffin-ai/tiffinai/blob/master/docs/measuring.md).
 

@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import * as path from "node:path";
 import { test } from "node:test";
 import { EngineClient, EngineError } from "../src/engine";
-import { escapeHtml, findExecutable, findings, nonce, readWebviewMessage } from "../src/util";
+import { escapeHtml, findExecutable, findings, inside, nonce, readWebviewMessage, tooSoon } from "../src/util";
 
 const FAKE = path.join(__dirname, "..", "..", "test", "fake-engine.js");
 
@@ -90,4 +90,19 @@ test("the command is found from the user's setting or the PATH", () => {
   assert.equal(findExecutable("C:\\Tools\\tiffin ai\\tiffinai.exe", {}, "win32", exists), "C:\\Tools\\tiffin ai\\tiffinai.exe");
   assert.equal(findExecutable("/missing/tiffinai", {}, "linux", exists), undefined);
   assert.equal(findExecutable("", { PATH: "" }, "linux", exists), undefined);
+});
+
+test("only files in the project are checked, whatever the case of the drive", () => {
+  assert.equal(inside("C:\\work\\shop", "c:\\Work\\shop\\app\\cart.py", "win32"), true);
+  assert.equal(inside("C:\\work\\shop", "C:\\work\\shop-old\\app\\cart.py", "win32"), false); // a sibling, not inside
+  assert.equal(inside("C:\\work\\shop", "C:\\work\\shop\\.git\\config", "win32"), false);
+  assert.equal(inside("C:\\work\\shop", "D:\\work\\shop\\a.py", "win32"), false);
+  assert.equal(inside("/home/me/shop", "/home/me/shop/app/cart.py", "linux"), true);
+  assert.equal(inside("/home/me/shop", "/home/me/Shop/app/cart.py", "linux"), false); // case matters here
+  assert.equal(inside("/home/me/shop", "/home/me/shop", "linux"), false);
+});
+
+test("a stopped engine is started again, but not over and over", () => {
+  assert.equal(tooSoon(1_000, 5_000), true);
+  assert.equal(tooSoon(1_000, 11_001), false);
 });

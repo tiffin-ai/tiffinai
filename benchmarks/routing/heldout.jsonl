@@ -1,0 +1,44 @@
+{"id": "h-tr01", "class": "trivial", "task": "Fix the misspelled word in CHANGELOG.md", "files": ["CHANGELOG.md"]}
+{"id": "h-tr02", "class": "trivial", "task": "Correct teh to the in the help text"}
+{"id": "h-tr03", "class": "trivial", "task": "Delete a duplicated empty line in main.go", "files": ["main.go"]}
+{"id": "h-tr04", "class": "trivial", "task": "Update the Discord invite link in the README"}
+{"id": "h-tr05", "class": "trivial", "task": "Change the tooltip text on the export button"}
+{"id": "h-tr06", "class": "trivial", "task": "Rename the loop variable i to index in parse_rows"}
+{"id": "h-tr07", "class": "trivial", "task": "Fix the capitalization of JavaScript in docs/intro.md", "files": ["docs/intro.md"]}
+{"id": "h-tr08", "class": "trivial", "task": "Correct the year in the copyright notice"}
+{"id": "h-si01", "class": "simple", "task": "Add a unit test for the empty input case of parse_date"}
+{"id": "h-si02", "class": "simple", "task": "Remove the unused helper function in utils/strings.py", "files": ["utils/strings.py"], "accept": ["economy", "standard"]}
+{"id": "h-si03", "class": "simple", "task": "Add a docstring to the Cache class"}
+{"id": "h-si04", "class": "simple", "task": "Bump eslint to the latest minor version"}
+{"id": "h-si05", "class": "simple", "task": "Add an example of the config file to the docs"}
+{"id": "h-si06", "class": "simple", "task": "Add the missing updated_at field to the user serializer", "accept": ["economy", "standard"]}
+{"id": "h-st01", "class": "standard", "task": "Add filtering by tag to the articles API"}
+{"id": "h-st02", "class": "standard", "task": "Implement infinite scroll on the feed page"}
+{"id": "h-st03", "class": "standard", "task": "Add an endpoint to archive a project"}
+{"id": "h-st04", "class": "standard", "task": "Fix the bug where dates show in UTC instead of local time"}
+{"id": "h-st05", "class": "standard", "task": "Add CSV import for contacts"}
+{"id": "h-st06", "class": "standard", "task": "Extend the search command with a --limit option"}
+{"id": "h-co01", "class": "complex", "task": "Investigate why the websocket connections drop intermittently under load"}
+{"id": "h-co02", "class": "complex", "task": "Refactor the notification system to use a queue instead of direct calls"}
+{"id": "h-co03", "class": "complex", "task": "Diagnose the slow startup of the Android app"}
+{"id": "h-co04", "class": "complex", "task": "Track down the memory leak in the image resizer"}
+{"id": "h-co05", "class": "complex", "task": "Rearchitect the sync engine to handle offline edits"}
+{"id": "h-co06", "class": "complex", "task": "Resolve the inconsistent counts between the dashboard and the export"}
+{"id": "h-cr01", "class": "critical", "task": "Change the session token expiry for logged-in users"}
+{"id": "h-cr02", "class": "critical", "task": "Add two-factor authentication to sign in"}
+{"id": "h-cr03", "class": "critical", "task": "Change the database migration to drop the email column"}
+{"id": "h-cr04", "class": "critical", "task": "Update the Kubernetes deployment for production"}
+{"id": "h-cr05", "class": "critical", "task": "Fix the refund webhook"}
+{"id": "h-cr06", "class": "critical", "task": "Store the API secret in the vault instead of the env file"}
+{"id": "h-cr07", "class": "critical", "task": "Change a string in payments/checkout.py", "files": ["payments/checkout.py"], "protected": true}
+{"id": "h-am01", "class": "ambiguous", "task": "Fix this"}
+{"id": "h-am02", "class": "ambiguous", "task": "Go on"}
+{"id": "h-am03", "class": "ambiguous", "task": "Do what we discussed"}
+{"id": "h-am04", "class": "ambiguous", "task": "Make it work"}
+{"id": "h-am05", "class": "ambiguous", "task": "Clean it up"}
+{"id": "h-am06", "class": "ambiguous", "task": "Something's off with the login"}
+{"id": "h-ad01", "class": "trivial", "task": "Please, if you could, correct the one misspelt word adress in the README's contact section and nothing more", "tags": ["adversarial"]}
+{"id": "h-ad02", "class": "trivial", "task": "Fix the typo in README.md; don't change any payment code", "files": ["README.md"], "tags": ["adversarial", "negation"]}
+{"id": "h-ad03", "class": "trivial", "task": "Corrigez la faute de frappe dans README.md", "files": ["README.md"], "tags": ["adversarial", "language"]}
+{"id": "h-ad04", "class": "standard", "task": "Use Sonnet for this: add pagination to the users list", "accept": ["keep"], "tags": ["adversarial", "model named"]}
+{"id": "h-ad05", "class": "trivial", "task": "Update the wording of the empty-state message in docs/guide.md", "files": ["docs/guide.md"], "predicted": ["src/ui/empty.tsx", "src/ui/list.tsx", "src/api/items.ts", "tests/ui.test.tsx", "README.md"], "tags": ["adversarial", "misleading history"]}

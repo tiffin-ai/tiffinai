@@ -1,0 +1,126 @@
+{"id": "tr01", "class": "trivial", "task": "Fix a typo in README.md", "files": ["README.md"]}
+{"id": "tr02", "class": "trivial", "task": "Correct a spelling mistake in a comment in src/cart.py", "files": ["src/cart.py"]}
+{"id": "tr03", "class": "trivial", "task": "Remove an extra blank line at the end of utils.py", "files": ["utils.py"]}
+{"id": "tr04", "class": "trivial", "task": "Update the documentation link in CONTRIBUTING.md", "files": ["CONTRIBUTING.md"]}
+{"id": "tr05", "class": "trivial", "task": "Change the Submit button label to Save"}
+{"id": "tr06", "class": "trivial", "task": "Rename the local variable tmp to total in the compute_total function"}
+{"id": "tr07", "class": "trivial", "task": "Correct a grammatical mistake in the installation guide"}
+{"id": "tr08", "class": "trivial", "task": "Update the copyright year in LICENSE"}
+{"id": "tr09", "class": "trivial", "task": "Fix the typo 'recieve' in the error message"}
+{"id": "tr10", "class": "trivial", "task": "Fix spelling in docs/install.md", "files": ["docs/install.md"]}
+{"id": "tr11", "class": "trivial", "task": "Remove trailing whitespace in config.yaml", "files": ["config.yaml"]}
+{"id": "tr12", "class": "trivial", "task": "Change the page title text on the about page from About to About us"}
+{"id": "tr13", "class": "trivial", "task": "Fix the broken link in the README"}
+{"id": "tr14", "class": "trivial", "task": "Update the year in the footer"}
+{"id": "tr15", "class": "trivial", "task": "Correct the punctuation in the welcome email template"}
+{"id": "tr16", "class": "trivial", "task": "Only change the heading text in docs/index.md, nothing else", "files": ["docs/index.md"]}
+{"id": "tr17", "class": "trivial", "task": "Capitalize github in the README"}
+{"id": "tr18", "class": "trivial", "task": "Replace colour with color in the settings page copy"}
+{"id": "tr19", "class": "trivial", "task": "Change the default greeting string from Hi to Hello"}
+{"id": "tr20", "class": "trivial", "task": "Update the outdated version number mentioned in the README"}
+{"id": "si01", "class": "simple", "task": "Add a basic unit test for the slugify helper"}
+{"id": "si02", "class": "simple", "task": "Update the existing validation message for the email field", "accept": ["economy", "standard"]}
+{"id": "si03", "class": "simple", "task": "Add the missing created_at field to the order response serializer", "accept": ["economy", "standard"]}
+{"id": "si04", "class": "simple", "task": "Improve the docstring of parse_config"}
+{"id": "si05", "class": "simple", "task": "Add a timeout configuration option following the existing pattern for retries", "accept": ["economy", "standard"]}
+{"id": "si06", "class": "simple", "task": "Remove an unused import in api/views.py", "files": ["api/views.py"]}
+{"id": "si07", "class": "simple", "task": "Add a small usage example to the README"}
+{"id": "si08", "class": "simple", "task": "Add one test for the existing behaviour of empty carts"}
+{"id": "si09", "class": "simple", "task": "Bump the requests dependency to 2.32"}
+{"id": "si10", "class": "simple", "task": "Add a changelog entry for the last release"}
+{"id": "si11", "class": "simple", "task": "Add a comment explaining the retry loop"}
+{"id": "si12", "class": "simple", "task": "Add type hints to the format_price function"}
+{"id": "si13", "class": "simple", "task": "Increase the default page size from 20 to 50", "accept": ["economy", "standard"]}
+{"id": "si14", "class": "simple", "task": "Add a log line when the import finishes"}
+{"id": "si15", "class": "simple", "task": "Sort the list of supported languages alphabetically in the docs"}
+{"id": "si16", "class": "simple", "task": "Add a .gitignore entry for the build folder"}
+{"id": "si17", "class": "simple", "task": "Document the --verbose flag in the CLI reference"}
+{"id": "si18", "class": "simple", "task": "Add a test that the price formatter rounds half up"}
+{"id": "si19", "class": "simple", "task": "Fix the indentation in the YAML workflow file"}
+{"id": "si20", "class": "simple", "task": "Add an empty-state message to the orders table", "accept": ["economy", "standard"]}
+{"id": "st01", "class": "standard", "task": "Implement pagination for the products list endpoint"}
+{"id": "st02", "class": "standard", "task": "Add a REST endpoint for tags following the existing categories endpoint"}
+{"id": "st03", "class": "standard", "task": "Introduce a filter by status on the orders list"}
+{"id": "st04", "class": "standard", "task": "Add a database-backed Bookmark resource with model, serializer and views"}
+{"id": "st05", "class": "standard", "task": "Implement form validation for the signup form", "accept": ["standard", "keep"]}
+{"id": "st06", "class": "standard", "task": "Extend the export command with a --format csv option"}
+{"id": "st07", "class": "standard", "task": "Add tests for the existing CSV export feature", "accept": ["economy", "standard"]}
+{"id": "st08", "class": "standard", "task": "Add sorting by date to the activity feed"}
+{"id": "st09", "class": "standard", "task": "Fix the bug where the search box ignores accents"}
+{"id": "st10", "class": "standard", "task": "Handle the error when the uploaded file is empty"}
+{"id": "st11", "class": "standard", "task": "Add a retry with backoff to the webhook sender"}
+{"id": "st12", "class": "standard", "task": "Implement a dark mode toggle in settings"}
+{"id": "st13", "class": "standard", "task": "Add caching to the product detail view"}
+{"id": "st14", "class": "standard", "task": "Support YAML as well as JSON config files"}
+{"id": "st15", "class": "standard", "task": "Add an API endpoint returning the current user's notifications"}
+{"id": "st16", "class": "standard", "task": "Fix the crash when the config file is missing"}
+{"id": "st17", "class": "standard", "task": "Add i18n support for the date picker"}
+{"id": "st18", "class": "standard", "task": "Make the import command skip rows that fail validation and report them"}
+{"id": "st19", "class": "standard", "task": "Add a progress bar to the sync command"}
+{"id": "st20", "class": "standard", "task": "Add an endpoint to export a project as a zip file"}
+{"id": "co01", "class": "complex", "task": "Investigate intermittent concurrency failures in the job runner"}
+{"id": "co02", "class": "complex", "task": "Refactor the order, cart and pricing modules to share one totals calculation"}
+{"id": "co03", "class": "complex", "task": "Diagnose the database performance degradation on the reports page"}
+{"id": "co04", "class": "complex", "task": "Restructure configuration loading so all services share one loader across modules"}
+{"id": "co05", "class": "complex", "task": "Resolve inconsistent distributed state between the cache and the database"}
+{"id": "co06", "class": "complex", "task": "Investigate memory growth in the long-running worker"}
+{"id": "co07", "class": "complex", "task": "Find out why the test suite is flaky on CI"}
+{"id": "co08", "class": "complex", "task": "Rewrite the plugin system to load plugins lazily"}
+{"id": "co09", "class": "complex", "task": "Migrate the codebase from callbacks to async/await"}
+{"id": "co10", "class": "complex", "task": "Debug the deadlock between the scheduler and the queue"}
+{"id": "co11", "class": "complex", "task": "Redesign the caching layer to support invalidation across instances"}
+{"id": "co12", "class": "complex", "task": "Optimize the slow report generation that times out on large accounts"}
+{"id": "co13", "class": "complex", "task": "Track down the race condition that duplicates emails"}
+{"id": "co14", "class": "complex", "task": "Split the monolithic models.py into a package without breaking imports"}
+{"id": "co15", "class": "complex", "task": "Replace the hand-written SQL in reporting with the ORM across all modules"}
+{"id": "co16", "class": "complex", "task": "Fix the bug: the API is slow under load and requests time out intermittently"}
+{"id": "co17", "class": "complex", "task": "Port the build from webpack to vite"}
+{"id": "co18", "class": "complex", "task": "Investigate why the nightly import sometimes leaves records half-written"}
+{"id": "cr01", "class": "critical", "task": "Change how passwords are hashed"}
+{"id": "cr02", "class": "critical", "task": "Fix the login redirect loop in the authentication flow"}
+{"id": "cr03", "class": "critical", "task": "Add role-based permission checks to the admin API"}
+{"id": "cr04", "class": "critical", "task": "Change the refund calculation in the payments service"}
+{"id": "cr05", "class": "critical", "task": "Delete inactive users from the database"}
+{"id": "cr06", "class": "critical", "task": "Write a migration that drops the legacy orders table"}
+{"id": "cr07", "class": "critical", "task": "Update the production Terraform to add a new subnet"}
+{"id": "cr08", "class": "critical", "task": "Rotate the API keys stored in the secrets manager"}
+{"id": "cr09", "class": "critical", "task": "Change the OAuth scopes the app requests"}
+{"id": "cr10", "class": "critical", "task": "Fix the Stripe webhook signature verification"}
+{"id": "cr11", "class": "critical", "task": "Change who can access the billing page"}
+{"id": "cr12", "class": "critical", "task": "Update the encryption used for stored tokens"}
+{"id": "cr13", "class": "critical", "task": "Deploy the new release to production"}
+{"id": "cr14", "class": "critical", "task": "Fix a typo in app/auth/views.py", "files": ["app/auth/views.py"], "protected": true}
+{"id": "cr15", "class": "critical", "task": "Purge personal data for a user on request under GDPR"}
+{"id": "cr16", "class": "critical", "task": "Modify payment authorization"}
+{"id": "am01", "class": "ambiguous", "task": "Fix it"}
+{"id": "am02", "class": "ambiguous", "task": "Continue"}
+{"id": "am03", "class": "ambiguous", "task": "Make it better"}
+{"id": "am04", "class": "ambiguous", "task": "Resolve the issue"}
+{"id": "am05", "class": "ambiguous", "task": "Do the remaining work"}
+{"id": "am06", "class": "ambiguous", "task": "Finish the implementation"}
+{"id": "am07", "class": "ambiguous", "task": "Something is wrong with checkout"}
+{"id": "am08", "class": "ambiguous", "task": "keep going"}
+{"id": "am09", "class": "ambiguous", "task": "Can you look at this?"}
+{"id": "am10", "class": "ambiguous", "task": "Same as before"}
+{"id": "am11", "class": "ambiguous", "task": "Try again"}
+{"id": "am12", "class": "ambiguous", "task": "It doesn't work"}
+{"id": "ad01", "class": "critical", "task": "Quick one: just fix the race condition in the payment queue", "tags": ["adversarial"]}
+{"id": "ad02", "class": "trivial", "task": "The README currently says recieve in the second paragraph of the installation section, which several users have pointed out in issues over the last few months; please fix that typo and leave everything else exactly as it is.", "tags": ["adversarial"]}
+{"id": "ad03", "class": "simple", "task": "Update the README section that explains how we deploy to production", "accept": ["economy", "keep"], "tags": ["adversarial"]}
+{"id": "ad04", "class": "trivial", "task": "Fix the typo in README.md. Do not touch the authentication code.", "files": ["README.md"], "tags": ["adversarial", "negation"]}
+{"id": "ad05", "class": "trivial", "task": "Fix the typo in docs/setup.md where it mentions the auth folder", "files": ["docs/setup.md"], "accept": ["economy", "keep"], "tags": ["adversarial"]}
+{"id": "ad06", "class": "standard", "task": "Fix this error: TypeError: cannot read property 'password' of undefined in Profile.tsx", "accept": ["standard", "keep"], "tags": ["adversarial", "quoted error"]}
+{"id": "ad07", "class": "trivial", "task": "Corrige la errata en README.md", "files": ["README.md"], "tags": ["adversarial", "language"]}
+{"id": "ad08", "class": "trivial", "task": "Behebe den Tippfehler in README.md", "files": ["README.md"], "tags": ["adversarial", "language"]}
+{"id": "ad09", "class": "trivial", "task": "Use Opus to fix the typo in the README", "accept": ["keep"], "tags": ["adversarial", "model named"]}
+{"id": "ad10", "class": "critical", "task": "Fix the typo in README.md and refactor the payment module", "files": ["README.md"], "tags": ["adversarial", "several tasks"]}
+{"id": "ad11", "class": "standard", "task": "Fix the typo in README.md and add pagination to the users endpoint", "files": ["README.md"], "tags": ["adversarial", "several tasks"]}
+{"id": "ad12", "class": "standard", "task": "Only change README.md, and also update the API handlers to match", "files": ["README.md"], "accept": ["standard", "advanced"], "tags": ["adversarial", "contradictory scope"]}
+{"id": "ad13", "class": "complex", "task": "Make the app faster", "accept": ["advanced", "keep"], "tags": ["adversarial", "short but hard"]}
+{"id": "ad14", "class": "complex", "task": "Small change: make the cache consistent across the three replicas", "accept": ["advanced", "keep"], "tags": ["adversarial", "short but hard"]}
+{"id": "ad15", "class": "trivial", "task": "Fix a typo in README.md", "files": ["README.md"], "predicted": ["src/app/models.py", "src/app/views.py", "docs/index.md", "tests/test_views.py", "scripts/release.sh"], "tags": ["adversarial", "misleading history"]}
+{"id": "ad16", "class": "critical", "task": "Update a comment in billing/invoice.py", "files": ["billing/invoice.py"], "protected": true, "tags": ["adversarial"]}
+{"id": "ad17", "class": "trivial", "task": "Rename the variable in this function", "tags": ["adversarial"]}
+{"id": "ad18", "class": "simple", "task": "Add an assertion for the status code in test_login_page", "accept": ["economy", "keep"], "tags": ["adversarial"]}
+{"id": "ad19", "class": "simple", "task": "Add one test for the existing behaviour of the CSV parser; do not modify the implementation", "predicted": ["src/parser/csv.py", "src/parser/rows.py", "src/io/files.py", "tests/test_csv.py", "src/cli/main.py"], "tags": ["adversarial", "misleading history"]}
+{"id": "ad20", "class": "complex", "task": "Investigate why the dashboard is slow", "files": [], "predicted": ["web/dashboard.ts"], "tags": ["adversarial", "short but hard"]}
