@@ -85,9 +85,12 @@ def _deliver(stream: TextIO, payload: str, sent: Sent) -> bool:
     return True
 
 
-def _tell(stdout: TextIO, event_name: str, text: str, sent: Sent) -> bool:
-    payload = json.dumps({"hookSpecificOutput": {"hookEventName": event_name, "additionalContext": text}})
-    return _deliver(stdout, payload, sent)
+def _tell(stdout: TextIO, event_name: str, text: str, sent: Sent, to_user: str = "") -> bool:
+    """``text`` goes to the agent; ``to_user``, if any, is shown to the user only and costs the model nothing."""
+    data: dict[str, Any] = {"hookSpecificOutput": {"hookEventName": event_name, "additionalContext": text}} if text else {}
+    if to_user:
+        data["systemMessage"] = to_user
+    return _deliver(stdout, json.dumps(data), sent)
 
 
 def _claimed(context, sent: Sent, room: int = LIMIT - 100) -> str:
@@ -150,9 +153,10 @@ def prompt_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout, agent: s
                     context.picked, context.overflow = [], []  # only the map, which the project turned on
                 with step("claim"):
                     text = _claimed(context, sent, LIMIT - len(notice) - 100)
-            if text or notice:
-                message = "\n\n".join(part for part in (CONTEXT_HEADER, notice, text) if part)
-                if not _tell(stdout, "UserPromptSubmit", message, sent):
+            advice = _route_quietly(project, index, prompt, event) if not event.get("agent_id") else ""
+            if text or notice or advice:
+                message = "\n\n".join(part for part in (CONTEXT_HEADER, notice, text) if part) if text or notice else ""
+                if not _tell(stdout, "UserPromptSubmit", message, sent, advice):
                     return 0
         notice = ""
     except Exception:  # noqa: BLE001 - a hook must never break the session
@@ -160,6 +164,34 @@ def prompt_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout, agent: s
     finally:
         _clean_up(project if notice else None, sent)
     return 0
+
+
+def _route_quietly(project: Project, index: Index, prompt: str, event: dict[str, Any]) -> str:
+    """In shadow or advisory routing, what this prompt would need, worked out locally and recorded as counts. In
+    advisory, also a line for the user. Off by default; any problem means no advice."""
+    try:
+        from .settings import _load, own_file
+
+        mine = _load(own_file()).get("routing")
+        if not isinstance(mine, dict) or mine.get("mode") not in ("shadow", "advisory") or len(prompt.strip()) < MIN_PROMPT_CHARS:
+            return ""  # off, as it is unless you turned it on: nothing more is loaded
+        from .complexity import assess_in
+        from .routing import read_limits
+
+        limits = read_limits(project=project)
+        from .routing import record, recommend
+
+        with step("routing"):
+            edited = edited_files(project, event.get("session_id"))
+            rec = recommend(assess_in(project, index, prompt, limits.protected, use_map=False, edited=edited), "claude", limits)
+            record(project, rec, limits.mode)
+        if limits.mode != "advisory":
+            return ""
+        if rec.keeps_selection:
+            return f"Tiffin AI routing: {rec.complexity.tier} task; keep your model and effort."
+        return f"Tiffin AI routing: {rec.complexity.tier} task; {rec.model} at {rec.effort_value} effort would likely do. Nothing was changed."
+    except Exception:  # noqa: BLE001 - advice is never worth a broken prompt
+        return ""
 
 
 def _notice(project: Project, index: Index, event: dict[str, Any]) -> str:
