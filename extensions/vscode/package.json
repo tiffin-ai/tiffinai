@@ -202,13 +202,15 @@
     "compile": "tsc -p .",
     "test": "tsc -p . && node --test out/test/client.test.js",
     "package": "tsc -p . && vsce package --no-dependencies",
-    "test:integration": "tsc -p . && node test/run-integration.js"
+    "test:integration": "tsc -p . && node test/run-integration.js",
+    "screens": "tsc -p . && node test/run-screens.js"
   },
   "devDependencies": {
     "@types/node": "22.20.8",
     "@types/vscode": "1.95.0",
     "@vscode/test-electron": "4.0.0",
     "@vscode/vsce": "4.1.1",
+    "axe-core": "4.14.1",
     "typescript": "5.9.3"
   }
 }
