@@ -41,6 +41,7 @@ uv run python benchmarks/replay_hooks.py ~/.tiffinai/bench/repos/saleor/.tiffina
 - **The agent can't run tests**, in any condition. Scores are lower than for an agent that can.
 - **Some repos have no `CLAUDE.md` or `AGENTS.md`**, such as both Django ones here. There, the `full` condition adds nothing, and `tiffin` gives only the MCP tools, or with `--map` also the starting map, but no rules. The command says so.
 - **Rules are imported, not reviewed.** Where a repo has instructions, `tiffin` gets what `tiffinai import` makes of them as they were at that commit. A person would improve them.
+- **`full+tiffin` starts as `tiffinai init` leaves a repo.** The instruction files stay, and automatic import sends only what the agent doesn't load by itself. Up to 0.11.0 they were also copied into `.context/`, so the agent got all of them twice; results from those runs overstate what Tiffin AI adds.
 - **A model may have seen the real change** in its training data. That helps every condition alike. Newer commits are safer.
 
 ## Safety
