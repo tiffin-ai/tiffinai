@@ -305,7 +305,7 @@ Tiffin AI can't make an agent follow a rule. It sends the rules and reports what
 
 Imported instructions guide agents; they do not become executable checks. To report or block a violation, add a rule with a supported `enforce` check. Use linters, Semgrep and tests for checks that need syntax, data flow or runtime behavior, and keep human review for judgment calls.
 
-**Starting map.** `tiffinai map "<task>"` shows the files most likely to matter for a task, and why. It learns which files change together from your Git history, in a local index with no model or embeddings. During a session it follows the agent's edits and leaves out files the agent already has. For a vague prompt such as "continue with my tickets" it adds nothing rather than guess. Agents can get it with their prompt; turn that on or off with `tiffinai settings`.
+**Starting map.** `tiffinai map "<task>"` shows the files most likely to matter for a task, and why. It learns which files change together from your Git history, in a local index with no model or embeddings. During a session it follows the agent's edits and leaves out files the agent already has. For a vague prompt such as "continue with my tickets" it adds nothing rather than guess. Agents can get it with their prompt; turn that on or off with `tiffinai settings`. How much guidance the hooks send by themselves is a setting too, from `legacy` (the default) through `balanced` and `minimal` to `enforcement-only`, which sends none and still runs every check ([how much is sent](docs/agents.md#how-much-is-sent)).
 
 **MCP tools.** `get_context`, `map_files`, `expand`, `search` and `check`, plus the `context://core` resource, for agents that call tools rather than use hooks.
 
@@ -335,6 +335,12 @@ These commands measure usage, cost and results. They can change or go away betwe
 | `tiffinai labs savings` | Where your Claude Code and Codex spend went, and which settings would have cost less |
 | `tiffinai labs overhead` | How many tokens Tiffin AI itself adds to your sessions (estimated) |
 | `tiffinai labs profile` | How long the hooks take on your project, and where the time goes |
+| `tiffinai labs route` | Which model and effort a task needs, within your limits (advice; worked out locally) |
+| `tiffinai labs providers` | Which coding agents are installed, and how each can be given a model |
+| `tiffinai labs launch` / `labs session` | Start Claude Code, Codex, Copilot CLI or OpenCode with the model a task needs; Claude Code also for each request |
+| `tiffinai labs engine` | Tiffin AI for an editor, over stdin and stdout ([protocol](docs/engine.md)) |
+
+**VS Code.** An experimental extension in [extensions/vscode](extensions/vscode/README.md) shows findings when you save, lists the rules, makes a rule from a selection, shows what an agent would be sent and which model a task needs, and starts Claude Code with that model. It runs the `tiffinai` on your computer and is not on the Marketplace yet: build it with `npm run package` and install the `.vsix`.
 | `tiffinai labs dashboard` | A local web page with your usage, to run and compare experiments |
 | `tiffinai labs eval` | Replays recent changes with Claude Code, with and without Tiffin AI |
 | `tiffinai labs bench` | Runs that eval on other projects, judged by their own tests in Docker |

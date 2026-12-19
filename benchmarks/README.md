@@ -27,11 +27,39 @@ Passing the tests is not the only aim of a rulebook. If a repo has a `rules.yaml
 
 Only rules a script can check are scored, so this is a sample of the rulebook. `tiffinai labs bench rules saleor` shows how often the repo's own commits break each one. A rule its authors often break isn't fair to score.
 
+## Conditions that change one thing
+
+On top of the repository's own instructions, `-c full+checks` adds only the checks: the suite's `rules.yaml` rules are installed as blocking checks, so the hooks stop the agent when an edit breaks one, and Tiffin AI sends no guidance. The same rules score the run afterwards, which is what tells correction during the work apart from scoring after it. `full+minimal` and `full+balanced` add guidance only, with that delivery; `full+map` adds only the starting map; `full+tiffin+checks` adds `balanced` guidance and the checks.
+
+### The next run, and what it would cost
+
+Not run yet. It needs agent runs, and they count against a Claude plan or an API budget.
+
+- **Tasks.** Chosen before any run, by rule: Saleor commits whose change adds Python lines under `saleor/`, where the `rules.yaml` checks apply, with tests that fail before the change and pass after it (`tiffinai labs bench verify`). The first 10 that pass verification, in commit order, are kept, whatever they turn out to favour.
+- **Conditions.** `full`, `full+checks`, `full+balanced`, `full+tiffin+checks`. Each isolates one thing against `full`.
+- **Size.** 10 tasks x 4 conditions x 2 repeats = 80 runs, in random order per task. The report pairs each condition with `full` on the same task.
+- **Cost.** The pilot averaged $0.15-0.27 a run at API list prices with claude-sonnet-5-5, so about $15-22, and about 7 hours at 5-6 minutes a run (most of it Docker). On a subscription it would use a large share of a week's allowance.
+- **Command.**
+
+```bash
+tiffinai labs bench run saleor -n 10 --repeat 2 -c full -c full+checks -c full+balanced -c full+tiffin+checks --model claude-sonnet-5-5 --dry-run
+```
+
+## Replaying what the hooks sent
+
+`replay_hooks.py` takes the transcripts of a finished run, and plays each Tiffin AI run's prompt and the files its agent read and changed against the hooks again, under each delivery (`tiffinai settings delivery`). No agent runs, so it costs nothing:
+
+```bash
+uv run python benchmarks/replay_hooks.py ~/.tiffinai/bench/repos/saleor/.tiffinai/eval/<run>             # instruction files copied into .context/
+uv run python benchmarks/replay_hooks.py ~/.tiffinai/bench/repos/saleor/.tiffinai/eval/<run> --setup init
+```
+
 ## What to keep in mind
 
 - **The agent can't run tests**, in any condition. Scores are lower than for an agent that can.
 - **Some repos have no `CLAUDE.md` or `AGENTS.md`**, such as both Django ones here. There, the `full` condition adds nothing, and `tiffin` gives only the MCP tools, or with `--map` also the starting map, but no rules. The command says so.
 - **Rules are imported, not reviewed.** Where a repo has instructions, `tiffin` gets what `tiffinai import` makes of them as they were at that commit. A person would improve them.
+- **`full+tiffin` starts as `tiffinai init` leaves a repo.** The instruction files stay, and automatic import sends only what the agent doesn't load by itself. Up to 0.11.0 they were also copied into `.context/`, so the agent got all of them twice; results from those runs overstate what Tiffin AI adds.
 - **A model may have seen the real change** in its training data. That helps every condition alike. Newer commits are safer.
 
 ## Safety

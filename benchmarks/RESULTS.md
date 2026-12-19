@@ -9,7 +9,7 @@ What has been measured, how, and what has not been. Every number here can be run
 | How long do the hooks and commands take? | Measured, one Windows machine | Hooks 0.5-1.3 s per call (p50), `check` 2.1 s, `demo` 5-6 s. See below |
 | Does the map find the right files? | Measured on Django, DRF and Saleor (100 changes each), and earlier on one TypeScript repository | 53-74% of a change's files in the top 8, against 12-33% for code search. See below |
 | How many tokens does Tiffin AI add? | Measured by `benchmarks/context_overhead.py` on each change to what is sent | Not changed by 0.11.0: no hook or MCP output changed |
-| Do agents finish tasks better with it? | Pilot: Saleor, 5 tasks, 30 Claude Code runs | No: all three setups passed every task's tests. With Tiffin AI the agent cost 23% more than with Saleor's own files alone. See below |
+| Do agents finish tasks better with it? | Pilot: Saleor, 5 tasks, 30 Claude Code runs. **Flawed setup, see below** | No difference in outcome. The extra cost it showed came from how the benchmark set Tiffin AI up, not from what `tiffinai init` sends |
 | Do the rules flag the right lines? | Measured on Saleor and Django history | No false alarms on 1,000 commits; the migration rule found 39 of 51 field additions (76%). See below |
 
 ## Hook and command latency
@@ -75,7 +75,7 @@ Each of the last 100 commits that edited 1 to 15 existing files is a test. Its s
 
 After the agent has edited one of a change's files, the map lists 58.5-72.3% of the rest, against 48.8-63.3% from the task text alone.
 
-**Vague prompts.** `tiffinai map` lists nothing for "continue with my tickets" and "fix it" on DRF, Saleor and Django, and lists files for "keep going" on all three. That is a known gap, not abstention.
+**Vague prompts.** In 0.11.0, `tiffinai map` listed nothing for "continue with my tickets" and "fix it" on DRF, Saleor and Django, but listed files for "keep going" on all three, because "keep" is in real commit subjects. Since then a prompt made only of words that say to go on ("keep going", "carry on", "do the above", "make it better", "next one") gets no map. Of the last 1,000 commit subjects of each of the three, none is changed by this: the 3 it holds back ("Fix #7706 (#7724)" and the like) have no words to search for, and got no map before either, so the scores above stand without a new run.
 
 **Limits.** A commit subject is a short, after-the-fact task description; real tasks say more, or less. Refactors (more than 15 files) are left out. The map is off by default, and whether it makes an agent's work better is a separate question (below). Raw results: `benchmarks/results/map-*.json`.
 
@@ -111,10 +111,14 @@ A pilot, not a verdict: 5 past Saleor changes, each replayed from its parent com
 | Tool calls | 17.2 | 16.9 | 19.6 |
 | Rules broken, all 10 runs | 7 | 4 | 5 |
 
+**The Tiffin AI setup in this pilot was wrong.** The benchmark copied Saleor's `AGENTS.md` into `.context/` as rules. Claude Code already loads that file (Saleor's `CLAUDE.md` is a link to it), so the agent got most of it twice: 86% of the rule text the hooks sent was already in its instructions. `tiffinai init` doesn't do this: it reads the instruction files and leaves out what the agent loads itself. On the same commit, prompt and file reads, the hooks sent 5,752 tokens in the benchmark's setup and 0 in `init`'s. The benchmark now starts as `init` does; the pilot has not been run again. Read the cost rows below as the cost of sending an agent its instructions twice, not as Tiffin AI's cost.
+
+Two more things the transcripts show: the agent never asked for the map (`map_files` was offered in all 10 Tiffin AI runs and called in none, and the starting map is off by default), so these runs say nothing about it; and Saleor has no rules with checks, so Tiffin AI had nothing to enforce.
+
 What it shows:
 
 - **No difference in outcome.** Every setup solved every task, so these tasks were too easy to separate them. Edited files: 90% against 87%, within noise.
-- **Tiffin AI made the agent more expensive.** Against Saleor's own files alone: 23% more cost, 46% more tokens, 24% more time. Against no files at all: +77% cost (95% range +46% to +145%) and +32% time (+7% to +72%).
+- **Sending the instructions twice made the agent more expensive.** Against Saleor's own files alone: 23% more cost, 46% more tokens, 24% more time. The extra tokens are almost all the duplicate text, about 6,500 tokens a run, read again on each later turn (about 128,000 of the 133,000 extra tokens).
 - **Rules broken:** 7 with no files, 4 with Saleor's files, 5 with Tiffin AI. Too few to tell apart; against no files the range for Tiffin AI includes no change (-75% to +0%).
 - Cost varied by 21% between two runs of the same task. With 5 tasks, any difference smaller than that is noise.
 
@@ -130,6 +134,34 @@ tiffinai labs bench report
 ```
 
 It uses Claude Code credits (tasks x conditions x repeats). Report the model and Claude Code versions, the commit of each repository, every run including failures, and the spread across repeats; with 10 tasks, a difference of a task or two is noise.
+
+## How much guidance the hooks send (deliveries)
+
+`tiffinai settings delivery` chooses how much guidance the hooks send by themselves ([docs](../docs/agents.md#how-much-is-sent)). Measured without any agent, 2026-12-19.
+
+**Made-up sessions** (`benchmarks/context_overhead.py --delivery <name>`), total estimated tokens added by the hooks:
+
+| Session | legacy | comprehensive | balanced | minimal | enforcement-only |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| one request | 529 | 529 | 529 | 323 | 0 |
+| five requests | 956 | 956 | 956 | 479 | 0 |
+| five requests, compacted halfway | 1,755 | 1,755 | 1,755 | 888 | 0 |
+| two helpers | 1,144 | 1,144 | 1,144 | 737 | 0 |
+| this repository, ten requests | 366 | 366 | 366 | 255 | 0 |
+
+Its rules are short and few, so every budget holds them: `balanced` and `comprehensive` change nothing there. `legacy` gives exactly what it gave before the setting existed (the same output as `--rev e2dc055`).
+
+**Real sessions, many rules** (`benchmarks/replay_hooks.py`): the hook events of the 10 Tiffin AI runs of the Saleor pilot above, played again at each task's commit. With Saleor's `AGENTS.md` copied into `.context/` as rules, as the pilot's setup did, `legacy` gives 6,463 tokens a run, against 6,464 measured from the pilot's transcripts. Tokens per run:
+
+| Delivery | Prompt | Files first opened | Opened again | Edits | Total | Read again on later turns |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| legacy | 1,005 | 3,720 | 912 | 826 | 6,463 | 117,230 |
+| comprehensive | 1,777 | 4,777 | 0 | 0 | 6,554 | 131,076 |
+| balanced | 1,005 | 2,628 | 0 | 130 | 3,763 (−42%) | 69,831 (−40%) |
+| minimal | 597 | 1,509 | 0 | 33 | 2,139 (−67%) | 40,255 (−66%) |
+| enforcement-only | 0 | 0 | 0 | 0 | 0 | 0 |
+
+With `--setup init`, as `tiffinai init` leaves the repo, every delivery sends 0 here: all of Saleor's guidance is in the `AGENTS.md` Claude Code loads itself. Not measured: whether agents do as well with less. That needs agent runs, and a repository whose rules matter to its tasks.
 
 ## Rule precision (pending)
 

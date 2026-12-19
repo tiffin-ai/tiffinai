@@ -95,7 +95,27 @@ There is nothing to keep up by hand:
 - **Rules follow the checked-out files.** Hooks and MCP compare `.context/` and, after `init`, supported native instructions. Edits, additions, deletions, pulls, merges and branch switches take effect on the next use. A fresh clone builds its local index on first use. `tiffinai build` is available for manual validation.
 - **Broken or unsafe rule files are skipped.** The agent is asked to tell you about each problem once per checkout. Helpers are not told, as you don't see what they read. Until the file is mended, no edit counts as fully checked in `tiffinai rework`, because nobody can say which files the rule is about. `tiffinai check` lists skipped rules in its “Not checked” results, and `tiffinai build` reports validation errors each time you run it.
 
-**With the map on, describe the change in your prompt.** The map is built from your words, so "the jobs page still shows removed vacancies" gets a good one. "Continue with my Jira tickets" has nothing to go on: Tiffin AI then adds no map, rather than guessing from words like "remaining" or "parts". For ticket-driven work, paste the ticket's title and summary, or tell the agent to call the `get_context` tool with each ticket's summary once it has read it.
+**With the map on, describe the change in your prompt.** The map is built from your words, so "the jobs page still shows removed vacancies" gets a good one. "Continue with my Jira tickets", "keep going" or "do the above" have nothing to go on: Tiffin AI then adds no map, rather than guessing from words like "remaining", "parts" or "keep". For ticket-driven work, paste the ticket's title and summary, or tell the agent to call the `get_context` tool with each ticket's summary once it has read it.
+
+## How much is sent
+
+```bash
+tiffinai settings delivery balanced   # kept in .context/settings.json, so it goes for everyone on the project
+```
+
+The checks run the same whichever you choose, and the MCP tools still answer what the agent asks. Only what the hooks send by themselves changes. Budgets are in tokens, at 4 characters each.
+
+| Delivery | With a prompt | When a file is opened | A file opened again |
+| --- | --- | --- | --- |
+| `legacy` (default) | 1,500: `core.md`, the map if it's on, and the rules (500 of it kept for the map even when it's off) | 1,500 of rules for that file | Brings rules for it that didn't fit before |
+| `comprehensive` | 3,000 | 3,000 | Nothing new |
+| `balanced` | 1,000 | 600 | Nothing new |
+| `minimal` | 600, and only rules of priority `must` | 300, `must` only | Nothing new |
+| `enforcement-only` | Nothing (the map, if it's on) | Nothing | Nothing |
+
+"Nothing new" means: once an agent has had a file's rules, opening or editing that file again sends nothing until those rules change. Rules that didn't fit come with the next file they cover, and the agent can ask for any rule with `expand`. A helper, and the agent after its conversation was compacted, start again.
+
+`legacy` stays the default until measurements show another does as well. On the sessions in `benchmarks/context_overhead.py` the rules fit every budget, so `balanced` and `comprehensive` send what `legacy` does; `minimal` sends about half. Where there are many rules for the files an agent opens, the difference is larger: replaying the hook events of 10 real Saleor benchmark runs (`benchmarks/replay_hooks.py`), with Saleor's `AGENTS.md` copied into `.context/` as rules, `balanced` sent 42% less than `legacy` and `minimal` 67% less. Whether the agents did as well with less has not been measured.
 
 ## How good is the map on your repo?
 
