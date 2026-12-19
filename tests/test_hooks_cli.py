@@ -409,7 +409,7 @@ def test_hooks_load_only_what_they_need(repo, monkeypatch):
 def test_git_decides_what_a_project_is_until_it_is_set_up(repo, tmp_path, monkeypatch):
     asked = []
     real = subprocess.run
-    monkeypatch.setattr("tiffinai.project.subprocess.run", lambda cmd, **kw: asked.append(cmd[1]) or real(cmd, **kw))
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: asked.append(cmd[1]) or real(cmd, **kw))
     inside = repo.root / "app" / "auth"
     assert Project.find(inside) == repo and asked  # git may refuse a folder it doesn't trust, so ask it
     run(repo, monkeypatch, "init")

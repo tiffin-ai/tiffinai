@@ -16,7 +16,7 @@ from typing import Callable
 
 from .index import Index
 from .project import MAP_HEADER, Project, run_git
-from .text import identifiers, shares_enough, terms
+from .text import has_substance, identifiers, shares_enough, terms
 
 RECORD_SEP, FIELD_SEP = "\x1e", "\x1f"
 BULK_COMMIT_FILES = 40  # commits touching more files are refactors/formatting: down-weighted
@@ -311,7 +311,7 @@ def task_map(
     entries: dict[str, MapEntry] = {}
     similar: dict[str, list[str]] = defaultdict(list)
 
-    hits = index.search_commits(task, k=30, before_ts=before_ts)
+    hits = index.search_commits(task, k=30, before_ts=before_ts) if has_substance(task) else []
     if not any(shares_enough(task, h.text, h.subject + " " + " ".join(h.files)) for h in hits):
         hits = []  # nothing really matches the task: no history beats guessing from loose word matches
 

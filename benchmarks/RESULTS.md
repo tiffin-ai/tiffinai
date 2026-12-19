@@ -35,6 +35,23 @@ tiffinai 0.10.0 working tree (the 0.11.0 changes), Python 3.12.14, Windows 11 (1
 
 With 20 runs, p95 and p99 are close to the slowest run, not true percentiles. Process start and Git dominate on Windows: the hooks skip loading the command line (`main.py`), which is why they are about half as long as `--version`. Not measured: Linux and macOS, large repositories (10,000+ files), memory use, MCP server start-up. Those are the next runs to do.
 
+### Hook work since 0.11.0 (`tiffinai labs profile hooks`)
+
+```bash
+tiffinai labs profile hooks -n 8       # in this repository, and in a git worktree of it
+```
+
+Medians of 8 runs on the machine above (2026-12-19), before and after the changes that skip work whose answer is known: the stop hook asks git nothing when no rule is about the whole change, a worktree remembers its instruction files as a checkout does, finding the project doesn't start git at the top of a checkout, and the hooks load less. "Inside" is Tiffin AI's own time, without starting Python, which varied between the two runs (132 ms before, 113 ms after), so compare it first. This repository has 204 files, 14 rules, 4 with checks, none about the whole change.
+
+| Hook | Checkout before | after | Worktree before | after | git processes before → after |
+| --- | ---: | ---: | ---: | ---: | --- |
+| prompt | 508 ms (282 inside) | 407 ms (228) | 599 ms (379) | 399 ms (224) | worktree 1 → 0 |
+| read | 452 ms (247) | 376 ms (192) | 584 ms (355) | 371 ms (181) | worktree 1 → 0 |
+| edit | 668 ms (436) | 557 ms (379) | 871 ms (657) | 660 ms (464) | 4-5 → 4 |
+| stop | 1,090 ms (860) | 352 ms (176) | 1,050 ms (815) | 366 ms (195) | 7 → 0 |
+
+What is left is mostly starting Python (110-130 ms here) and loading Tiffin AI's code (about 140 ms, most of it Python's own `dataclasses`, `json`, `re`, `pathlib` and `sqlite3`). The edit hook's git processes stay: it compares the file with the last commit, and keeps lines removed elsewhere so moved code isn't taken for new code. The spec's targets (prompt under 150 ms, read under 75 ms) can't be met by a hook that starts Python at all; a long-running helper process could get closer, and is not built.
+
 **Time to a first result.** `uv tool install tiffinai` then `tiffinai demo`: the demo's first finding prints within its 5-6 seconds here. The install time depends on the network and uv's cache, and was not measured.
 
 ## File prediction (the map)
@@ -58,7 +75,7 @@ Each of the last 100 commits that edited 1 to 15 existing files is a test. Its s
 
 After the agent has edited one of a change's files, the map lists 58.5-72.3% of the rest, against 48.8-63.3% from the task text alone.
 
-**Vague prompts.** `tiffinai map` lists nothing for "continue with my tickets" and "fix it" on DRF, Saleor and Django, and lists files for "keep going" on all three. That is a known gap, not abstention.
+**Vague prompts.** In 0.11.0, `tiffinai map` listed nothing for "continue with my tickets" and "fix it" on DRF, Saleor and Django, but listed files for "keep going" on all three, because "keep" is in real commit subjects. Since then a prompt made only of words that say to go on ("keep going", "carry on", "do the above", "make it better", "next one") gets no map. Of the last 1,000 commit subjects of each of the three, none is changed by this: the 3 it holds back ("Fix #7706 (#7724)" and the like) have no words to search for, and got no map before either, so the scores above stand without a new run.
 
 **Limits.** A commit subject is a short, after-the-fact task description; real tasks say more, or less. Refactors (more than 15 files) are left out. The map is off by default, and whether it makes an agent's work better is a separate question (below). Raw results: `benchmarks/results/map-*.json`.
 
@@ -117,6 +134,34 @@ tiffinai labs bench report
 ```
 
 It uses Claude Code credits (tasks x conditions x repeats). Report the model and Claude Code versions, the commit of each repository, every run including failures, and the spread across repeats; with 10 tasks, a difference of a task or two is noise.
+
+## How much guidance the hooks send (deliveries)
+
+`tiffinai settings delivery` chooses how much guidance the hooks send by themselves ([docs](../docs/agents.md#how-much-is-sent)). Measured without any agent, 2026-12-19.
+
+**Made-up sessions** (`benchmarks/context_overhead.py --delivery <name>`), total estimated tokens added by the hooks:
+
+| Session | legacy | comprehensive | balanced | minimal | enforcement-only |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| one request | 529 | 529 | 529 | 323 | 0 |
+| five requests | 956 | 956 | 956 | 479 | 0 |
+| five requests, compacted halfway | 1,755 | 1,755 | 1,755 | 888 | 0 |
+| two helpers | 1,144 | 1,144 | 1,144 | 737 | 0 |
+| this repository, ten requests | 366 | 366 | 366 | 255 | 0 |
+
+Its rules are short and few, so every budget holds them: `balanced` and `comprehensive` change nothing there. `legacy` gives exactly what it gave before the setting existed (the same output as `--rev e2dc055`).
+
+**Real sessions, many rules** (`benchmarks/replay_hooks.py`): the hook events of the 10 Tiffin AI runs of the Saleor pilot above, played again at each task's commit. With Saleor's `AGENTS.md` copied into `.context/` as rules, as the pilot's setup did, `legacy` gives 6,463 tokens a run, against 6,464 measured from the pilot's transcripts. Tokens per run:
+
+| Delivery | Prompt | Files first opened | Opened again | Edits | Total | Read again on later turns |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| legacy | 1,005 | 3,720 | 912 | 826 | 6,463 | 117,230 |
+| comprehensive | 1,777 | 4,777 | 0 | 0 | 6,554 | 131,076 |
+| balanced | 1,005 | 2,628 | 0 | 130 | 3,763 (−42%) | 69,831 (−40%) |
+| minimal | 597 | 1,509 | 0 | 33 | 2,139 (−67%) | 40,255 (−66%) |
+| enforcement-only | 0 | 0 | 0 | 0 | 0 | 0 |
+
+With `--setup init`, as `tiffinai init` leaves the repo, every delivery sends 0 here: all of Saleor's guidance is in the `AGENTS.md` Claude Code loads itself. Not measured: whether agents do as well with less. That needs agent runs, and a repository whose rules matter to its tasks.
 
 ## Rule precision (pending)
 

@@ -344,3 +344,32 @@ def test_repos_run_differently_are_not_added_up(repo, project, tmp_path):
 import pytest as _pytest  # noqa: E402
 
 pytestmark = _pytest.mark.slow  # starts programs or runs whole evals: skipped by `pytest -m "not slow"`
+
+
+def test_conditions_change_one_thing_each(upstream, tmp_path):
+    """Checks during the work, less guidance, or the map alone, each on top of the repo's own instructions."""
+    import io
+
+    from tiffinai.hooks import file_hook
+    from tiffinai.outcome import Task
+    from tiffinai.settings import delivery, map_with_prompts
+
+    task = Task(git_out(upstream, "rev-parse", "HEAD").strip(), "Indent the cart", "Fix the indentation in shop/cart.py", ["shop/cart.py"])
+    checks = (("no-print", "Log, don't print.", ("shop/**/*.py",), r"\bprint\("),)
+    expected = {
+        "full+checks": ("enforcement-only", False, True), "full+minimal": ("minimal", False, False),
+        "full+balanced": ("balanced", False, False), "full+map": ("enforcement-only", True, False),
+        "full+tiffin+checks": ("balanced", False, True), "full+tiffin": ("legacy", False, False),
+    }
+    for name, (want_delivery, want_map, want_checks) in expected.items():
+        copy = make_copy(Project(upstream), "HEAD", tmp_path / name, external=True)
+        setup = prepare(copy, CONDITIONS[name], copy.context_dir, task, tmp_path / f"{name}.json", sys.executable, external=True, checks=checks)
+        assert setup.error == ""
+        assert (delivery(copy), map_with_prompts(copy), (copy.context_dir / "rules" / "bench-no-print.md").exists()) == (want_delivery, want_map, want_checks), name
+        assert (copy.root / "AGENTS.md").exists()  # the repo's own instructions stay in all of them
+        if want_checks:  # the check works while the agent works: an edit that breaks it is blocked
+            (copy.root / "shop" / "cart.py").write_text("def total(items):\n    print(items)\n", encoding="utf-8")
+            event = {"session_id": "s", "cwd": str(copy.root), "tool_name": "Write",
+                     "tool_input": {"file_path": str(copy.root / "shop" / "cart.py"), "content": "def total(items):\n    print(items)\n"}}
+            err = io.StringIO()
+            assert file_hook(io.StringIO(json.dumps(event)), err, io.StringIO()) == 2 and "bench-no-print" in err.getvalue()

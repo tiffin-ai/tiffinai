@@ -1,0 +1,27 @@
+name: VS Code extension
+
+on:
+  push:
+    branches: [master]
+    paths: ["extensions/vscode/**", ".github/workflows/vscode.yml"]
+  pull_request:
+    branches: [master]
+    paths: ["extensions/vscode/**", ".github/workflows/vscode.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: extensions/vscode
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: npx vsce package --no-dependencies

@@ -25,6 +25,8 @@ from dataclasses import dataclass
 from typing import Any, TextIO
 
 from .index import Index
+from .profiling import ON as PROFILING
+from .profiling import step
 from .project import CONTEXT_DIR, CONTEXT_HEADER, CORE_FILE, Project, run_git
 from .session import Sent, edited_files, record_edit, start_turn, transcript_of, turn_edits
 from .text import estimate_tokens
@@ -83,9 +85,12 @@ def _deliver(stream: TextIO, payload: str, sent: Sent) -> bool:
     return True
 
 
-def _tell(stdout: TextIO, event_name: str, text: str, sent: Sent) -> bool:
-    payload = json.dumps({"hookSpecificOutput": {"hookEventName": event_name, "additionalContext": text}})
-    return _deliver(stdout, payload, sent)
+def _tell(stdout: TextIO, event_name: str, text: str, sent: Sent, to_user: str = "") -> bool:
+    """``text`` goes to the agent; ``to_user``, if any, is shown to the user only and costs the model nothing."""
+    data: dict[str, Any] = {"hookSpecificOutput": {"hookEventName": event_name, "additionalContext": text}} if text else {}
+    if to_user:
+        data["systemMessage"] = to_user
+    return _deliver(stdout, json.dumps(data), sent)
 
 
 def _claimed(context, sent: Sent, room: int = LIMIT - 100) -> str:
@@ -112,32 +117,46 @@ def prompt_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout, agent: s
     try:
         event = _read_event(stdin)
         prompt = str(event.get("prompt") or "")
-        project = Project.find(event.get("cwd") or None)
+        with step("find project"):
+            project = Project.find(event.get("cwd") or None)
         if not project.has_rule_inputs:
             return 0
         try:
-            start_turn(project, event.get("session_id"))
+            with step("session"):
+                start_turn(project, event.get("session_id"))
         except Exception:  # noqa: BLE001 - without it, the stop hook only tells the user what is missing
             pass
         from .compile import refresh_rules
         from .route import build_context
         from .settings import map_with_prompts
 
-        sent = _sent_to(project, event)
+        with step("session"):
+            sent = _sent_to(project, event)
         with_map = map_with_prompts(project)
+        delivery = _delivery(project)
         with Index(project.db_path) as index:
-            refresh_rules(project, index)
-            notice = _notice(project, index, event)
+            with step("refresh rules"):
+                refresh_rules(project, index)
+            with step("notice"):
+                notice = _notice(project, index, event)
             text = ""
-            if len(prompt.strip()) >= MIN_PROMPT_CHARS:
+            if len(prompt.strip()) >= MIN_PROMPT_CHARS and (_proactive(delivery) or with_map):
                 if with_map:
                     _refresh_quietly(project, index)
                 edited = edited_files(project, event.get("session_id"))
-                context = build_context(project, index, prompt, with_map=with_map, edited=edited, guess_files=False, told=sent.told, agent=agent)
-                text = _claimed(context, sent, LIMIT - len(notice) - 100)
-            if text or notice:
-                message = "\n\n".join(part for part in (CONTEXT_HEADER, notice, text) if part)
-                if not _tell(stdout, "UserPromptSubmit", message, sent):
+                with step("build context"):
+                    context = build_context(
+                        project, index, prompt, with_map=with_map, edited=edited, guess_files=False, told=sent.told,
+                        agent=agent, delivery=delivery,
+                    )
+                if not _proactive(delivery):
+                    context.picked, context.overflow = [], []  # only the map, which the project turned on
+                with step("claim"):
+                    text = _claimed(context, sent, LIMIT - len(notice) - 100)
+            advice = _route_quietly(project, index, prompt, event) if not event.get("agent_id") else ""
+            if text or notice or advice:
+                message = "\n\n".join(part for part in (CONTEXT_HEADER, notice, text) if part) if text or notice else ""
+                if not _tell(stdout, "UserPromptSubmit", message, sent, advice):
                     return 0
         notice = ""
     except Exception:  # noqa: BLE001 - a hook must never break the session
@@ -145,6 +164,34 @@ def prompt_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout, agent: s
     finally:
         _clean_up(project if notice else None, sent)
     return 0
+
+
+def _route_quietly(project: Project, index: Index, prompt: str, event: dict[str, Any]) -> str:
+    """In shadow or advisory routing, what this prompt would need, worked out locally and recorded as counts. In
+    advisory, also a line for the user. Off by default; any problem means no advice."""
+    try:
+        from .settings import _load, own_file
+
+        mine = _load(own_file()).get("routing")
+        if not isinstance(mine, dict) or mine.get("mode") not in ("shadow", "advisory") or len(prompt.strip()) < MIN_PROMPT_CHARS:
+            return ""  # off, as it is unless you turned it on: nothing more is loaded
+        from .complexity import assess_in
+        from .routing import read_limits
+
+        limits = read_limits(project=project)
+        from .routing import record, recommend
+
+        with step("routing"):
+            edited = edited_files(project, event.get("session_id"))
+            rec = recommend(assess_in(project, index, prompt, limits.protected, use_map=False, edited=edited), "claude", limits)
+            record(project, rec, limits.mode)
+        if limits.mode != "advisory":
+            return ""
+        if rec.keeps_selection:
+            return f"Tiffin AI routing: {rec.complexity.tier} task; keep your model and effort."
+        return f"Tiffin AI routing: {rec.complexity.tier} task; {rec.model} at {rec.effort_value} effort would likely do. Nothing was changed."
+    except Exception:  # noqa: BLE001 - advice is never worth a broken prompt
+        return ""
 
 
 def _notice(project: Project, index: Index, event: dict[str, Any]) -> str:
@@ -181,7 +228,7 @@ def helper_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> int:
         from .compile import refresh_rules
 
         sent = _sent_to(project, event)
-        if not _lacks_essentials(event, sent):
+        if not _lacks_essentials(event, sent) or not _proactive(_delivery(project)):
             return 0
         with Index(project.db_path) as index:
             refresh_rules(project, index)
@@ -203,21 +250,45 @@ def _lacks_essentials(event: dict[str, Any], sent: Sent) -> bool:
     return bool(event.get("agent_id") or sent.compacted)
 
 
-def _essentials(project: Project, index: Index, sent: Sent, room: int = LIMIT - 100) -> str:
+def _essentials(project: Project, index: Index, sent: Sent, room: int = LIMIT - 100, delivery=None) -> str:
     from .route import essentials
 
-    return _claimed(essentials(project, index, sent.told, "claude"), sent, room)
+    return _claimed(essentials(project, index, sent.told, "claude", delivery or _delivery(project)), sent, room)
 
 
-def _file_rules(chunks: list, rel: str, sent: Sent, room: int) -> str:
+def _delivery(project: Project):
+    """How much guidance this project's hooks send by themselves (`tiffinai settings delivery`)."""
+    from .route import DELIVERIES
+    from .settings import delivery
+
+    return DELIVERIES[delivery(project)]
+
+
+def _proactive(delivery) -> bool:
+    """Whether a delivery sends any guidance unasked: "enforcement-only" sends none, only what the checks find."""
+    return delivery.core or delivery.prompt > 0
+
+
+def _file_rules(chunks: list, rel: str, sent: Sent, room: int, delivery=None) -> str:
     """The rules for a file the agent has just opened or edited, if it hasn't had them yet. What doesn't
-    fit in ``room`` characters comes with the next file it applies to."""
-    from .route import FILE_BUDGET, rules_for_file
+    fit in ``room`` characters, or in the delivery's budget, comes with the next file it applies to; with
+    the legacy delivery also when this one is opened or edited again. Otherwise a file the agent has had
+    its rules for brings nothing new, unless those rules changed. A helper, and the agent after its
+    conversation was compacted, start again."""
+    from .route import LEGACY, rules_for_file
 
+    delivery = delivery or LEGACY
+    matching = rules_for_file(chunks, rel, delivery)
+    if not matching or delivery.file <= 0:
+        return ""
+    if not delivery.reopened:
+        signature = "\n".join(f"{c.id}\0{c.render()}" for c in matching)
+        if not sent.claim("opened " + rel, signature):
+            return ""
     title = f"Project rules for `{rel}` and files like it:"
-    lines, left = [], FILE_BUDGET
+    lines, left = [], delivery.file
     room -= len(title) + 1
-    for c in rules_for_file(chunks, rel):
+    for c in matching:
         name, text = "rule " + c.id, c.render()
         if len(text) > LIMIT // 2:
             name = "read hint for " + name
@@ -354,7 +425,8 @@ def file_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr, stdout: Te
         file_path = tool_input.get("file_path") or tool_input.get("path")
         if not file_path:
             return 0
-        project = Project.find(event.get("cwd") or None)
+        with step("find project"):
+            project = Project.find(event.get("cwd") or None)
         if not project.has_rule_inputs:
             return 0
         from .compile import refresh_rules, rejected_rules
@@ -366,15 +438,18 @@ def file_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr, stdout: Te
                 record_edit(project, event.get("session_id"), str(file_path))
             except Exception:  # noqa: BLE001 - the checks still matter if the note fails
                 pass
-        sent = _sent_to(project, event)
+        with step("session"):
+            sent = _sent_to(project, event)
         with Index(project.db_path) as index:
-            refresh_rules(project, index)
+            with step("refresh rules"):
+                refresh_rules(project, index)
             chunks = [c for c in index.all_chunks() if c.for_agent("claude")]
             broken, parts, room = "", [], LIMIT
             rejected = rejected_rules(index)
             if changed and (rejected or any(c.enforced for c in chunks)):
                 try:
-                    checked = _check_edit(project, chunks, rel, rejected)
+                    with step("check edit"):
+                        checked = _check_edit(project, chunks, rel, rejected)
                     _set_aside_earlier(project, rel, checked.result, event)
                     if checked.result.blocking:
                         broken = f"{BROKEN} Fix them before continuing:\n" + "\n".join(f"- {v}" for v in checked.result.blocking)
@@ -390,7 +465,8 @@ def file_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr, stdout: Te
                     pass
             claimed = len(sent.claimed)
             try:
-                parts.append(_rules_to_send(project, index, chunks, event, rel, sent, room - sum(map(len, parts)) - 4))
+                with step("rules for file"):
+                    parts.append(_rules_to_send(project, index, chunks, event, rel, sent, room - sum(map(len, parts)) - 4))
             except Exception:  # noqa: BLE001 - and a violation is still reported if the rules can't be read
                 sent.release(claimed)
         parts = [part for part in parts if part]
@@ -401,7 +477,7 @@ def file_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr, stdout: Te
         elif parts and not _tell(stdout, "PostToolUse", "\n\n".join(parts), sent):
             return 0
         notice = ""
-        if checked:
+        if checked and not PROFILING:  # a profile's runs aren't edits anyone made
             _count_quietly(project, event, rel, checked, chunks)
         return 2 if broken else 0
     except Exception:  # noqa: BLE001
@@ -414,10 +490,13 @@ def _rules_to_send(project: Project, index: Index, chunks: list, event: dict[str
     """What an agent should know about the file it works on, and the essentials if it may have lost them."""
     parts = []
     room -= len(CONTEXT_HEADER) + 4
-    if room > LIMIT // 2 and _lacks_essentials(event, sent) and (text := _essentials(project, index, sent, room)):
+    delivery = _delivery(project)
+    if not _proactive(delivery):
+        return ""
+    if room > LIMIT // 2 and _lacks_essentials(event, sent) and (text := _essentials(project, index, sent, room, delivery)):
         parts.append(text)
         room -= len(text) + 2
-    if any(c.paths and not c.enforced for c in chunks) and (text := _file_rules(chunks, rel, sent, room)):
+    if any(c.paths and not c.enforced for c in chunks) and (text := _file_rules(chunks, rel, sent, room, delivery)):
         parts.append(text)
     return "\n\n".join([CONTEXT_HEADER, *parts]) if parts else ""
 
@@ -464,18 +543,23 @@ def stop_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr, stdout: Te
         event = _read_event(stdin)
         if event.get("hook_event_name") != "Stop" or event.get("stop_hook_active") or event.get("permission_mode") == "plan":
             return 0
-        project = Project.find(event.get("cwd") or None)
+        with step("find project"):
+            project = Project.find(event.get("cwd") or None)
         if not project.has_rule_inputs or not project.is_git:
             return 0
         from .chunk import WHOLE_KINDS
         from .contribution import make_plan, run_plan
 
+        if not _any_rule(project, lambda c: c.enforced and c.kind in WHOLE_KINDS):
+            return 0  # nothing to judge the change by: no need to ask git what changed
         turn, edited = turn_edits(project, event.get("session_id"))
-        plan = make_plan(project)
+        with step("contribution plan"):
+            plan = make_plan(project)
         plan.chunks = [c for c in plan.chunks if c.enforced and c.kind in WHOLE_KINDS]
         if not plan.chunks or not plan.changes:
             return 0
-        report = run_plan(plan, lambda _rule: False)
+        with step("run plan"):
+            report = run_plan(plan, lambda _rule: False)
         if not report.result.blocking:
             return 0
         why = {c.id: c.why for c in plan.chunks}
@@ -500,6 +584,16 @@ def stop_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr, stdout: Te
             sent.close()
 
 
+def _any_rule(project: Project, wanted, or_rejected: bool = False) -> bool:
+    """Whether a rule the index holds is ``wanted``, or with ``or_rejected`` a rule file couldn't be read. The
+    index has every rule the files have, so without one there, a contribution plan would find none."""
+    from .compile import refresh_rules, rejected_rules
+
+    with step("rules first"), Index(project.db_path) as index:
+        refresh_rules(project, index)
+        return any(wanted(c) for c in index.all_chunks()) or (or_rejected and bool(rejected_rules(index)))
+
+
 def codex_stop_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> int:
     """Show contribution findings at the end of a Codex turn, including shell edits."""
     try:
@@ -511,6 +605,8 @@ def codex_stop_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> i
             return 0
         from .contribution import make_plan, permission, run_plan, to_text
 
+        if not _any_rule(project, lambda c: c.enforced, or_rejected=True):
+            return 0
         plan = make_plan(project)
         if not plan.enforced or not plan.changes:
             return 0

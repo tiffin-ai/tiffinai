@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import os
-import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+
+from .profiling import count, step
 
 CONTEXT_DIR = ".context"
 CACHE_DIR = ".tiffinai"
@@ -16,7 +17,20 @@ MAP_HEADER = "Files most likely to matter for this task"  # and finding this in 
 
 def run_git(root: Path, *args: str, check: bool = False) -> str:
     """Run a git command in ``root`` and return stdout ('' if git fails and check is False)."""
-    proc = subprocess.run(
+    count("git")
+    with step("git"):
+        proc = _git_text(root, args)
+    if proc.returncode != 0:
+        if check:
+            raise RuntimeError(f"git {' '.join(args)} failed: {proc.stderr.strip()}")
+        return ""
+    return proc.stdout
+
+
+def _git_text(root: Path, args: tuple[str, ...]):
+    import subprocess  # loaded only when git runs: most hooks never start it
+
+    return subprocess.run(
         ["git", *args],
         cwd=root,
         stdin=subprocess.DEVNULL,  # never the MCP server's stdin: on Windows, inheriting it can hang the call
@@ -25,16 +39,15 @@ def run_git(root: Path, *args: str, check: bool = False) -> str:
         encoding="utf-8",
         errors="replace",
     )
-    if proc.returncode != 0:
-        if check:
-            raise RuntimeError(f"git {' '.join(args)} failed: {proc.stderr.strip()}")
-        return ""
-    return proc.stdout
 
 
 def git_bytes(root: Path, *args: str, check: bool = False, send: bytes = b"") -> bytes:
     """``run_git`` for output that must arrive exactly as git wrote it, such as the lines of a file."""
-    proc = subprocess.run(["git", *args], cwd=root, input=send, capture_output=True)
+    import subprocess
+
+    count("git")
+    with step("git"):
+        proc = subprocess.run(["git", *args], cwd=root, input=send, capture_output=True)
     if proc.returncode != 0:
         if check:
             raise RuntimeError(f"git {' '.join(args[:6])} failed: {proc.stderr.decode('utf-8', 'replace').strip()}")
@@ -86,6 +99,9 @@ class Project:
         nearest = next((folder for folder in (start_path, *start_path.parents) if _has_git(folder)), None)
         if nearest and _set_up(nearest):
             return cls(nearest)
+        if nearest in (start_path, None) and not ({"GIT_DIR", "GIT_WORK_TREE"} & os.environ.keys()):
+            # The top of a checkout, or no checkout at all: git's answer is known without starting it.
+            return cls(start_path)
         top = run_git(start_path, "rev-parse", "--show-toplevel").strip()
         return cls(Path(top).resolve() if top else start_path)
 

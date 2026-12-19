@@ -11,6 +11,7 @@ from tiffinai.cli import app
 
 CORE = ["init", "doctor", "check", "replay", "mine", "approve", "build", "export", "import", "map", "rework", "settings", "version", "demo", "rule", "uninstall"]
 MOVED = ["savings", "report", "overhead", "bench", "eval", "dashboard"]
+LABS_ONLY = ["profile", "route", "providers", "routing", "launch", "session", "engine"]  # new since the move: no old name to keep
 
 
 def shown(group) -> set[str]:
@@ -23,7 +24,7 @@ def test_default_help_shows_only_the_core():
 
 
 def test_labs_holds_the_experimental_commands():
-    assert shown(typer.main.get_command(app).commands["labs"]) == set(MOVED)
+    assert shown(typer.main.get_command(app).commands["labs"]) == set(MOVED) | set(LABS_ONLY)
 
 
 @pytest.mark.parametrize("name", MOVED)

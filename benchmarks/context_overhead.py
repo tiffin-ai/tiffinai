@@ -3,6 +3,7 @@
     uv run python benchmarks/context_overhead.py                  # the code as it is here
     uv run python benchmarks/context_overhead.py --rev 9541f23    # the code at a commit, same examples
     uv run python benchmarks/context_overhead.py --hook-timing   # wall time in separate hook processes
+    uv run python benchmarks/context_overhead.py --delivery balanced   # with `tiffinai settings delivery balanced`
 
 It plays fixed sessions against the hooks and the MCP server, and adds up what they answer. No AI runs and
 nothing is downloaded, so it costs nothing and gives the same numbers every time. The sessions and the
@@ -303,7 +304,13 @@ def main() -> None:
     args.add_argument("--rev", help="Measure the code at this commit of this repository. Default: the code here.")
     args.add_argument("--json", action="store_true", help="Print the numbers as JSON.")
     args.add_argument("--hook-timing", action="store_true", help="Measure wall time for hooks instead of their output.")
+    args.add_argument("--delivery", help="Set `tiffinai settings delivery` to this in every example (versions that have it).")
     chosen = args.parse_args()
+
+    def set_up(version: "Version", root: Path) -> None:
+        assert (done := version.run(root, "init")).returncode == 0, done.stdout + done.stderr
+        if chosen.delivery:
+            assert (done := version.run(root, "settings", "delivery", chosen.delivery)).returncode == 0, done.stdout + done.stderr
     results: dict[str, dict] = {}
     with tempfile.TemporaryDirectory(prefix="tiffinai-eval-overhead-", ignore_cleanup_errors=True) as tmp:
         work = Path(tmp).resolve()
@@ -313,7 +320,7 @@ def main() -> None:
             return
         shop = work / "shop"
         make_shop(shop)
-        assert (done := version.run(shop, "init")).returncode == 0, done.stdout + done.stderr
+        set_up(version, shop)
         for name, steps in SESSIONS.items():
             results[name] = play(version, shop, name, steps)
 
@@ -321,7 +328,7 @@ def main() -> None:
         git(work, "clone", "-q", "--no-local", str(HERE), str(own))
         git(own, "checkout", "-q", "-B", "example", FIXED_REV)
         (own / ".claude/settings.json").unlink(missing_ok=True)
-        assert (done := version.run(own, "init")).returncode == 0, done.stdout + done.stderr
+        set_up(version, own)
         subjects = git(own, "log", "--no-merges", "-n", "10", "--format=%s", FIXED_REV).splitlines()
         results["this repository, ten requests"] = play(version, own, "own", [("prompt", s) for s in subjects])
 
@@ -332,7 +339,7 @@ def main() -> None:
             write(shop / "CLAUDE.md", claude_md)
             git(shop, "add", "-A")
             git(shop, "commit", "-q", "-m", "Add instructions")
-            assert (done := version.run(shop, "init")).returncode == 0, done.stdout + done.stderr
+            set_up(version, shop)
             results[f"{name}, five requests"] = play(version, shop, f"files-{n}", LONG)
         mcp = version.mcp(shop)
     if chosen.json:

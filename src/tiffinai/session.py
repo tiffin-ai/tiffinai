@@ -15,7 +15,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import sqlite3
 import time
 from pathlib import Path
@@ -109,7 +108,12 @@ def _prune(folder: Path) -> None:
     for old in (*folder.glob("*.json"), *folder.glob(f"*{SENT}")):
         try:
             if old.stat().st_mtime < cutoff:
-                shutil.rmtree(old, ignore_errors=True) if old.is_dir() else old.unlink()
+                if old.is_dir():
+                    import shutil  # rarely needed, and slow to load in every hook
+
+                    shutil.rmtree(old, ignore_errors=True)
+                else:
+                    old.unlink()
         except OSError:
             pass
 

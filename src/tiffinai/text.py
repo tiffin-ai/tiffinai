@@ -49,6 +49,20 @@ def identifiers(text: str) -> list[str]:
     return found
 
 
+# Words of a conversation rather than of a change: "keep going", "carry on", "do the above", "make it better".
+# A task with nothing but these (and stopwords) gives the map nothing to go on, so it adds none.
+VAGUE = frozenset("""
+    keep going carry above below better proceed next one finish parts ok okay go ahead yes please again more rest
+    same work working done good nice thanks now then try retry resume start stuff thing things everything all
+    previous last earlier mentioned said doing get got sure alright right let lets step steps
+""".split())
+
+
+def has_substance(task: str) -> bool:
+    """Whether a task names something to look for, not only how the conversation goes on."""
+    return bool(set(terms(task)) - VAGUE)
+
+
 def shares_enough(task: str, text: str, title: str) -> bool:
     """Whether a past change (or a rule) is really about the task: it shares two different words
     with it, or one word that is in its title (a commit's subject line and file names, a rule's
