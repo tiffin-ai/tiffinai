@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The VS Code extension is on the Visual Studio Marketplace as a pre-release, `tiffin-ai.tiffinai` 0.1.0, published from a `vscode-v*` tag by Trusted Publishing. The README says how to install it.
+
 ## 0.12.0
 
 Most of this release is experimental, under `tiffinai labs`, and can change or go away. The hooks' default delivery is unchanged, byte for byte; they are faster, and the benchmark's Tiffin AI setup is corrected.
