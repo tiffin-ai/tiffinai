@@ -1135,6 +1135,134 @@ def providers_command(as_json: bool = typer.Option(False, "--json", help="Print 
     typer.echo(json.dumps([p.to_json() for p in found], indent=2) if as_json else providers_text(found))
 
 
+def _route_for(project, task: str):
+    from .complexity import assess, assess_in
+    from .routing import read_limits
+
+    limits = read_limits(project=project)
+    if project.has_rule_inputs:
+        with _index(project, need_chunks=False) as index:
+            return limits, assess_in(project, index, task, limits.protected)
+    return limits, assess(task, protected=limits.protected)
+
+
+@labs_app.command("launch")
+def launch_command_cli(
+    task: str = typer.Argument("", help="The task to start with. Leave it out to choose the model for a session you describe later."),
+    agent: str = typer.Option("claude", "--agent", help="claude (checked) or codex (from its docs, not checked here)."),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Start without asking."),
+) -> None:
+    """Start the agent as usual, with the model and effort the task needs. Everything after that is the agent's own."""
+    import shutil
+    import subprocess as sp
+
+    from .managed import launch_command
+    from .routing import AGENTS, recommend
+    from .routing import to_text as routing_text
+
+    if agent not in AGENTS:
+        raise typer.BadParameter(f"launch knows {', '.join(AGENTS)}")
+    project = _project()
+    limits, assessment = _route_for(project, task or "start a session")
+    rec = recommend(assessment, agent, limits)
+    spec = AGENTS[agent]
+    if agent == "codex":
+        cmd = [spec.command] + (["--model", rec.model] if rec.model else []) + (["-c", f"model_reasoning_effort={rec.effort_value}"] if rec.effort_value else []) + ([task] if task else [])
+    else:
+        cmd = launch_command(rec.model, rec.effort_value, task, spec.command)
+    typer.echo(routing_text(rec, limits).replace("  Recommendation only: nothing was changed.", ""))
+    typer.echo("  Will run: " + " ".join(c if " " not in c else f'"{c}"' for c in cmd))
+    if not shutil.which(spec.command):
+        typer.secho(f"{spec.label} is not installed here ({spec.command} is not on the PATH).", fg="red", err=True)
+        raise typer.Exit(1)
+    if not yes and limits.mode != "automatic" and not typer.confirm("Start it?", default=True):
+        raise typer.Exit(0)
+    raise typer.Exit(sp.call(cmd, cwd=project.root))
+
+
+@labs_app.command("session")
+def session_command(
+    auto: bool = typer.Option(False, "--auto", help="Choose the model for each request without asking (or set mode automatic)."),
+    model: Optional[str] = typer.Option(None, "--model", help="Lock this model for every request."),
+    effort: Optional[str] = typer.Option(None, "--effort", help="Lock this effort."),
+    budget: Optional[float] = typer.Option(None, "--budget-usd", min=0, help="Ask before going on once the conversation has cost this much at API prices."),
+) -> None:
+    """A Claude Code conversation where each request can get the model it needs. Experimental.
+
+    Each request runs `claude -p`, and the next goes on with the same conversation (`--resume`). Claude Code's
+    permissions apply: anything that would ask is refused and listed. Commands: /escalate, /model <name>,
+    /auto, /usage, /quit."""
+    import shutil
+
+    from .complexity import assess, assess_in
+    from .managed import Session
+    from .routing import read_limits
+
+    if not shutil.which("claude"):
+        typer.secho("Claude Code is not installed here (claude is not on the PATH).", fg="red", err=True)
+        raise typer.Exit(1)
+    project = _project()
+    limits = read_limits(project=project)
+    index = _index(project, need_chunks=False) if project.has_rule_inputs else None
+
+    def assessor(task: str):
+        return assess_in(project, index, task, limits.protected) if index else assess(task, protected=limits.protected)
+
+    automatic = (auto or limits.mode == "automatic") and not model and limits.mode != "locked"
+    session = Session(str(project.root), limits, assessor, automatic=automatic, model=model, effort=effort)
+    typer.echo(f"Tiffin AI session with Claude Code. Routing: {'automatic' if automatic else 'asks before changing' if not model else 'locked to ' + model}. /quit to end.")
+    try:
+        while True:
+            try:
+                prompt = input("\n> ").strip()
+            except EOFError:
+                break
+            if not prompt:
+                continue
+            if prompt in ("/quit", "/exit"):
+                break
+            if prompt == "/usage":
+                typer.echo(f"{len(session.turns)} requests, ${session.spent():.3f} at API list prices (estimated, as Claude Code reports it).")
+                continue
+            if prompt == "/auto":
+                session.automatic = not session.automatic
+                typer.echo(f"Automatic routing {'on' if session.automatic else 'off'}.")
+                continue
+            if prompt.startswith("/model "):
+                session.model, session.automatic = prompt.split(None, 1)[1], False
+                typer.echo(f"Locked to {session.model}.")
+                continue
+            if budget is not None and session.spent() >= budget and not typer.confirm(
+                f"This conversation has cost ${session.spent():.2f} at API prices, over your ${budget:.2f}. Go on?", default=False):
+                break
+            if prompt == "/escalate":
+                turn = session.escalate(lambda text: typer.echo(text))
+                if turn is None:
+                    typer.echo("No escalation: already tried once, or the next tier is above your ceiling.")
+                    continue
+            else:
+                rec, chosen, chosen_effort = session.plan(prompt)
+                if rec is not None and not automatic and chosen != session.model and session.turns:
+                    if not typer.confirm(f"{rec.complexity.tier} task: switch to {chosen} at {chosen_effort} effort? (a switch re-reads the conversation)", default=True):
+                        chosen, chosen_effort = session.model, session.effort
+                if rec is not None:
+                    typer.echo(f"Tiffin AI: {rec.complexity.tier} task -> {chosen or 'your default model'}{f', {chosen_effort} effort' if chosen_effort else ''}.")
+                turn = session.ask(prompt, lambda text: typer.echo(text), model=chosen, effort=chosen_effort)
+            facts = [f"model {turn.observed_model or 'unknown'}" + (" (as asked)" if turn.model_confirmed else "")]
+            if turn.cost is not None:
+                facts.append(f"${session.spent():.3f} so far at API prices")
+            if turn.denied:
+                facts.append("refused, needs your permission: " + ", ".join(dict.fromkeys(turn.denied)))
+            if turn.error:
+                facts.append(f"error: {turn.error}")
+            typer.echo("(" + "; ".join(facts) + ")")
+    finally:
+        if index is not None:
+            index.close()
+    if session.session_id:
+        typer.echo(f"\nTo go on in Claude Code itself: claude --resume {session.session_id}")
+
+
 @routing_app.command("show")
 def routing_show(as_json: bool = typer.Option(False, "--json")) -> None:
     """Your routing limits (from your home folder) and the paths treated as sensitive."""

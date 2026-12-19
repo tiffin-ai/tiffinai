@@ -337,6 +337,7 @@ These commands measure usage, cost and results. They can change or go away betwe
 | `tiffinai labs profile` | How long the hooks take on your project, and where the time goes |
 | `tiffinai labs route` | Which model and effort a task needs, within your limits (advice; worked out locally) |
 | `tiffinai labs providers` | Which coding agents are installed, and how each can be given a model |
+| `tiffinai labs launch` / `labs session` | Start Claude Code with the model a task needs, once or for each request |
 | `tiffinai labs dashboard` | A local web page with your usage, to run and compare experiments |
 | `tiffinai labs eval` | Replays recent changes with Claude Code, with and without Tiffin AI |
 | `tiffinai labs bench` | Runs that eval on other projects, judged by their own tests in Docker |

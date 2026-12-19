@@ -1,0 +1,176 @@
+"""Sessions Tiffin AI starts itself, so that a model and effort can be chosen before the agent starts work.
+
+Two ways, both on what Claude Code documents and what was checked against Claude Code 2.1.345:
+
+- ``launch``: work out what the task needs, then start Claude Code as usual, interactive, with `--model` and
+  `--effort`. Everything else is Claude Code's own: its screen, permissions, hooks, resume. The model is chosen
+  once, for the session.
+- ``Session``: one request at a time, each with the model it needs. The first starts a conversation (`claude -p`),
+  the next ones go on with it (`--resume <id>`), so the agent keeps what was said. Checked: a resumed
+  conversation can change model and still knows the earlier turns. A change costs: the new model can't use the
+  old one's cache and reads the whole conversation again (checked: $0.25 at API prices for a two-line conversation,
+  57,000 tokens of Claude Code's own instructions and tools, against $0.01 on the model it began with). So the model changes only when the task needs another tier.
+
+Permissions stay Claude Code's: nothing here passes a permission mode, and in `-p` mode anything that would ask
+is refused (`--permission-prompts none`) and reported. The cost shown is what Claude Code reports at API list
+prices; on a subscription it is not what you pay. Billing is shown only as Claude Code reports it.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from dataclasses import dataclass, field
+from typing import Callable, Iterable
+
+from .routing import AGENTS, MODEL_TIERS, Limits, Recommendation, recommend
+
+
+@dataclass
+class Turn:
+    prompt: str
+    requested_model: str | None
+    requested_effort: str | None
+    observed_model: str | None = None  # what the agent said it started with
+    session_id: str | None = None
+    text: str = ""
+    tools: list[str] = field(default_factory=list)
+    denied: list[str] = field(default_factory=list)
+    cost: float | None = None  # USD at API list prices, as the agent reports it
+    usage: dict = field(default_factory=dict)
+    billing: str = "unknown"
+    error: str = ""
+
+    @property
+    def model_confirmed(self) -> bool:
+        return bool(self.requested_model) and self.observed_model == self.requested_model
+
+
+def claude_command(prompt: str, model: str | None, effort: str | None, resume: str | None, executable: str = "claude") -> list[str]:
+    cmd = [executable, "-p", prompt, "--output-format", "stream-json", "--verbose", "--permission-prompts", "none"]
+    if model:
+        cmd += ["--model", model]
+    if effort:
+        cmd += ["--effort", effort]
+    if resume:
+        cmd += ["--resume", resume]
+    return cmd
+
+
+def read_events(lines: Iterable[str], turn: Turn, show: Callable[[str], None] = lambda _t: None) -> Turn:
+    """Fill ``turn`` from Claude Code's stream-json events, showing the agent's words and tools as they come."""
+    for line in lines:
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        kind = event.get("type")
+        if kind == "system" and event.get("subtype") == "init":
+            turn.observed_model = event.get("model")
+            turn.session_id = event.get("session_id") or turn.session_id
+            source = event.get("apiKeySource")
+            turn.billing = {"none": "your Claude login (no API key)"}.get(source, f"API key ({source})" if source else "unknown")
+        elif kind == "assistant":
+            for block in (event.get("message") or {}).get("content", []):
+                if block.get("type") == "text" and block.get("text"):
+                    show(block["text"])
+                elif block.get("type") == "tool_use":
+                    turn.tools.append(block.get("name", "?"))
+                    show(f"[{block.get('name', '?')}]")
+        elif kind == "result":
+            turn.text = event.get("result") or ""
+            turn.cost = event.get("total_cost_usd")
+            turn.usage = event.get("usage") or {}
+            turn.session_id = event.get("session_id") or turn.session_id
+            turn.denied = [d.get("tool_name", "?") for d in event.get("permission_denials") or [] if isinstance(d, dict)]
+            if event.get("is_error"):
+                turn.error = event.get("subtype") or "error"
+    return turn
+
+
+Runner = Callable[[list[str], str], Iterable[str]]
+
+
+def run_process(cmd: list[str], cwd: str) -> Iterable[str]:
+    """Run the agent and yield its output lines. Its input is closed: in -p mode it reads nothing more."""
+    proc = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+    try:
+        assert proc.stdout is not None
+        yield from proc.stdout
+    finally:
+        proc.wait()
+
+
+@dataclass
+class Session:
+    """One conversation with Claude Code, each request with the model it needs."""
+
+    cwd: str
+    limits: Limits
+    assess: Callable[[str], object]  # task -> complexity.Assessment
+    run: Runner = run_process
+    executable: str = "claude"
+    automatic: bool = True  # False: keep the locked model and effort
+    model: str | None = None  # the model in use, or locked
+    effort: str | None = None
+    session_id: str | None = None
+    turns: list[Turn] = field(default_factory=list)
+    escalated: set[int] = field(default_factory=set)
+
+    def plan(self, prompt: str) -> tuple[Recommendation | None, str | None, str | None]:
+        """The model and effort for this request: the recommendation within the limits, kept unless the tier changes."""
+        if not self.automatic:
+            return None, self.model, self.effort
+        rec = recommend(self.assess(prompt), "claude", self.limits, self.model, self.effort)
+        if rec.keeps_selection:
+            return rec, self.model, self.effort
+        return rec, rec.model, rec.effort_value
+
+    def ask(self, prompt: str, show: Callable[[str], None] = lambda _t: None, model: str | None = None, effort: str | None = None) -> Turn:
+        rec, chosen_model, chosen_effort = self.plan(prompt)
+        model, effort = model or chosen_model, effort or chosen_effort
+        turn = Turn(prompt, model, effort, session_id=self.session_id)
+        try:
+            read_events(self.run(claude_command(prompt, model, effort, self.session_id, self.executable), self.cwd), turn, show)
+        except OSError as error:
+            turn.error = f"could not start {self.executable}: {error}"
+        if turn.session_id:
+            self.session_id = turn.session_id
+        if not turn.error:
+            self.model, self.effort = turn.observed_model or model, effort
+        self.turns.append(turn)
+        return turn
+
+    def escalate(self, show: Callable[[str], None] = lambda _t: None) -> Turn | None:
+        """Ask the last request again one model tier up, within the ceiling. Once per request; the work it did
+        stays, and the agent is told it is a second try."""
+        if not self.turns or len(self.turns) - 1 in self.escalated:
+            return None
+        last = self.turns[-1]
+        spec = AGENTS["claude"]
+        current = next((tier for tier, name in spec.models.items() if name == (last.observed_model or last.requested_model)), "standard")
+        ceiling = MODEL_TIERS.index(self.limits.max_model)
+        up = MODEL_TIERS.index(current) + 1
+        if up > ceiling:
+            return None
+        self.escalated.add(len(self.turns) - 1)
+        again = "The last attempt did not finish the request. Look at what is already done, then complete it:\n\n" + last.prompt
+        return self.ask(again, show, model=spec.models[MODEL_TIERS[up]], effort=last.requested_effort)
+
+    def spent(self) -> float:
+        """What the conversation cost so far at API list prices. A resumed conversation reports its total so far
+        (checked: the second turn's figure holds the first's), so each conversation counts once, at its latest."""
+        latest: dict[str, float] = {}
+        for t in self.turns:
+            if t.cost is not None:
+                latest[t.session_id or f"turn {id(t)}"] = t.cost
+        return sum(latest.values())
+
+
+def launch_command(model: str | None, effort: str | None, task: str, executable: str = "claude") -> list[str]:
+    cmd = [executable]
+    if model:
+        cmd += ["--model", model]
+    if effort:
+        cmd += ["--effort", effort]
+    return cmd + ([task] if task else [])

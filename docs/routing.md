@@ -64,6 +64,35 @@ They are kept in your home folder (`~/.tiffinai/settings.json`), for all your pr
 
 **What is recorded:** for each prompt, the time, the complexity, the risk categories, the recommended tier and effort, and how many files and rules were involved. Never the prompt, file names or rules. It stays in `.tiffinai/routing.db` in the project. `tiffinai labs routing report` sums it up; `tiffinai labs routing reset` deletes it.
 
+## Starting the agent with the right model
+
+A recommendation becomes a choice only when the agent is started with it. Two commands do that, both on Claude Code's documented options, checked against Claude Code 2.1.345.
+
+**Once, for a session:**
+
+```bash
+tiffinai labs launch "Fix the typo in the README"     # claude --model claude-haiku-5-5 --effort low "Fix the typo in the README"
+tiffinai labs launch --agent codex "Refactor checkout" # from Codex's docs, not checked here
+```
+
+It shows the recommendation and the exact command, asks, then starts the agent as usual. From there it is the agent's own session: its screen, permissions, hooks and `--resume`.
+
+**For each request (experimental):**
+
+```bash
+tiffinai labs session --auto                # choose the model for each request
+tiffinai labs session                       # ask before changing the model
+tiffinai labs session --model claude-opus-5-5 --budget-usd 2
+```
+
+Each request runs `claude -p`, and the next one goes on with the same conversation (`--resume`), so the agent keeps what was said. After each request it shows the model Claude Code reports it started with ("as asked" when it is the one chosen), the cost so far at API prices, and any action Claude Code refused because it needed your permission. `/escalate` asks the last request again one tier up, once, within your ceiling; `/model <name>` locks a model; `/auto` turns automatic routing on or off; `/usage` shows the cost so far. When you end it, it prints `claude --resume <id>` to go on in Claude Code itself.
+
+Checked by hand on 2026-12-19, in an empty repository: a trivial request ran on `claude-haiku-5-5` at low effort, a standard one in the same conversation on `claude-sonnet-5-5` at medium effort, and the second still knew the first. What it can't do:
+
+- **Ask for your permission mid-request.** In `-p` mode Claude Code refuses anything that would ask (`--permission-prompts none`), and the session lists what was refused. Allow such tools in Claude Code's settings, or use `launch`, which keeps Claude Code's own prompts. No permission mode is ever passed.
+- **Change model for free.** A new model can't use the old one's cache, so it reads the whole conversation again. In the check above, the switch cost $0.25 at API prices against $0.01 for the first request: Claude Code's own instructions and tools were 57,000 tokens. So the session changes model only when the task needs another tier, and only in long conversations is it likely to pay off. Whether it does hasn't been measured.
+- **Show what you pay.** The cost is what Claude Code reports at API list prices. On a subscription your usage counts against your plan instead.
+
 ## What each agent supports
 
 ```bash
