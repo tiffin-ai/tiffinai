@@ -11,7 +11,7 @@ from tiffinai.cli import app
 
 CORE = ["init", "doctor", "check", "replay", "mine", "approve", "build", "export", "import", "map", "rework", "settings", "version", "demo", "rule", "uninstall"]
 MOVED = ["savings", "report", "overhead", "bench", "eval", "dashboard"]
-LABS_ONLY = ["profile"]  # new since the move: no old name to keep
+LABS_ONLY = ["profile", "route", "providers", "routing"]  # new since the move: no old name to keep
 
 
 def shown(group) -> set[str]:
