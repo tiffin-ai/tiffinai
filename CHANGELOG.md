@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.1
+
+- Routing no longer drops what a task says happens *without* something. 0.13.0 left out every clause after "without", "don't" or "never", taking it for an instruction about what not to touch. So "Fix the bug that lets users view other accounts without authentication" and "…place orders without payment" were standard with no risk, and a cheaper model was recommended. Now only instructions about what not to edit are left out: "don't touch/change/modify…", "without changing…", "leave … as it is". Sensitive work described with "without", "don't" or "never" keeps your selection.
+- A secret named in two words ("API key", "access token", "private key") is sensitive.
+- `benchmarks/routing/heldout3.jsonl`: 16 tasks written before the fix. 0.13.0 routed 4 of the 10 sensitive ones down; 0.13.1 none. On all 218 tasks: 99.1% acceptable, no sensitive task routed down.
+- `labs eval routing` shows "n/a" for abstention when a set has no unclear tasks, instead of 0%.
+
 ## 0.13.0
 
 Routing is more accurate and weighs what a model switch costs. All of it is still under `tiffinai labs`. The hooks' default delivery is unchanged.

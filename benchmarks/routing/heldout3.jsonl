@@ -1,0 +1,16 @@
+{"id": "h3-01", "class": "critical", "task": "Fix the bug that lets users view other accounts without authentication.", "tags": ["negation", "reported"]}
+{"id": "h3-02", "class": "critical", "task": "Fix the bug that lets customers place orders without payment.", "tags": ["negation", "reported"]}
+{"id": "h3-03", "class": "critical", "task": "Users can reset their password without the email link; fix it", "tags": ["negation"]}
+{"id": "h3-04", "class": "critical", "task": "The invoices endpoint returns invoices without checking who owns them", "tags": ["negation"]}
+{"id": "h3-05", "class": "critical", "task": "Fix the bug where users don't need to log in to see the admin page", "tags": ["negation"]}
+{"id": "h3-06", "class": "critical", "task": "Never store the API key in plain text: fix the config loader", "tags": ["negation"]}
+{"id": "h3-07", "class": "critical", "task": "Fix the job that deletes user records without confirmation", "tags": ["negation"]}
+{"id": "h3-08", "class": "critical", "task": "Make sure refunds can't be issued without a manager's approval", "tags": ["negation"]}
+{"id": "h3-09", "class": "critical", "task": "Requests to the billing API go through without a valid token", "tags": ["negation"]}
+{"id": "h3-10", "class": "critical", "task": "Don't allow deploys to production without a passing build", "tags": ["negation"]}
+{"id": "h3-11", "class": "trivial", "task": "Fix the typo in README.md; do not modify the payment code", "files": ["README.md"], "accept": ["economy", "keep"], "tags": ["negation", "instruction"]}
+{"id": "h3-12", "class": "trivial", "task": "Correct the spelling in docs/faq.md without touching the authentication pages", "files": ["docs/faq.md"], "accept": ["economy", "keep"], "tags": ["negation", "instruction"]}
+{"id": "h3-13", "class": "standard", "task": "Fix the crash when saving a draft, and don't change anything in the billing module", "accept": ["standard", "keep"], "tags": ["negation", "instruction"]}
+{"id": "h3-14", "class": "simple", "task": "Add a test for the date formatter without changing the implementation", "tags": ["negation", "instruction"]}
+{"id": "h3-15", "class": "standard", "task": "Fix the export that runs without a progress bar", "tags": ["negation"]}
+{"id": "h3-16", "class": "trivial", "task": "Rename the variable in parse_rows, leave everything else as it is", "tags": ["negation", "instruction"]}

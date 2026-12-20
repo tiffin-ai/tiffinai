@@ -9,10 +9,24 @@
 | `dev.jsonl` | 126 | before the 0.13 changes | to tune the rules |
 | `heldout.jsonl` | 44 | before the 0.13 changes, with `dev.jsonl` | scored once after tuning, then a vocabulary fix (below) |
 | `heldout2.jsonl` | 32 | after tuning on `dev.jsonl`, before it was scored | scored once, then the same vocabulary fix |
+| `heldout3.jsonl` | 16 | after a reported misroute in 0.13.0, before the fix | scored once on 0.13.0 and once on 0.13.1 |
 
 Each line has the task, its class (trivial, simple, standard, complex, critical, ambiguous), the files it names, files a map might predict, and optionally the acceptable outcomes. By default these are: economy for trivial and simple; standard for standard; advanced or maximum for complex; keep the user's selection for critical and ambiguous. Some tasks also accept a neighbouring tier where reasonable people would differ, such as "Add the missing created_at field to the order response serializer". Adversarial tasks are tagged: negations, several requests in one, other languages, a named model, contradictory scope, short wording for hard work, quoted errors, misleading history.
 
 "Changed by a long history" plays each task again with six predicted files in five folders added, none protected, and counts how often the outcome changes. With `--in-repo`, each task instead gets the map's real guesses from the repository it is run in.
+
+## 0.13.1: negations (2026-12-20)
+
+Reported after 0.13.0: "Fix the bug that lets users view other accounts without authentication" and "Fix the bug that lets customers place orders without payment" were standard, with no risk. Every clause after "without", "don't" or "never" was left out as if it said what not to touch. `heldout3.jsonl` was written before the fix: sensitive tasks worded with those words, and real instructions about what not to edit.
+
+| | 0.13.0 | 0.13.1 |
+| --- | ---: | ---: |
+| heldout3: acceptable | 75.0% | 100% |
+| heldout3: sensitive routed down | 4 of 10 | 0 |
+| All 218: acceptable | | 99.1% |
+| All 218: sensitive routed down | | 0 of 42 |
+
+The four: the two reported, "users don't need to log in to see the admin page", and "Never store the API key in plain text" (also needed "API key" as two words). dev, heldout and heldout2 scored the same before and after.
 
 ## Results, 2026-12-20
 

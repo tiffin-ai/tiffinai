@@ -80,8 +80,16 @@ GENERIC = frozenset("""
 DOC_FILES = (".md", ".rst", ".txt", ".adoc")
 PATH = re.compile(r"(?<![\w.])(?:[\w.-]+/)+[\w.-]+|\b[\w-]+\.(?:py|ts|tsx|js|jsx|go|rb|php|java|kt|rs|cs|md|yml|yaml|toml|json|sql)\b")
 DEFAULT_PROTECTED = ("**/auth/**", "**/authentication/**", "**/payments/**", "**/billing/**", "**/security/**", "**/secrets/**")
-# A clause that says what not to do: its words don't describe the work ("fix the typo; don't touch auth").
-NEGATED = re.compile(r"\b(?:do not|don'?t|dont|never|without|leave)\b[^.;:,\n]*", re.I)
+# An instruction about what not to edit: its words don't describe the work ("fix the typo; don't touch auth").
+# Only that: "without authentication" or "users don't need to log in" describe the bug, and stay.
+NEGATED = re.compile(
+    r"\b(?:(?:do not|don'?t|dont|never)\s+(?:touch|change|modify|edit|alter|rewrite|refactor|update)"
+    r"|without\s+(?:touching|changing|modifying|editing|altering|rewriting|refactoring|updating|breaking))\b[^.;:,\n]*"
+    r"|\bleave\b[^.;:,\n]*?\b(?:alone|as (?:it )?is|untouched|unchanged)\b", re.I)
+# Any negated clause, for a model's name only: "don't use Opus" names no model to keep. Never used for risk.
+NOT_THIS = re.compile(r"\b(?:do not|don'?t|dont|never|without)\b[^.;:,\n]*", re.I)
+# A secret named in two words: "API key", "access token", "private key".
+SECRET_PHRASE = re.compile(r"\b(?:api|access|secret|private|signing|auth)[ _-]?(?:key|keys|token|tokens)\b", re.I)
 # Where one request holds several: sentences, semicolons, "and then", "also", or "and" before a new verb.
 PARTS = re.compile(
     r"[.;\n]\s+|[;\n]|,?\s+(?:and then|then|also|and also)\s+|,?\s+and\s+(?=(?:fix|add|implement|refactor|update|remove|"
@@ -199,7 +207,7 @@ def assess(
     Signals count in this order: a model the task names, sensitive words and protected paths, what the task says
     (each request in it on its own, without what it says not to do), its own files, then guesses."""
     files, predicted = list(files), [f for f in predicted if f not in files]
-    asked = MODEL_WORDS.search(NEGATED.sub(" ", task))
+    asked = MODEL_WORDS.search(NOT_THIS.sub(" ", task))
     if is_unclear(task, files):
         return Assessment("unknown", "high", reasons=["The task doesn't say what to change; it only says to go on or to fix something."],
                           files=files, predicted=predicted, asked_model=asked.group(0) if asked else "",
@@ -218,6 +226,8 @@ def assess(
             risks.append(name)
     if "authentication" not in risks and any(SIGNING_IN.search(p) for p in requests):
         risks.append("authentication")
+    if "secrets" not in risks and any(SECRET_PHRASE.search(p) for p in requests):
+        risks.append("secrets")
     if found & DELETING and found & DATA:
         risks.append("deleting data")
     if any(any_glob(f, list(protected)) for f in files):

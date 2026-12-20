@@ -38,7 +38,7 @@ Tiffin AI: routing recommendation
 Signals count in this order: a model the task names ("use Opus to…": your choice, kept), sensitive words and protected paths, what the task says, the files it names or this session already edited, and last the map's guesses.
 
 - **History doesn't make a task bigger.** Files that often changed with `README.md` don't need changing to fix a typo in it. The map's guesses are shown, and only count when the task names no files of its own and a guess is in a protected path: then your selection is kept. Before 0.13, six predicted files in two folders made "Fix a typo in README.md" complex and recommended Opus.
-- **What not to do is not the task.** "Fix the typo in README.md. Do not touch the authentication code." is a typo, not sign-in work.
+- **An instruction about what not to edit is not the task.** "Fix the typo in README.md. Do not touch the authentication code." is a typo, not sign-in work. Only such instructions are left out ("don't touch/change/modify…", "without changing…", "leave … as it is"). Words that describe the bug stay: "lets users view other accounts without authentication" is sign-in work. (0.13.0 left out every clause after "without", "don't" or "never", so that task and "place orders without payment" were routed as standard; fixed in 0.13.1.)
 - **Several requests in one are sized by the biggest.** "Fix the typo in README.md and refactor the payment module" is critical.
 - **A documentation file named in the task makes it documentation, in any language**: "Corrige la errata en README.md" is simple.
 - **Short is not small.** "fix authentication" is three words and critical.
@@ -180,7 +180,7 @@ tiffinai labs eval routing                 # the labelled tasks in benchmarks/ro
 tiffinai labs eval routing --set heldout --in-repo   # with this repository's map guesses added
 ```
 
-It scores routing against 202 tasks labelled by hand: trivial, simple, standard, complex, critical (sensitive) and ambiguous ones, plus adversarial ones (negations, several requests in one, other languages, misleading history). Each label lists the acceptable outcomes. It reports the acceptable share, over- and underclassification, premium models for small tasks, sensitive tasks routed down, abstention on unclear tasks, a confusion matrix, and how often a long history changes the answer. No model is asked.
+It scores routing against 218 tasks labelled by hand: trivial, simple, standard, complex, critical (sensitive) and ambiguous ones, plus adversarial ones (negations, several requests in one, other languages, misleading history). Each label lists the acceptable outcomes. It reports the acceptable share, over- and underclassification, premium models for small tasks, sensitive tasks routed down, abstention on unclear tasks, a confusion matrix, and how often a long history changes the answer. No model is asked.
 
 | | Before 0.13 | 0.13 |
 | --- | ---: | ---: |
@@ -192,7 +192,7 @@ It scores routing against 202 tasks labelled by hand: trivial, simple, standard,
 | Sensitive tasks routed down, all 32 | 6 | 0 |
 | Unclear tasks kept, all 21 | 62% | 100% |
 
-The rules were tuned on `dev.jsonl`. `heldout.jsonl` and `heldout2.jsonl` were written before they were scored. Both scored blind showed sign-in work being routed down: "session token", "JWT", "CSRF", "sign in" as two words. That vocabulary was added afterwards, so the 0.13 numbers on all 202 tasks are no longer blind. [benchmarks/routing/RESULTS.md](../benchmarks/routing/RESULTS.md) has every run.
+The rules were tuned on `dev.jsonl`. `heldout.jsonl` and `heldout2.jsonl` were written before they were scored, and `heldout3.jsonl` (16 tasks with "without", "don't" and "never") before the 0.13.1 fix: on it, 0.13.0 routed 4 of 10 sensitive tasks down, 0.13.1 none. Both scored blind showed sign-in work being routed down: "session token", "JWT", "CSRF", "sign in" as two words. That vocabulary was added afterwards, so the 0.13 numbers on all 202 tasks are no longer blind. [benchmarks/routing/RESULTS.md](../benchmarks/routing/RESULTS.md) has every run.
 
 **A label is a person's judgement of what a task needs.** It doesn't show that a cheaper model completes the task: that takes outcome runs (`tiffinai labs eval outcome`), and none were run for routing.
 

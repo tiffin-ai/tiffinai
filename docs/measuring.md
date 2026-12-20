@@ -113,7 +113,7 @@ Shell access and setup or test commands can't be set from the page; use `tiffina
 ## Does routing pick the right model? (routing eval)
 
 ```bash
-tiffinai labs eval routing                      # 202 labelled tasks in benchmarks/routing/
+tiffinai labs eval routing                      # 218 labelled tasks in benchmarks/routing/
 tiffinai labs eval routing --set heldout --json
 tiffinai labs eval routing --in-repo            # with this repository's map guesses added
 ```

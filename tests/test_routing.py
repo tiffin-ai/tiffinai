@@ -243,3 +243,23 @@ def test_the_shipped_routing_cases_meet_the_targets():
     s = routing_eval.summary(routing_eval.run(routing_eval.load(paths)))
     assert s["cases"] >= 200 and s["unsafe_downgrades"] == 0 and s["abstained_on_unclear"] == 1.0
     assert s["premium_for_small_tasks"] < 0.05 and s["acceptable_tier"] >= 0.9 and s["history_changed_outcome"] == 0.0
+
+
+def test_without_and_dont_that_describe_the_bug_stay_in_it():
+    # Reported: both were "standard" with no risk, because every clause after "without" was dropped as if it
+    # were an instruction about what not to touch.
+    assert assess("Fix the bug that lets users view other accounts without authentication.").risks == ["authentication"]
+    assert assess("Fix the bug that lets customers place orders without payment.").risks == ["payments"]
+    assert assess("Fix the bug where users don't need to log in to see the admin page").tier == "critical"
+    assert assess("Fix the job that deletes user records without confirmation").tier == "critical"
+    # Instructions about what not to edit still don't make the work sensitive.
+    assert assess("Fix the typo in README.md; do not modify the payment code", ["README.md"]).risks == []
+    assert assess("Correct the spelling in docs/faq.md without touching the authentication pages", ["docs/faq.md"]).risks == []
+    assert assess("Rename the variable in parse_rows, leave everything else as it is").tier == "trivial"
+    assert assess("Fix the export that runs without a progress bar").tier == "standard"
+
+
+def test_a_secret_in_two_words_is_sensitive():
+    assert "secrets" in assess("Never store the API key in plain text: fix the config loader").risks
+    assert "secrets" in assess("Rotate the access token used by the importer").risks
+    assert assess("Add a key to the list items in the React table").tier != "critical"
