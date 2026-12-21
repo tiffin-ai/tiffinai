@@ -1,5 +1,7 @@
 # External benchmark
 
+For the current public results, see the [benchmark board](BOARD.md). The self-contained [HTML board](board.html) can be mirrored into the website.
+
 Does Tiffin AI help on repos it was not built on? `tiffinai labs bench` gives Claude Code real past tasks from open-source repos, with and without Tiffin AI, and checks the work with the tests the real change came with.
 
 ```bash

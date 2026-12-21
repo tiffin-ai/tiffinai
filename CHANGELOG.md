@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Added a public benchmark board for the repository map, with 300 historical-change results across Flask, Express and Chi, the comparison baselines, raw case records and reproducible commands. The board states that this experiment measures file discovery only and does not establish token savings, cost reduction or task completion.
+
 ## 0.13.1
 
 - Routing no longer drops what a task says happens *without* something. 0.13.0 left out every clause after "without", "don't" or "never", taking it for an instruction about what not to touch. So "Fix the bug that lets users view other accounts without authentication" and "…place orders without payment" were standard with no risk, and a cheaper model was recommended. Now only instructions about what not to edit are left out: "don't touch/change/modify…", "without changing…", "leave … as it is". Sensitive work described with "without", "don't" or "never" keeps your selection.
