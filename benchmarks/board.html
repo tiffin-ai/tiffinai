@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tiffin AI benchmark board</title>
+  <meta name="description" content="Reproducible Tiffin AI repository-map benchmark results across Flask, Express and Chi.">
+  <style>
+    :root { color-scheme: light; --ink:#18222f; --muted:#566576; --line:#d9e0e6; --gold:#e0a019; --paper:#f6f8f9; }
+    * { box-sizing:border-box; } body { margin:0; color:var(--ink); background:var(--paper); font:16px/1.55 system-ui,-apple-system,Segoe UI,sans-serif; }
+    .wrap { max-width:1080px; margin:auto; padding:0 24px; } header { background:var(--ink); color:white; padding:72px 0 64px; }
+    .eyebrow { color:#f1c35b; font-weight:700; letter-spacing:.08em; text-transform:uppercase; font-size:.78rem; }
+    h1 { font-size:clamp(2.2rem,5vw,4.6rem); line-height:1.03; max-width:760px; margin:18px 0; } header p { max-width:680px; color:#d9e0e6; font-size:1.12rem; } .date { color:#aebbc7; font-size:.9rem; }
+    main { padding:42px 0 80px; } h2 { margin:42px 0 12px; font-size:1.65rem; } .lead { color:var(--muted); max-width:760px; }
+    .cards { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin:26px 0; } .card { background:white; border:1px solid var(--line); border-radius:14px; padding:22px; box-shadow:0 8px 28px rgba(24,34,47,.05); } .card.primary { border:2px solid var(--gold); }
+    .number { font-size:2.2rem; line-height:1; font-weight:800; margin:12px 0 8px; } .label { color:var(--muted); font-weight:650; }
+    table { border-collapse:collapse; width:100%; background:white; border:1px solid var(--line); border-radius:14px; overflow:hidden; } th,td { padding:14px 16px; border-bottom:1px solid var(--line); text-align:left; } th { background:#edf1f3; font-size:.88rem; } tr:last-child td { border-bottom:0; }
+    .callout { border-left:4px solid var(--gold); background:#fff9e9; padding:18px 20px; margin:28px 0; } code { background:#e9eef1; padding:2px 5px; border-radius:4px; } pre { overflow:auto; background:var(--ink); color:#f5f7f9; padding:18px; border-radius:10px; } a { color:#0969a9; font-weight:650; } .small { color:var(--muted); font-size:.93rem; }
+    @media(max-width:720px) { .cards { grid-template-columns:1fr; } th,td { padding:10px; font-size:.9rem; } }
+  </style>
+</head>
+<body>
+  <header><div class="wrap"><div class="eyebrow">Tiffin AI · open benchmark</div><h1>Which eight files should a coding agent open first?</h1><p>Tiffin AI's repository map was tested against 300 historical changes from Flask, Express and Chi.</p><div class="date">Initial field test recorded 2026-12-19 · Tiffin AI v0.13.1</div></div></header>
+  <main><div class="wrap">
+    <p class="lead">For each change, the commit subject was used as the task description. The first eight suggestions were compared with the files the change actually edited.</p>
+    <div class="cards"><div class="card primary"><div class="label">Tiffin AI map</div><div class="number">260 / 300</div><div>86.7% had at least one relevant file</div></div><div class="card"><div class="label">Frequency baseline</div><div class="number">159 / 300</div><div>53.0% had at least one relevant file</div></div><div class="card"><div class="label">Code search baseline</div><div class="number">88 / 300</div><div>29.3% had at least one relevant file</div></div></div>
+    <h2>Results by repository</h2><table><thead><tr><th>Repository</th><th>Tiffin AI hit rate</th><th>Frequency hit rate</th><th>Search hit rate</th><th>Mean recall</th></tr></thead><tbody><tr><td><a href="https://github.com/pallets/flask/tree/49943b5a94413a530761350f04e896f76e8d620e">Flask</a></td><td>80 / 100 · 80%</td><td>53%</td><td>19%</td><td>62.35%</td></tr><tr><td><a href="https://github.com/expressjs/express/tree/43fca52d28a422c8be48fd489cbd4f2d6152bab6">Express</a></td><td>93 / 100 · 93%</td><td>55%</td><td>32%</td><td>89.23%</td></tr><tr><td><a href="https://github.com/go-chi/chi/tree/7a71d40988a63728d8a700c0667325ed29fd3933">Chi</a></td><td>87 / 100 · 87%</td><td>51%</td><td>37%</td><td>77.17%</td></tr></tbody></table>
+    <div class="callout"><strong>What this proves</strong><br>In this sample, the map was better at finding relevant files than the two included baselines. <strong>What it does not prove</strong><br>It does not measure token savings, cost, task completion, correctness, latency or developer adoption.</div>
+    <h2>Method and limits</h2><p>Each repository contributed 100 recent eligible non-merge changes touching 1–15 existing files. The evaluator used the parent tree and historical features available before each change. A hit means at least one correct path appeared in the first eight suggestions. Recall is the fraction of eligible changed paths returned, averaged over cases. The commit subjects are retrospective descriptions, so the next experiment will use real issue text written before the change.</p><p class="small">The frequency baseline picks the eight eligible files changed most often earlier in the replay. Code search uses Tiffin AI's search without historical ranking. Neither baseline is an IDE or commercial coding agent.</p>
+    <h2>Reproduce or submit a repository</h2><p>The raw records, CSV, pinned revisions and runner are in the repository. The runner uses public Git history and makes no model calls.</p><pre>uv sync --frozen
+$env:PYTHONPATH = (Resolve-Path src).Path
+uv run --no-sync python benchmarks/results/field-test-2026-12-19/run.py</pre><p><a href="BOARD.md">Read the full methodology</a> · <a href="results/field-test-2026-12-19/">Browse raw results</a> · <a href="https://github.com/tiffin-ai/tiffinai/issues/new?title=Benchmark%20my%20repository">Request a free benchmark</a></p>
+  </div></main>
+</body>
+</html>

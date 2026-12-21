@@ -78,6 +78,10 @@ Keep your linter for syntax, types and data flow. Tiffin AI is for the project-s
 - **See what agents get wrong.** `tiffinai rework` counts how often agents break your rules and whether they fix it in the same request.
 - **Experiments in `tiffinai labs`.** Token and cost reports, a local dashboard, and an eval harness that replays real changes with and without Tiffin AI.
 
+## Benchmark board
+
+The [public benchmark board](benchmarks/BOARD.md) records reproducible results and their limits. In the initial field test, Tiffin AI's repository map put at least one relevant file in its first eight suggestions for 260 of 300 historical changes across Flask, Express and Chi. The [full methodology and raw results](benchmarks/BOARD.md) include the misses and the comparison baselines. This measures file discovery only. It does not claim token savings, cost reduction or better task completion. A self-contained [HTML board](benchmarks/board.html) is included for the website.
+
 ## Install
 
 You need Python 3.10 or later and Git.

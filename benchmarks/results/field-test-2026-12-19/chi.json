@@ -1,0 +1,2554 @@
+{
+  "summary": {
+    "k": 8,
+    "full_message": false,
+    "cases": 100,
+    "recall": 0.7717272727272727,
+    "hit_rate": 0.87,
+    "baseline_recall": 0.35,
+    "baseline_hit_rate": 0.37,
+    "multi_file_cases": 59,
+    "after_first": 0.8275625504439064,
+    "after_first_without": 0.7337368845843423
+  },
+  "cases": [
+    {
+      "hash": "7a71d40988a63728d8a700c0667325ed29fd3933",
+      "subject": "fix: parse Accept-Encoding tokens and quality values (#1269)",
+      "files": [
+        "middleware/compress.go",
+        "middleware/compress_test.go"
+      ],
+      "found": [
+        "middleware/compress.go",
+        "middleware/compress_test.go"
+      ],
+      "baseline_found": [
+        "middleware/compress.go",
+        "middleware/compress_test.go"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "a13852e080eae0ce6855d94aaab2a3e0ce92f23b",
+      "subject": "fix(middleware): make RouteHeaders selection deterministic (#1264)",
+      "files": [
+        "middleware/route_headers.go",
+        "middleware/route_headers_test.go"
+      ],
+      "found": [
+        "middleware/route_headers.go",
+        "middleware/route_headers_test.go"
+      ],
+      "baseline_found": [
+        "middleware/route_headers.go",
+        "middleware/route_headers_test.go"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "c40cd392708d42e39e998c6e0f8272e4bd605bbc",
+      "subject": "docs: add Simplified Chinese README (README.zh-CN.md) (#1272)",
+      "files": [
+        "README.md"
+      ],
+      "found": [
+        "README.md"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "26b9ddf137b09e5e9a470df9d4a1d7a5e923be98",
+      "subject": "Fix RouteHeaders middleware to handle Host header correctly (#1039)",
+      "files": [
+        "middleware/route_headers.go",
+        "middleware/route_headers_test.go"
+      ],
+      "found": [
+        "middleware/route_headers.go",
+        "middleware/route_headers_test.go"
+      ],
+      "baseline_found": [
+        "middleware/route_headers.go",
+        "middleware/route_headers_test.go"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "96afd85283141620483d79cde88468226a4c0c6b",
+      "subject": "tree: do not match slash in regexp placeholder with suffix (#1188) (#1189)",
+      "files": [
+        "mux_test.go",
+        "tree.go"
+      ],
+      "found": [
+        "mux_test.go",
+        "tree.go"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "843cbef288a6b5a0c38e68591e67e0376e2a85bd",
+      "subject": "fix(middleware): normalize Content-Type case and trim whitespace in Compress (#1243)",
+      "files": [
+        "middleware/compress.go",
+        "middleware/compress_test.go"
+      ],
+      "found": [
+        "middleware/compress.go",
+        "middleware/compress_test.go"
+      ],
+      "baseline_found": [
+        "middleware/compress.go",
+        "middleware/compress_test.go"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "0dcaf76138c83279bb7f656c55392001526f936c",
+      "subject": "middleware: preserve request preconditions in NoCache (#1245)",
+      "files": [
+        "middleware/nocache.go"
+      ],
+      "found": [
+        "middleware/nocache.go"
+      ],
+      "baseline_found": [
+        "middleware/nocache.go"
+      ],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "a88744d1d872984f727d810024600f8c86987f64",
+      "subject": "Update contributor setup for Go modules (#1255)",
+      "files": [
+        "CONTRIBUTING.md"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "49b42464f3384d3c44de13eb3777575cd88f45d3",
+      "subject": ".gitignore",
+      "files": [
+        ".gitignore"
+      ],
+      "found": [
+        ".gitignore"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "5dcb48353aaea3e48eb7a204687765315f247004",
+      "subject": "Ignore local Factory configuration files (#1284)",
+      "files": [
+        ".gitignore"
+      ],
+      "found": [
+        ".gitignore"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "9f8adb1aabaa8a91180a821111d3f8e668d1c0bf",
+      "subject": "middleware: preserve status after empty ReadFrom (#1213)",
+      "files": [
+        "middleware/wrap_writer.go"
+      ],
+      "found": [
+        "middleware/wrap_writer.go"
+      ],
+      "baseline_found": [
+        "middleware/wrap_writer.go"
+      ],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "04f7f55a7b5ddb2ecd79a8d813b2256c1113b8a9",
+      "subject": "build(deps): bump github.com/go-chi/chi/v5 in /_examples/rest (#1228)",
+      "files": [
+        "_examples/rest/go.mod",
+        "_examples/rest/go.sum"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 0.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "3a33ba578e0dd93444e0ff386cc26e665d92e31e",
+      "subject": "middleware: SupressNotFound must not mutate the request's route context (#1220)",
+      "files": [
+        "middleware/supress_notfound.go"
+      ],
+      "found": [
+        "middleware/supress_notfound.go"
+      ],
+      "baseline_found": [
+        "middleware/supress_notfound.go"
+      ],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "60755706125129a9f9dfb99ac22f7ba016a1b60c",
+      "subject": "middleware: parse quoted ContentCharset media parameters (#1218)",
+      "files": [
+        "middleware/content_charset.go",
+        "middleware/content_charset_test.go"
+      ],
+      "found": [
+        "middleware/content_charset.go",
+        "middleware/content_charset_test.go"
+      ],
+      "baseline_found": [
+        "middleware/content_charset.go",
+        "middleware/content_charset_test.go"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "46295d0582d9fe19194db1ab13ff74d01a02d7bb",
+      "subject": "middleware: test Retry-After rounding in one table test (#1217)",
+      "files": [
+        "middleware/throttle.go",
+        "middleware/throttle_test.go"
+      ],
+      "found": [
+        "middleware/throttle.go",
+        "middleware/throttle_test.go"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "c6e33a1a9dd43e2601e2e0447b838cb0a9a74856",
+      "subject": "middleware: build Maybe handler once (#1197)",
+      "files": [
+        "middleware/maybe.go"
+      ],
+      "found": [
+        "middleware/maybe.go"
+      ],
+      "baseline_found": [
+        "middleware/maybe.go"
+      ],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "c9744a3641452cfe4fbb9929ceb554659d6bd950",
+      "subject": "middleware: test ClientIPFromHeader does not fall back to other headers (#1208)",
+      "files": [
+        "middleware/client_ip_test.go"
+      ],
+      "found": [
+        "middleware/client_ip_test.go"
+      ],
+      "baseline_found": [
+        "middleware/client_ip_test.go"
+      ],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "fff8bb28cbeb658c3c916aff02a780b89532841e",
+      "subject": "middleware: add Deprecation (RFC 9745), make Sunset RFC 8594 only (#1195)",
+      "files": [
+        "README.md",
+        "middleware/sunset.go",
+        "middleware/sunset_test.go"
+      ],
+      "found": [
+        "README.md",
+        "middleware/sunset.go",
+        "middleware/sunset_test.go"
+      ],
+      "baseline_found": [
+        "README.md",
+        "middleware/sunset.go",
+        "middleware/sunset_test.go"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "7f9b7448f51d28804fac98c0a17bc2a7cec1079f",
+      "subject": "middleware: treat RemoteAddr as the rightmost hop in ClientIPFrom* (#1214)",
+      "files": [
+        "middleware/client_ip.go",
+        "middleware/client_ip_bench_test.go",
+        "middleware/client_ip_example_test.go",
+        "middleware/client_ip_test.go"
+      ],
+      "found": [
+        "middleware/client_ip.go",
+        "middleware/client_ip_bench_test.go",
+        "middleware/client_ip_example_test.go",
+        "middleware/client_ip_test.go"
+      ],
+      "baseline_found": [
+        "middleware/client_ip.go",
+        "middleware/client_ip_bench_test.go",
+        "middleware/client_ip_example_test.go",
+        "middleware/client_ip_test.go"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "167e1e3bd039d060696b99c8da4e876ae04f42c1",
+      "subject": "README: point middleware doc links to chi/v5 (#1196)",
+      "files": [
+        "README.md"
+      ],
+      "found": [
+        "README.md"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "3d1777a1ef8881f7d1da0b02c76ca8f0a29cd2bc",
+      "subject": "middleware: honor Discard when flushing (#1185)",
+      "files": [
+        "middleware/wrap_writer.go",
+        "middleware/wrap_writer_test.go"
+      ],
+      "found": [
+        "middleware/wrap_writer.go",
+        "middleware/wrap_writer_test.go"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "b1c9ab47626cc46b34393ad4d35779c4363c4e1e",
+      "subject": "middleware: record response status when flushing (#1174)",
+      "files": [
+        "middleware/wrap_writer.go",
+        "middleware/wrap_writer_test.go"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 0.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "ae6be7469132cf471ca099d8c7bda4010c4ff7b2",
+      "subject": "Simplify chi.URLParam, call chi.URLParamFromCtx (#1168)",
+      "files": [
+        "context.go"
+      ],
+      "found": [
+        "context.go"
+      ],
+      "baseline_found": [
+        "context.go"
+      ],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "50ef4e4c311ff0c31e12e97e4e9f186b4cd0758d",
+      "subject": "Replace \"interface{}\" with \"any\" (#1167)",
+      "files": [
+        "middleware/compress.go",
+        "middleware/logger.go",
+        "middleware/middleware_test.go",
+        "middleware/recoverer.go",
+        "middleware/recoverer_test.go",
+        "middleware/terminal.go",
+        "middleware/value.go",
+        "mux.go"
+      ],
+      "found": [
+        "middleware/logger.go",
+        "middleware/recoverer.go",
+        "middleware/terminal.go",
+        "mux.go"
+      ],
+      "baseline_found": [],
+      "after_first": 0.4761904761904761,
+      "after_first_without": 0.5238095238095238,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "77074b34b9396eed9faf73c2a484c775356b33ba",
+      "subject": "Use slices.Backward where appropriate (#1165)",
+      "files": [
+        "context.go",
+        "middleware/client_ip.go",
+        "tree.go"
+      ],
+      "found": [
+        "context.go",
+        "tree.go"
+      ],
+      "baseline_found": [],
+      "after_first": 0.6666666666666666,
+      "after_first_without": 0.6666666666666666,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "756fcb8d630fc10c53e2cc0f824c3b53112a6cba",
+      "subject": "Bump minimum Go to 1.24, use b.Loop() (#1164)",
+      "files": [
+        ".github/workflows/ci.yml",
+        "go.mod",
+        "middleware/client_ip_bench_test.go",
+        "middleware/throttle_test.go",
+        "mux_test.go",
+        "tree_test.go"
+      ],
+      "found": [
+        ".github/workflows/ci.yml",
+        "go.mod",
+        "middleware/throttle_test.go",
+        "mux_test.go"
+      ],
+      "baseline_found": [],
+      "after_first": 0.5333333333333333,
+      "after_first_without": 0.6666666666666666,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "5ac7a8277d4d376d1766f0354060cbdbc87ef16f",
+      "subject": "Remove superfluous import aliases (#1166)",
+      "files": [
+        "middleware/basic_auth_test.go",
+        "middleware/clean_path_test.go",
+        "middleware/heartbeat_test.go",
+        "middleware/middleware_test.go",
+        "middleware/path_rewrite_test.go",
+        "middleware/value_test.go"
+      ],
+      "found": [
+        "middleware/middleware_test.go"
+      ],
+      "baseline_found": [],
+      "after_first": 0.8000000000000002,
+      "after_first_without": 0.20000000000000004,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "36611d24579aaca3250ed9732e17e085c5026334",
+      "subject": "test(middleware): Improves test coverage (#700)",
+      "files": [
+        "middleware/middleware_test.go"
+      ],
+      "found": [
+        "middleware/middleware_test.go"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "aba86186a27484f3cadc55b8d6448d2049af71bf",
+      "subject": "fix: panic on Mount() when a router is mounted onto itself (#1159)",
+      "files": [
+        "mux.go",
+        "mux_test.go"
+      ],
+      "found": [
+        "mux.go",
+        "mux_test.go"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "735ae2b87f8c733d616e809ae86e0985c1bc3350",
+      "subject": "Update compress middleware support Brotli support documentation (#1007)",
+      "files": [
+        "middleware/compress.go"
+      ],
+      "found": [
+        "middleware/compress.go"
+      ],
+      "baseline_found": [
+        "middleware/compress.go"
+      ],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "87c34a24a64984d80c6f1d11eb19dc8584930433",
+      "subject": "middleware: ContentCharset should skip requests without a body (#1158)",
+      "files": [
+        "middleware/content_charset.go",
+        "middleware/content_charset_test.go"
+      ],
+      "found": [
+        "middleware/content_charset.go",
+        "middleware/content_charset_test.go"
+      ],
+      "baseline_found": [
+        "middleware/content_charset.go",
+        "middleware/content_charset_test.go"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "15767233591fd4267ae99d05299fa3807c375cdd",
+      "subject": "Add Clone method to Context (#1157)",
+      "files": [
+        "context.go",
+        "context_test.go"
+      ],
+      "found": [
+        "context.go"
+      ],
+      "baseline_found": [],
+      "after_first": 0.5,
+      "after_first_without": 0.5,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "6adf733e0ebb79ade04909069f6abdc6f53648a8",
+      "subject": "Improve godoc: add links and titles (#1027)",
+      "files": [
+        "chi.go"
+      ],
+      "found": [
+        "chi.go"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "38939062c5df4d3e8814aad1a488983112627ced",
+      "subject": "fix(middleware): reject catch-all compress wildcards \"/*\" and \"*/*\" (#1156)",
+      "files": [
+        "middleware/compress.go",
+        "middleware/compress_test.go"
+      ],
+      "found": [
+        "middleware/compress.go",
+        "middleware/compress_test.go"
+      ],
+      "baseline_found": [
+        "middleware/compress.go",
+        "middleware/compress_test.go"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "9b6ddcddb96aa14648702e7eaabef38e14e65157",
+      "subject": "Don't duplicate methods in Allow: header for 405 responses (#1029)",
+      "files": [
+        "mux_test.go",
+        "tree.go"
+      ],
+      "found": [
+        "mux_test.go",
+        "tree.go"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "29164f023bf9319e74d5961a21a712653bb98c83",
+      "subject": "fix: don't drop handlers that collide with a Mount()/Route() pattern (#1148)",
+      "files": [
+        "tree.go",
+        "tree_test.go"
+      ],
+      "found": [
+        "tree.go"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 0.5,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "bc02284e9db220c644912320fe1db6bc9b4a087c",
+      "subject": "docs: deployment recipe + verify checklist for ClientIPFromXFFTrustedProxies (#1111)",
+      "files": [
+        "README.md",
+        "middleware/client_ip.go",
+        "middleware/client_ip_example_test.go",
+        "middleware/client_ip_test.go"
+      ],
+      "found": [
+        "README.md",
+        "middleware/client_ip.go",
+        "middleware/client_ip_example_test.go",
+        "middleware/client_ip_test.go"
+      ],
+      "baseline_found": [
+        "README.md",
+        "middleware/client_ip.go",
+        "middleware/client_ip_example_test.go",
+        "middleware/client_ip_test.go"
+      ],
+      "after_first": 0.8888888888888888,
+      "after_first_without": 1.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "60ecea54191a4cad3d5a96568708dad996509b17",
+      "subject": "feat(middleware): add text/markdown, text/csv, text/vtt to default compressible types (#1151)",
+      "files": [
+        "middleware/compress.go",
+        "middleware/compress_test.go"
+      ],
+      "found": [
+        "middleware/compress.go",
+        "middleware/compress_test.go"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "8b258c7bb28f97a5f2a856ff7ef962578fec9215",
+      "subject": "ci: pin GitHub Actions to full commit SHAs (#1116)",
+      "files": [
+        ".github/workflows/ci.yml"
+      ],
+      "found": [
+        ".github/workflows/ci.yml"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "caf87e6e1bd9f29326f2ffdb93d8098139f08e4f",
+      "subject": "feat(mux): support http QUERY method ietf rfc10008 (#1132)",
+      "files": [
+        "README.md",
+        "chi.go",
+        "mux.go",
+        "mux_test.go",
+        "tree.go"
+      ],
+      "found": [
+        "chi.go",
+        "mux.go",
+        "mux_test.go",
+        "tree.go"
+      ],
+      "baseline_found": [],
+      "after_first": 0.9166666666666666,
+      "after_first_without": 0.8333333333333334,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "7fcb8a20364d7b72e2d5a0e413ae80346e1c99c8",
+      "subject": "middleware: document printPrettyStack and harden NoColor panic test (#1131)",
+      "files": [
+        "middleware/recoverer.go",
+        "middleware/recoverer_test.go"
+      ],
+      "found": [
+        "middleware/recoverer.go",
+        "middleware/recoverer_test.go"
+      ],
+      "baseline_found": [
+        "middleware/recoverer.go",
+        "middleware/recoverer_test.go"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "878fe71fc9e506a63ea6957ed09c9ce84f789e97",
+      "subject": "Fix defaultLogEntry.Panic not respecting NoColor setting (#1050)",
+      "files": [
+        "middleware/logger.go",
+        "middleware/recoverer.go",
+        "middleware/recoverer_test.go"
+      ],
+      "found": [
+        "middleware/logger.go",
+        "middleware/recoverer.go"
+      ],
+      "baseline_found": [
+        "middleware/logger.go"
+      ],
+      "after_first": 0.8333333333333334,
+      "after_first_without": 0.6666666666666666,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "d7b767bcbea51e486bdc9fd06d25136767ec14b5",
+      "subject": "feat(middleware): add text/xml and application/xml to default compressible types (#1127)",
+      "files": [
+        "middleware/compress.go",
+        "middleware/compress_test.go"
+      ],
+      "found": [
+        "middleware/compress.go",
+        "middleware/compress_test.go"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "3b50c7cc35ff25f384202409733c3332c150e0ec",
+      "subject": "Tidy build directives (#1113)",
+      "files": [
+        "middleware/profiler.go",
+        "pattern_test.go"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.0,
+      "after_first_without": 0.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "2b9fca258f92830fc8232582e9e05a4d4a572a5d",
+      "subject": "Honor Discard() in httpFancyWriter.ReadFrom (#1110)",
+      "files": [
+        "middleware/wrap_writer.go",
+        "middleware/wrap_writer_test.go"
+      ],
+      "found": [
+        "middleware/wrap_writer.go",
+        "middleware/wrap_writer_test.go"
+      ],
+      "baseline_found": [
+        "middleware/wrap_writer.go",
+        "middleware/wrap_writer_test.go"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "3b171578ca44dfd75ca3c5cbddc7b44c600a7b49",
+      "subject": "feat: middleware.ClientIP, a replacement for middleware.RealIP (#967)",
+      "files": [
+        "README.md",
+        "middleware/logger.go",
+        "middleware/realip.go"
+      ],
+      "found": [
+        "README.md",
+        "middleware/realip.go"
+      ],
+      "baseline_found": [
+        "README.md",
+        "middleware/realip.go"
+      ],
+      "after_first": 0.6666666666666666,
+      "after_first_without": 0.6666666666666666,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "818fdcfc4786168651768377ba647cf9dd5b3953",
+      "subject": "fix: set Request.Pattern from RoutePattern() (#1097)",
+      "files": [
+        "mux.go",
+        "pattern_test.go"
+      ],
+      "found": [
+        "mux.go"
+      ],
+      "baseline_found": [
+        "mux.go"
+      ],
+      "after_first": 0.5,
+      "after_first_without": 0.5,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "f975af0cb10cbefaccf0422385420fe62722d648",
+      "subject": "Fix typo in Route doc comment (#1073)",
+      "files": [
+        "chi.go"
+      ],
+      "found": [
+        "chi.go"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "4ef87eaf2cfb27d3126d48194e1a84806acc1aed",
+      "subject": "middleware: fix httpFancyWriter.ReadFrom double-counting bytes with Tee (#1085)",
+      "files": [
+        "middleware/wrap_writer.go",
+        "middleware/wrap_writer_test.go"
+      ],
+      "found": [
+        "middleware/wrap_writer.go",
+        "middleware/wrap_writer_test.go"
+      ],
+      "baseline_found": [
+        "middleware/wrap_writer.go",
+        "middleware/wrap_writer_test.go"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "a54874f0e2f12647a19e82ee70dfa8185014100c",
+      "subject": "Bump minimum Go to 1.23, always use request.Pattern (#1048)",
+      "files": [
+        ".github/workflows/ci.yml",
+        "go.mod",
+        "mux.go",
+        "pattern.go",
+        "pattern_fallback.go"
+      ],
+      "found": [
+        "mux.go",
+        "pattern.go",
+        "pattern_fallback.go"
+      ],
+      "baseline_found": [],
+      "after_first": 0.5,
+      "after_first_without": 0.6666666666666666,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "3328d4d3ab8a08547fa419ed657017355e6d3c4d",
+      "subject": "Apply the stringscutprefix modernizer (#1051)",
+      "files": [
+        "middleware/compress.go"
+      ],
+      "found": [
+        "middleware/compress.go"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "tree_test.go",
+        "middleware/compress.go"
+      ]
+    },
+    {
+      "hash": "be60b2ec5755a9072cdf27af3ba3034e84781d12",
+      "subject": "Simplify chi.walk with slices.Concat (#1053)",
+      "files": [
+        "tree.go"
+      ],
+      "found": [
+        "tree.go"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "tree_test.go",
+        "middleware/compress.go"
+      ]
+    },
+    {
+      "hash": "a36a925a6a195943ec104100d7d18757543e745f",
+      "subject": "Remove last uses of io/ioutil (#1054)",
+      "files": [
+        "middleware/compress_test.go",
+        "middleware/throttle_test.go"
+      ],
+      "found": [
+        "middleware/compress_test.go"
+      ],
+      "baseline_found": [],
+      "after_first": 0.5,
+      "after_first_without": 0.5,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "tree_test.go",
+        "middleware/compress.go"
+      ]
+    },
+    {
+      "hash": "7d93ee3e86b4d477c20d809c9b1ce9a281dfd706",
+      "subject": "add go 1.26 to ci (#1052)",
+      "files": [
+        ".github/workflows/ci.yml"
+      ],
+      "found": [
+        ".github/workflows/ci.yml"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "tree_test.go",
+        "middleware/compress.go"
+      ]
+    },
+    {
+      "hash": "903cff2596eac0f72538ac46d696058351f1c3fb",
+      "subject": "Propagate inline middlewares across mounted subrouters (#1049)",
+      "files": [
+        "tree.go",
+        "tree_test.go"
+      ],
+      "found": [
+        "tree.go",
+        "tree_test.go"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "142fada90f83e2f41f29552110d342de09f96781",
+      "subject": "Use strings.ReplaceAll where applicable (#1046)",
+      "files": [
+        "_examples/router-walk/main.go",
+        "tree.go"
+      ],
+      "found": [
+        "tree.go"
+      ],
+      "baseline_found": [],
+      "after_first": 0.5,
+      "after_first_without": 0.5,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "05f1ef7bb50b8a8cb33a9dd3ba1c5b94bff0f723",
+      "subject": "fix(middleware): add missing return in RouteHeaders empty check (#1045)",
+      "files": [
+        "middleware/route_headers.go"
+      ],
+      "found": [
+        "middleware/route_headers.go"
+      ],
+      "baseline_found": [
+        "middleware/route_headers.go"
+      ],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "6eb35881c0e438ffb663ddbad3a61babaa5e5d8a",
+      "subject": "middleware: harden RedirectSlashes handler (#1044)",
+      "files": [
+        "middleware/strip.go",
+        "middleware/strip_test.go"
+      ],
+      "found": [
+        "middleware/strip.go",
+        "middleware/strip_test.go"
+      ],
+      "baseline_found": [
+        "middleware/strip.go",
+        "middleware/strip_test.go"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "de0d16e6d23092aeef0b6e78f146799369160651",
+      "subject": "Update comment about min Go version (#1023)",
+      "files": [
+        "chi.go"
+      ],
+      "found": [
+        "chi.go"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "9fb4a15daa6d4ccd5e7286c1227d58872f89f4cb",
+      "subject": "update reverseMethodMap in RegisterMethod (#1022)",
+      "files": [
+        "mux_test.go",
+        "tree.go"
+      ],
+      "found": [
+        "mux_test.go",
+        "tree.go"
+      ],
+      "baseline_found": [
+        "mux_test.go",
+        "tree.go"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "51c977c2da872d16d05531d5bc49ccd027599ce2",
+      "subject": "Refactor to use atomic type (#1019)",
+      "files": [
+        "middleware/request_id.go"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "563ab118626b47810852303c3a60c2106a6bc23c",
+      "subject": "Refactor graceful shutdown example (#994)",
+      "files": [
+        "_examples/graceful/main.go"
+      ],
+      "found": [
+        "_examples/graceful/main.go"
+      ],
+      "baseline_found": [
+        "_examples/graceful/main.go"
+      ],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "a52c582b532cd261dbedc4c811d809d6e024c1ff",
+      "subject": "Bump minimum Go and use new features (#1017)",
+      "files": [
+        ".github/workflows/ci.yml",
+        "go.mod",
+        "middleware/compress_test.go",
+        "middleware/content_charset.go",
+        "middleware/throttle_test.go",
+        "mux.go",
+        "mux_test.go",
+        "path_value.go",
+        "path_value_fallback.go",
+        "path_value_test.go",
+        "tree.go"
+      ],
+      "found": [
+        ".github/workflows/ci.yml",
+        "go.mod",
+        "mux_test.go"
+      ],
+      "baseline_found": [],
+      "after_first": 0.26666666666666666,
+      "after_first_without": 0.2333333333333333,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "9b9fb55def404397748a9fc7e044efe9db1d618e",
+      "subject": "Replace methodTypString func with reverseMethodMap (#1018)",
+      "files": [
+        "tree.go"
+      ],
+      "found": [
+        "tree.go"
+      ],
+      "baseline_found": [
+        "tree.go"
+      ],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "0265fcd786c95e79fe50423a35fa2770ef36683a",
+      "subject": "refactor: iterative wildcard collapsing and add test for consecutive wildcards (#1012)",
+      "files": [
+        "context.go",
+        "context_test.go"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.5,
+      "after_first_without": 0.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "cf537d4016bf258bd9bdbe0dccbfdeeac364423f",
+      "subject": "Optimize throttle middleware by avoiding unnecessary timer creation (#1011)",
+      "files": [
+        "middleware/throttle.go",
+        "middleware/throttle_test.go"
+      ],
+      "found": [
+        "middleware/throttle.go",
+        "middleware/throttle_test.go"
+      ],
+      "baseline_found": [
+        "middleware/throttle.go",
+        "middleware/throttle_test.go"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "9040e95a07b47df59d96f3cb0e4bac107a931d46",
+      "subject": "fix/608 - Fix flaky Throttle middleware test by synchronizing token usage (#1016)",
+      "files": [
+        "middleware/throttle_test.go"
+      ],
+      "found": [
+        "middleware/throttle_test.go"
+      ],
+      "baseline_found": [
+        "middleware/throttle_test.go"
+      ],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "d12cc49622f31a01c6cceea7cdb62f647660102c",
+      "subject": "feat(mux): support http.Request.Pattern in Go 1.23 (#986)",
+      "files": [
+        "mux.go"
+      ],
+      "found": [
+        "mux.go"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "1c2d011f59c4b2fc2127f308f2b4171db2567f19",
+      "subject": "Avoid potential nil dereference (#1008)",
+      "files": [
+        "middleware/url_format.go"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "78591377377c708fc96f26e51320cf378930b9d2",
+      "subject": "Allow multiple whitespace between method & pattern (#1013)",
+      "files": [
+        "mux.go",
+        "mux_test.go"
+      ],
+      "found": [
+        "mux.go",
+        "mux_test.go"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "80d8da2a18da3e307518f6fc3abaac2aa15b4d30",
+      "subject": "Add pathvalue example to README and implement PathValue handler. (#985)",
+      "files": [
+        "_examples/README.md"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "23c395f8524a30334126ca16fb4d37b88745b9b9",
+      "subject": "Correct documentation (#992)",
+      "files": [
+        "chi.go"
+      ],
+      "found": [
+        "chi.go"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "5516d147c14a2b03824be7076fc6200bed906901",
+      "subject": "docs: change install code to code block (#1001)",
+      "files": [
+        "README.md"
+      ],
+      "found": [
+        "README.md"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "e235052c10146fb724439442fc9d9a23e19fe931",
+      "subject": "Make use of strings.Cut (#1005)",
+      "files": [
+        "middleware/content_charset.go",
+        "middleware/content_type.go",
+        "mux.go"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.0,
+      "after_first_without": 0.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "1be7ad938cc9c5b39a9dea01a5c518848928ab65",
+      "subject": "Merge commit from fork",
+      "files": [
+        "middleware/strip.go",
+        "middleware/strip_test.go"
+      ],
+      "found": [
+        "middleware/strip.go",
+        "middleware/strip_test.go"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "d7034fdfdaefd10f1bc1a7b813bc979f2eda3a36",
+      "subject": "Exclude profiler when use tinygo (#982)",
+      "files": [
+        "middleware/profiler.go"
+      ],
+      "found": [
+        "middleware/profiler.go"
+      ],
+      "baseline_found": [
+        "middleware/profiler.go"
+      ],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "d04703412f631922c8dd1527c6500627174828c1",
+      "subject": "support tinygo (#978)",
+      "files": [
+        "path_value.go",
+        "path_value_fallback.go",
+        "path_value_test.go"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.6666666666666666,
+      "after_first_without": 0.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "fe2c065bc046056aecfa141022509a1e25bdd04b",
+      "subject": "Fixed the typo (#958)",
+      "files": [
+        "README.md"
+      ],
+      "found": [
+        "README.md"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "middleware/compress.go",
+        "tree_test.go"
+      ]
+    },
+    {
+      "hash": "1aae5b2d2dc8f9e8ea1f68a7462693aaaa5f368c",
+      "subject": "chore: delint ioutil usage (#962)",
+      "files": [
+        "middleware/compress.go",
+        "middleware/middleware_test.go",
+        "middleware/wrap_writer.go",
+        "mux_test.go"
+      ],
+      "found": [
+        "middleware/compress.go",
+        "middleware/wrap_writer.go"
+      ],
+      "baseline_found": [],
+      "after_first": 0.6666666666666666,
+      "after_first_without": 0.4444444444444444,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "tree_test.go",
+        "_examples/rest/main.go"
+      ]
+    },
+    {
+      "hash": "c6225e35a4880a9a884c135b5f847a74e1e3a01e",
+      "subject": "go 1.24 (#977)",
+      "files": [
+        ".github/workflows/ci.yml"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "tree_test.go",
+        "_examples/rest/main.go"
+      ]
+    },
+    {
+      "hash": "e846b8304c769c4f1a51c9de06bebfaa4576bd88",
+      "subject": "Apply fieldalignment fixes to optimize struct memory layout (#974)",
+      "files": [
+        "middleware/throttle.go",
+        "middleware/wrap_writer.go",
+        "mux_test.go",
+        "path_value_test.go"
+      ],
+      "found": [
+        "mux_test.go"
+      ],
+      "baseline_found": [],
+      "after_first": 0.2222222222222222,
+      "after_first_without": 0.2222222222222222,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "tree_test.go",
+        "_examples/rest/main.go"
+      ]
+    },
+    {
+      "hash": "72fbe460b5553948fdeaa9a9787bdb14390f1454",
+      "subject": "Fix non-constant format strings in t.Fatalf (#972)",
+      "files": [
+        "middleware/get_head_test.go",
+        "middleware/url_format_test.go",
+        "mux_test.go"
+      ],
+      "found": [
+        "middleware/url_format_test.go",
+        "mux_test.go"
+      ],
+      "baseline_found": [],
+      "after_first": 0.6666666666666666,
+      "after_first_without": 0.6666666666666666,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "tree_test.go",
+        "_examples/rest/main.go"
+      ]
+    },
+    {
+      "hash": "877e8762059c039ca7953f5cb4fd57f7c41afca1",
+      "subject": "Use strings.Cut in a few places (#971)",
+      "files": [
+        "middleware/compress.go",
+        "middleware/realip.go",
+        "middleware/route_headers.go",
+        "tree.go"
+      ],
+      "found": [
+        "tree.go"
+      ],
+      "baseline_found": [],
+      "after_first": 0.5555555555555555,
+      "after_first_without": 0.3333333333333333,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "tree_test.go",
+        "_examples/rest/main.go"
+      ]
+    },
+    {
+      "hash": "71307f9b7e4e9527638bc951c42b782cd1560331",
+      "subject": "Support the four most recent major versions of Go (#969)",
+      "files": [
+        ".github/workflows/ci.yml",
+        "go.mod"
+      ],
+      "found": [
+        ".github/workflows/ci.yml"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 0.5,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "tree_test.go",
+        "_examples/rest/main.go"
+      ]
+    },
+    {
+      "hash": "0a20a0e3400e551803f463d17a0ab84ee8afef3c",
+      "subject": "Revert \"feat(): add CF-Connecting-IP (#908)\" (#966)",
+      "files": [
+        "middleware/realip.go",
+        "middleware/realip_test.go"
+      ],
+      "found": [
+        "middleware/realip.go",
+        "middleware/realip_test.go"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "tree_test.go",
+        "_examples/rest/main.go"
+      ]
+    },
+    {
+      "hash": "d9d5e318c2701f0dfd1decf6f77566501d720d20",
+      "subject": "fix: allow multiple informational status (#961)",
+      "files": [
+        "middleware/wrap_writer.go"
+      ],
+      "found": [
+        "middleware/wrap_writer.go"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "tree_test.go",
+        "_examples/rest/main.go"
+      ]
+    },
+    {
+      "hash": "6ceb498b221efa11f559602beb2463b8b52c2161",
+      "subject": "Fix `Mux.Find` not correctly handling nested routes (#954)",
+      "files": [
+        "mux.go",
+        "mux_test.go"
+      ],
+      "found": [
+        "mux.go",
+        "mux_test.go"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "tree_test.go",
+        "_examples/rest/main.go"
+      ]
+    },
+    {
+      "hash": "882c15e6462ce0630529d04c330e84942ebd059d",
+      "subject": "Update content_type.go (#880)",
+      "files": [
+        "middleware/content_type.go"
+      ],
+      "found": [
+        "middleware/content_type.go"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "tree_test.go",
+        "_examples/rest/main.go"
+      ]
+    },
+    {
+      "hash": "1f927a8ec868a307ad892b454d2aacfab463d5d0",
+      "subject": "Ability to specify response HTTP status code for Throttle middleware (#571)",
+      "files": [
+        "middleware/throttle.go",
+        "middleware/throttle_test.go"
+      ],
+      "found": [
+        "middleware/throttle.go",
+        "middleware/throttle_test.go"
+      ],
+      "baseline_found": [
+        "middleware/throttle.go",
+        "middleware/throttle_test.go"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "tree_test.go",
+        "_examples/rest/main.go"
+      ]
+    },
+    {
+      "hash": "5dd77169551921a41dd3cb54ad01c4d7facab7d0",
+      "subject": "add strip prefix. (#875)",
+      "files": [
+        "middleware/strip.go",
+        "middleware/strip_test.go"
+      ],
+      "found": [
+        "middleware/strip.go",
+        "middleware/strip_test.go"
+      ],
+      "baseline_found": [
+        "middleware/strip.go",
+        "middleware/strip_test.go"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "tree_test.go",
+        "_examples/rest/main.go"
+      ]
+    },
+    {
+      "hash": "73350509aa6e198d6677df0f09c5611446e96da4",
+      "subject": "Fix condition in TestRedirectSlashes (#856)",
+      "files": [
+        "middleware/strip_test.go"
+      ],
+      "found": [
+        "middleware/strip_test.go"
+      ],
+      "baseline_found": [
+        "middleware/strip_test.go"
+      ],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "tree_test.go",
+        "_examples/rest/main.go"
+      ]
+    },
+    {
+      "hash": "df0303d61b1dc0933b60c550f9a02e7784a42ed5",
+      "subject": "Fixed incorrect comment about routing (#887)",
+      "files": [
+        "chi.go"
+      ],
+      "found": [
+        "chi.go"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "tree_test.go",
+        "_examples/rest/main.go"
+      ]
+    },
+    {
+      "hash": "cbaac313e4f2c7140eba9863f2be951c7804139a",
+      "subject": "feat(): add CF-Connecting-IP (#908)",
+      "files": [
+        "middleware/realip.go",
+        "middleware/realip_test.go"
+      ],
+      "found": [
+        "middleware/realip.go",
+        "middleware/realip_test.go"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "tree_test.go",
+        "_examples/rest/main.go"
+      ]
+    },
+    {
+      "hash": "134f373b64a79c16e0d4e72acf47a355ae37dfe9",
+      "subject": "Fix grammar error (#917)",
+      "files": [
+        "README.md"
+      ],
+      "found": [
+        "README.md"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "tree_test.go",
+        "_examples/rest/main.go"
+      ]
+    },
+    {
+      "hash": "1089a7c69556f7dae6b0219dfea02662c92334a4",
+      "subject": "Add `Find` to `Routes` interface (#872)",
+      "files": [
+        "chi.go",
+        "mux.go",
+        "mux_test.go"
+      ],
+      "found": [
+        "chi.go",
+        "mux.go",
+        "mux_test.go"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "tree_test.go",
+        "_examples/rest/main.go"
+      ]
+    },
+    {
+      "hash": "39703bcb03f609a904ec39e2fc82c2f2e3582134",
+      "subject": "govet: Fix non-constant format string (#952)",
+      "files": [
+        "mux_test.go"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "tree_test.go",
+        "_examples/rest/main.go"
+      ]
+    },
+    {
+      "hash": "6fedde2a70dc2adce0a3dc41b8aebc0b2bec8185",
+      "subject": "Make Context.RoutePattern() nil-safe (#927)",
+      "files": [
+        "context.go",
+        "context_test.go"
+      ],
+      "found": [
+        "context.go",
+        "context_test.go"
+      ],
+      "baseline_found": [
+        "context.go",
+        "context_test.go"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "tree_test.go",
+        "_examples/rest/main.go"
+      ]
+    },
+    {
+      "hash": "dac67d9cbf41205017b6a886a07c908fb7f23c1c",
+      "subject": "go 1.23 (#945)",
+      "files": [
+        ".github/workflows/ci.yml"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "tree_test.go",
+        "_examples/rest/main.go"
+      ]
+    },
+    {
+      "hash": "eb014746acbf186027a22c7ae55abe5d45d8a0cd",
+      "subject": "update credits section to link to goji license (#944)",
+      "files": [
+        "README.md"
+      ],
+      "found": [
+        "README.md"
+      ],
+      "baseline_found": [
+        "README.md"
+      ],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "tree_test.go",
+        "_examples/rest/main.go"
+      ]
+    },
+    {
+      "hash": "67be7d9cafdaeb4e04e887ff78d09e030ee43b00",
+      "subject": "middleware: add Discard method to WrapResponseWriter (#926)",
+      "files": [
+        "middleware/wrap_writer.go",
+        "middleware/wrap_writer_test.go"
+      ],
+      "found": [
+        "middleware/wrap_writer.go"
+      ],
+      "baseline_found": [
+        "middleware/wrap_writer.go"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 0.5,
+      "frequent": [
+        "README.md",
+        "mux.go",
+        "mux_test.go",
+        "tree.go",
+        "chi.go",
+        "context.go",
+        "tree_test.go",
+        "_examples/rest/main.go"
+      ]
+    }
+  ],
+  "repo": "go-chi/chi",
+  "revision": "7a71d40988a63728d8a700c0667325ed29fd3933"
+}

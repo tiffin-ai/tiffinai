@@ -1,0 +1,2666 @@
+{
+  "summary": {
+    "k": 8,
+    "full_message": false,
+    "cases": 100,
+    "recall": 0.6235458152958153,
+    "hit_rate": 0.8,
+    "baseline_recall": 0.1588690476190476,
+    "baseline_hit_rate": 0.19,
+    "multi_file_cases": 65,
+    "after_first": 0.6435564435564436,
+    "after_first_without": 0.5756663706663707
+  },
+  "cases": [
+    {
+      "hash": "bfc8f983871dcadf0492578d9ab72d951b34c19c",
+      "subject": "add `versionchanged` for ctx signature change",
+      "files": [
+        "src/flask/app.py"
+      ],
+      "found": [
+        "src/flask/app.py"
+      ],
+      "baseline_found": [
+        "src/flask/app.py"
+      ],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "docs/config.rst",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "d04a0c15a83c78186cf31dc5d226b3110321b9e5",
+      "subject": "fix example typo",
+      "files": [
+        "docs/errorhandling.rst"
+      ],
+      "found": [
+        "docs/errorhandling.rst"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "docs/config.rst",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "f2ef7a553e800989f5e7c4ed4487dfd011c6dd40",
+      "subject": "werkzeug 3.2 compat",
+      "files": [
+        "src/flask/app.py",
+        "src/flask/wrappers.py",
+        "tests/test_basic.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.5,
+      "after_first_without": 0.0,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "docs/config.rst",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "d086db856be187255b8ec61ef409357393020f32",
+      "subject": "fix typing",
+      "files": [
+        "src/flask/sansio/app.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "docs/config.rst",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "329c32b916938d33fec41f40eb7ed854bf0b3e2b",
+      "subject": "fix dev",
+      "files": [
+        "src/flask/app.py",
+        "tests/test_testing.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.5,
+      "after_first_without": 0.0,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "docs/config.rst",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "41cb747cd5a9b43da43bf809ad974722542603db",
+      "subject": "fix link",
+      "files": [
+        "CHANGES.rst"
+      ],
+      "found": [
+        "CHANGES.rst"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "docs/config.rst",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "7689f98403e2c0b0bc8d1031e60f8cff2620e86a",
+      "subject": "drop support for Python 3.10",
+      "files": [
+        ".github/workflows/tests.yaml",
+        "CHANGES.rst",
+        "docs/installation.rst",
+        "pyproject.toml",
+        "src/flask/cli.py",
+        "src/flask/helpers.py",
+        "src/flask/sessions.py",
+        "tests/test_appctx.py",
+        "tests/test_basic.py",
+        "tests/test_config.py",
+        "tests/test_json_tag.py",
+        "uv.lock"
+      ],
+      "found": [
+        ".github/workflows/tests.yaml",
+        "CHANGES.rst",
+        "docs/installation.rst",
+        "pyproject.toml"
+      ],
+      "baseline_found": [],
+      "after_first": 0.3333333333333333,
+      "after_first_without": 0.2727272727272727,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "docs/config.rst",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "d73fa1cdcbd8b1465c151db8924ba58b1dd14e35",
+      "subject": "fix docs ref",
+      "files": [
+        "src/flask/app.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "docs/config.rst",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "d318b683471101618febed18996405ad26462110",
+      "subject": "explain seek",
+      "files": [
+        "src/flask/helpers.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "docs/config.rst",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "2a8a38b051fc248865730bf3511bf2e2ea325e81",
+      "subject": "support query in methodview",
+      "files": [
+        "src/flask/views.py"
+      ],
+      "found": [
+        "src/flask/views.py"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "docs/config.rst",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "89992954ec71b594b1b911f98977cdc8ad46a057",
+      "subject": "add app.query route decorator",
+      "files": [
+        "CHANGES.rst",
+        "src/flask/sansio/scaffold.py",
+        "tests/test_basic.py"
+      ],
+      "found": [
+        "CHANGES.rst"
+      ],
+      "baseline_found": [],
+      "after_first": 0.3333333333333333,
+      "after_first_without": 0.3333333333333333,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "src/flask/app.py",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "3596b1ab61cea85edb8970e83ff61daa073facf8",
+      "subject": "add entry",
+      "files": [
+        "CHANGES.rst"
+      ],
+      "found": [
+        "CHANGES.rst"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "src/flask/app.py",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "7203feabf723edae0286ae5dc64fec8ac4c91735",
+      "subject": "Fix IPv6 server name parsing",
+      "files": [
+        "src/flask/app.py",
+        "tests/test_basic.py"
+      ],
+      "found": [
+        "tests/test_basic.py"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 0.5,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "src/flask/app.py",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "de8429ffda8cfb54db175529e2bae72a24e1fa7e",
+      "subject": "Fix IPv6 session transactions",
+      "files": [
+        "src/flask/testing.py",
+        "tests/test_testing.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.0,
+      "after_first_without": 0.0,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "src/flask/app.py",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "81798b406f97ffe4795d2c9fc18db7db744a96dc",
+      "subject": "fix typos",
+      "files": [
+        "CHANGES.rst",
+        "docs/blueprints.rst",
+        "docs/errorhandling.rst",
+        "src/flask/app.py",
+        "src/flask/sansio/README.md"
+      ],
+      "found": [
+        "CHANGES.rst",
+        "docs/blueprints.rst",
+        "docs/errorhandling.rst"
+      ],
+      "baseline_found": [],
+      "after_first": 0.5,
+      "after_first_without": 0.5,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "8b4fd5d18611e63080b826ecfefe8659dba7d2e4",
+      "subject": "use header properties",
+      "files": [
+        "tests/test_blueprints.py",
+        "tests/test_views.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.5,
+      "after_first_without": 0.0,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "30d1c5d6fcbd62d9e902209d7a207f7510e9f5dc",
+      "subject": "test Python 3.15",
+      "files": [
+        ".github/workflows/tests.yaml",
+        "pyproject.toml"
+      ],
+      "found": [
+        ".github/workflows/tests.yaml"
+      ],
+      "baseline_found": [],
+      "after_first": 0.5,
+      "after_first_without": 0.5,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "ff6fa22f4d961a28567db11430208b964620f511",
+      "subject": "update dependencies",
+      "files": [
+        ".github/workflows/lock.yaml",
+        ".github/workflows/pre-commit.yaml",
+        ".github/workflows/publish.yaml",
+        ".github/workflows/tests.yaml",
+        ".github/workflows/zizmor.yaml",
+        ".pre-commit-config.yaml",
+        "examples/celery/pyproject.toml",
+        "examples/celery/src/task_app/__init__.py",
+        "examples/javascript/js_example/__init__.py",
+        "examples/javascript/pyproject.toml",
+        "examples/tutorial/pyproject.toml",
+        "uv.lock"
+      ],
+      "found": [
+        ".github/workflows/lock.yaml",
+        ".github/workflows/pre-commit.yaml",
+        ".github/workflows/publish.yaml",
+        ".github/workflows/tests.yaml",
+        ".github/workflows/zizmor.yaml",
+        ".pre-commit-config.yaml",
+        "uv.lock"
+      ],
+      "baseline_found": [],
+      "after_first": 0.5454545454545454,
+      "after_first_without": 0.5454545454545454,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "5ce121dd841e2dc2594d0ed3954278f4101d3521",
+      "subject": "Replace the use of private `monkeypatch` fixture API",
+      "files": [
+        "tests/conftest.py",
+        "tests/test_cli.py"
+      ],
+      "found": [
+        "tests/conftest.py",
+        "tests/test_cli.py"
+      ],
+      "baseline_found": [
+        "tests/conftest.py",
+        "tests/test_cli.py"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "8285adf5a4f572dbf7a0a3b8f3a96ca0b19c50a4",
+      "subject": "update dev dependencies",
+      "files": [
+        ".github/workflows/lock.yaml",
+        ".github/workflows/pre-commit.yaml",
+        ".github/workflows/publish.yaml",
+        ".github/workflows/tests.yaml",
+        ".github/workflows/zizmor.yaml",
+        ".pre-commit-config.yaml",
+        "src/flask/cli.py",
+        "src/flask/json/provider.py",
+        "uv.lock"
+      ],
+      "found": [
+        ".github/workflows/pre-commit.yaml",
+        ".github/workflows/publish.yaml",
+        ".github/workflows/tests.yaml",
+        ".github/workflows/zizmor.yaml",
+        ".pre-commit-config.yaml",
+        "src/flask/cli.py",
+        "uv.lock"
+      ],
+      "baseline_found": [],
+      "after_first": 0.8333333333333334,
+      "after_first_without": 0.7916666666666666,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "36e4a824f340fdee7ed50937ba8e7f6bc7d17f81",
+      "subject": "Any for  CertParamType type",
+      "files": [
+        "src/flask/cli.py"
+      ],
+      "found": [
+        "src/flask/cli.py"
+      ],
+      "baseline_found": [
+        "src/flask/cli.py"
+      ],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "954f5684e4841aad84a8eec7ace7b81a0d3f6831",
+      "subject": "update dev dependencies",
+      "files": [
+        ".pre-commit-config.yaml",
+        "src/flask/cli.py",
+        "uv.lock"
+      ],
+      "found": [
+        ".pre-commit-config.yaml",
+        "uv.lock"
+      ],
+      "baseline_found": [],
+      "after_first": 0.6666666666666666,
+      "after_first_without": 0.6666666666666666,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "1d49747264554dee31f5627d4249d09aaaeced39",
+      "subject": "update flask-mongoengine link",
+      "files": [
+        "docs/patterns/mongoengine.rst"
+      ],
+      "found": [
+        "docs/patterns/mongoengine.rst"
+      ],
+      "baseline_found": [
+        "docs/patterns/mongoengine.rst"
+      ],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "7374c85ddefc3f4b177a698ab9f0cbb6a5c0b392",
+      "subject": "remove leftover setuptools",
+      "files": [
+        "docs/tutorial/layout.rst"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "9368fb3f3c52d74534d14c1bef03c79c103356cd",
+      "subject": "case-insensitive comparison",
+      "files": [
+        "CHANGES.rst",
+        "src/flask/sansio/app.py"
+      ],
+      "found": [
+        "CHANGES.rst"
+      ],
+      "baseline_found": [],
+      "after_first": 0.5,
+      "after_first_without": 0.5,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "06ea505ce2b2042af26e96d35ebf159af7c0869d",
+      "subject": "separate copy per call",
+      "files": [
+        "pyproject.toml",
+        "src/flask/ctx.py",
+        "tests/test_reqctx.py",
+        "uv.lock"
+      ],
+      "found": [
+        "src/flask/ctx.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.2222222222222222,
+      "after_first_without": 0.2222222222222222,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "689362089edd09b6d68f7cfe99075e1345e0fede",
+      "subject": "fix typo",
+      "files": [
+        "docs/config.rst"
+      ],
+      "found": [
+        "docs/config.rst"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "src/flask/app.py",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "a31e6b73469cb2bf7eb8f70b5ff21f710fd2e23c",
+      "subject": "remove werkzeug host tests",
+      "files": [
+        "tests/test_reqctx.py"
+      ],
+      "found": [
+        "tests/test_reqctx.py"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "src/flask/app.py",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "b21425d6df207fec0c47e9563faa10a2819984ca",
+      "subject": "reduce venv size",
+      "files": [
+        ".github/workflows/pre-commit.yaml",
+        ".github/workflows/tests.yaml"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.5,
+      "after_first_without": 0.0,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "src/flask/app.py",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "83dbcb222a65a87741c9d96bb183f34528149269",
+      "subject": "update dev dependencies",
+      "files": [
+        ".github/workflows/pre-commit.yaml",
+        ".github/workflows/publish.yaml",
+        ".github/workflows/tests.yaml",
+        ".github/workflows/zizmor.yaml",
+        ".pre-commit-config.yaml",
+        "uv.lock"
+      ],
+      "found": [
+        ".github/workflows/pre-commit.yaml",
+        ".github/workflows/publish.yaml",
+        ".github/workflows/tests.yaml",
+        ".pre-commit-config.yaml",
+        "uv.lock"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 0.8000000000000002,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "src/flask/app.py",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "91c6b3fecf36b1f04554e57cc4060ccb737a445d",
+      "subject": "remove unicode host test",
+      "files": [
+        "tests/test_reqctx.py"
+      ],
+      "found": [
+        "tests/test_reqctx.py"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "src/flask/app.py",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "a197702e2cbcdd43c0d09296b3cea02efe16e407",
+      "subject": "update dev dependencies",
+      "files": [
+        ".github/workflows/pre-commit.yaml",
+        ".github/workflows/publish.yaml",
+        ".github/workflows/tests.yaml",
+        ".github/workflows/zizmor.yaml",
+        ".pre-commit-config.yaml",
+        "uv.lock"
+      ],
+      "found": [
+        ".github/workflows/pre-commit.yaml",
+        ".github/workflows/publish.yaml",
+        ".github/workflows/tests.yaml",
+        ".pre-commit-config.yaml",
+        "uv.lock"
+      ],
+      "baseline_found": [],
+      "after_first": 0.8000000000000002,
+      "after_first_without": 0.8000000000000002,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "src/flask/app.py",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "560c119e3dc33b35b9c57172fae521d99c2a1421",
+      "subject": "add zizmor to scan workflows",
+      "files": [
+        ".github/workflows/lock.yaml",
+        ".github/workflows/pre-commit.yaml",
+        ".github/workflows/publish.yaml",
+        ".github/workflows/tests.yaml"
+      ],
+      "found": [
+        ".github/workflows/lock.yaml",
+        ".github/workflows/pre-commit.yaml",
+        ".github/workflows/publish.yaml",
+        ".github/workflows/tests.yaml"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "src/flask/app.py",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "a29f88ce6f2f9843bd6fcbbfce1390a2071965d6",
+      "subject": "document that headers must be set before streaming",
+      "files": [
+        "docs/patterns/streaming.rst",
+        "docs/templating.rst",
+        "src/flask/ctx.py",
+        "src/flask/helpers.py"
+      ],
+      "found": [
+        "docs/patterns/streaming.rst",
+        "docs/templating.rst"
+      ],
+      "baseline_found": [
+        "docs/patterns/streaming.rst",
+        "docs/templating.rst"
+      ],
+      "after_first": 0.3333333333333333,
+      "after_first_without": 0.4444444444444444,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "src/flask/app.py",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "fbb6f0bc4c60a0bada0e03c3480d0ccf30a3c1df",
+      "subject": "all teardown callbacks are called despite errors",
+      "files": [
+        "CHANGES.rst",
+        "docs/appcontext.rst",
+        "src/flask/app.py",
+        "src/flask/ctx.py",
+        "src/flask/helpers.py",
+        "tests/test_appctx.py",
+        "tests/test_basic.py",
+        "tests/test_blueprints.py",
+        "tests/test_helpers.py",
+        "tests/test_testing.py"
+      ],
+      "found": [
+        "CHANGES.rst",
+        "docs/appcontext.rst",
+        "tests/test_basic.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.3333333333333333,
+      "after_first_without": 0.25925925925925924,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "7b0088693ece1bd3a9238a6fdf56ed8df7a4d43b",
+      "subject": "fix typing",
+      "files": [
+        "src/flask/app.py"
+      ],
+      "found": [
+        "src/flask/app.py"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "a411a2434b09d9cbaa4074232b2c247d591bb655",
+      "subject": "add back opening session on context push",
+      "files": [
+        "src/flask/ctx.py"
+      ],
+      "found": [
+        "src/flask/ctx.py"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "22d924701a6ae2e4cd01e9a15bbaf3946094af65",
+      "subject": "release version 3.1.3",
+      "files": [
+        "CHANGES.rst",
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "found": [
+        "CHANGES.rst",
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "c17f379390731543eea33a570a47bd4ef76a54fa",
+      "subject": "request context tracks session access",
+      "files": [
+        "CHANGES.rst",
+        "src/flask/app.py",
+        "src/flask/ctx.py",
+        "src/flask/sessions.py",
+        "src/flask/templating.py",
+        "tests/test_basic.py"
+      ],
+      "found": [
+        "CHANGES.rst",
+        "src/flask/app.py",
+        "src/flask/ctx.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.4000000000000001,
+      "after_first_without": 0.4000000000000001,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "27be9338405382445a7cb01151e084559b98d602",
+      "subject": "start version 3.1.3",
+      "files": [
+        "CHANGES.rst",
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "found": [
+        "CHANGES.rst",
+        "pyproject.toml"
+      ],
+      "baseline_found": [],
+      "after_first": 0.8333333333333334,
+      "after_first_without": 0.6666666666666666,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "d98eb69a354158252854ed4a5c9778e03d089191",
+      "subject": "revert cli test change",
+      "files": [
+        "tests/test_cli.py"
+      ],
+      "found": [
+        "tests/test_cli.py"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "e82db2ca3a22c9614c1987392c9cfaa8c6ce99ad",
+      "subject": "fix provide_automatic_options override",
+      "files": [
+        "CHANGES.rst",
+        "docs/config.rst",
+        "src/flask/sansio/app.py",
+        "tests/test_basic.py",
+        "tests/test_blueprints.py",
+        "tests/test_cli.py",
+        "tests/test_views.py"
+      ],
+      "found": [
+        "CHANGES.rst",
+        "docs/config.rst",
+        "src/flask/sansio/app.py",
+        "tests/test_basic.py",
+        "tests/test_views.py"
+      ],
+      "baseline_found": [
+        "CHANGES.rst",
+        "docs/config.rst",
+        "src/flask/sansio/app.py"
+      ],
+      "after_first": 0.6666666666666666,
+      "after_first_without": 0.6666666666666666,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "663198d7b453ffdbe86d0e0238b1feafde6ce569",
+      "subject": "update dev dependencies",
+      "files": [
+        ".github/workflows/pre-commit.yaml",
+        ".github/workflows/publish.yaml",
+        ".github/workflows/tests.yaml",
+        ".pre-commit-config.yaml",
+        "uv.lock"
+      ],
+      "found": [
+        ".github/workflows/pre-commit.yaml",
+        ".github/workflows/publish.yaml",
+        ".github/workflows/tests.yaml",
+        ".pre-commit-config.yaml",
+        "uv.lock"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "976459f7cb35c8c3abc3a6e6a2728d76d1a0a5f2",
+      "subject": "fix editable werkzeug",
+      "files": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "found": [
+        "pyproject.toml"
+      ],
+      "baseline_found": [],
+      "after_first": 0.5,
+      "after_first_without": 0.5,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "5e621a2801daf95be6d208da9dcc287bb251f63c",
+      "subject": "update domain matching tests for Werkzeug 3.2",
+      "files": [
+        "pyproject.toml",
+        "tests/test_basic.py",
+        "uv.lock"
+      ],
+      "found": [
+        "pyproject.toml",
+        "tests/test_basic.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.5,
+      "after_first_without": 0.6666666666666666,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "3d03098a97ddc6a908aa4a50c2ef7381f8297d0a",
+      "subject": "Abort if the instance folder cannot be created",
+      "files": [
+        "docs/tutorial/factory.rst",
+        "examples/tutorial/flaskr/__init__.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.0,
+      "after_first_without": 0.0,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "ac5664d2281533eacafd64f5cc7d5edcdaccab60",
+      "subject": "document using gevent for async",
+      "files": [
+        "docs/async-await.rst",
+        "docs/deploying/eventlet.rst",
+        "docs/deploying/gevent.rst",
+        "docs/deploying/gunicorn.rst",
+        "docs/deploying/index.rst",
+        "docs/deploying/uwsgi.rst",
+        "docs/index.rst",
+        "docs/installation.rst"
+      ],
+      "found": [
+        "docs/async-await.rst",
+        "docs/deploying/eventlet.rst",
+        "docs/deploying/gevent.rst",
+        "docs/deploying/gunicorn.rst",
+        "docs/deploying/uwsgi.rst"
+      ],
+      "baseline_found": [
+        "docs/async-await.rst",
+        "docs/deploying/eventlet.rst",
+        "docs/deploying/gevent.rst",
+        "docs/deploying/gunicorn.rst",
+        "docs/deploying/uwsgi.rst"
+      ],
+      "after_first": 0.6190476190476191,
+      "after_first_without": 0.5714285714285714,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "0292047b22c82921dcf165322d93a0b988328c2e",
+      "subject": "remove unused ruff check rule",
+      "files": [
+        "pyproject.toml"
+      ],
+      "found": [
+        "pyproject.toml"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "c77a5203438fe772d41f6a47303ad3f57a4efe6d",
+      "subject": "deprecate should_ignore_error",
+      "files": [
+        "CHANGES.rst",
+        "src/flask/app.py",
+        "src/flask/sansio/app.py"
+      ],
+      "found": [
+        "CHANGES.rst",
+        "src/flask/app.py",
+        "src/flask/sansio/app.py"
+      ],
+      "baseline_found": [
+        "src/flask/app.py",
+        "src/flask/sansio/app.py"
+      ],
+      "after_first": 0.6666666666666666,
+      "after_first_without": 1.0,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "9b74a90dd3c47f792734823e8793ac36f38bc4dd",
+      "subject": "fix codespell findings",
+      "files": [
+        ".pre-commit-config.yaml",
+        "docs/appcontext.rst",
+        "docs/quickstart.rst",
+        "docs/templating.rst"
+      ],
+      "found": [
+        ".pre-commit-config.yaml"
+      ],
+      "baseline_found": [],
+      "after_first": 0.2222222222222222,
+      "after_first_without": 0.2222222222222222,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "fe3b215d3ade4db68262dae1a3cdc464a1fc524f",
+      "subject": "Increase required flit_core version to 3.11",
+      "files": [
+        "pyproject.toml"
+      ],
+      "found": [
+        "pyproject.toml"
+      ],
+      "baseline_found": [
+        "pyproject.toml"
+      ],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "3709c4a9a87e6ce8c26dc4a951e1df52ac9ecad0",
+      "subject": "update ruff hook and noqa",
+      "files": [
+        ".pre-commit-config.yaml",
+        "src/flask/app.py",
+        "src/flask/sessions.py"
+      ],
+      "found": [
+        ".pre-commit-config.yaml",
+        "src/flask/app.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.8333333333333334,
+      "after_first_without": 0.6666666666666666,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "709f83f6a32da8cdaec196d7b785ab6827322008",
+      "subject": "pre-commit: Add codespell",
+      "files": [
+        ".pre-commit-config.yaml",
+        "pyproject.toml"
+      ],
+      "found": [
+        ".pre-commit-config.yaml"
+      ],
+      "baseline_found": [
+        ".pre-commit-config.yaml"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 0.5,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "30da640ffe23b6e461fa91d387ffea6b9d9fa847",
+      "subject": "clarify 415 vs 400 errors for request.json (#5827)",
+      "files": [
+        "docs/patterns/javascript.rst"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "eca5fd1dfdc614c2df876cc32018a7d71f84ea82",
+      "subject": "redirect defaults to 303",
+      "files": [
+        "CHANGES.rst",
+        "docs/api.rst",
+        "src/flask/helpers.py",
+        "src/flask/sansio/app.py"
+      ],
+      "found": [
+        "CHANGES.rst",
+        "docs/api.rst",
+        "src/flask/helpers.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.6666666666666666,
+      "after_first_without": 0.6666666666666666,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "64dd0809c2fc732ed30539235232a268f9bd96ac",
+      "subject": "update dev dependencies",
+      "files": [
+        ".github/workflows/pre-commit.yaml",
+        ".github/workflows/publish.yaml",
+        ".github/workflows/tests.yaml",
+        ".pre-commit-config.yaml",
+        "uv.lock"
+      ],
+      "found": [
+        ".github/workflows/pre-commit.yaml",
+        ".github/workflows/publish.yaml",
+        ".github/workflows/tests.yaml",
+        ".pre-commit-config.yaml",
+        "uv.lock"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "97bddc1f61a59522386d36ec37b2b220a01de262",
+      "subject": "update dev dependencies",
+      "files": [
+        ".github/workflows/lock.yaml",
+        ".github/workflows/pre-commit.yaml",
+        ".github/workflows/publish.yaml",
+        ".github/workflows/tests.yaml",
+        ".pre-commit-config.yaml",
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "found": [
+        ".github/workflows/pre-commit.yaml",
+        ".github/workflows/publish.yaml",
+        ".github/workflows/tests.yaml",
+        ".pre-commit-config.yaml",
+        "uv.lock"
+      ],
+      "baseline_found": [],
+      "after_first": 0.888888888888889,
+      "after_first_without": 0.7222222222222222,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "ad68a12645d96fe51558da13e18544ba458d7af0",
+      "subject": "drop experimental 3.13t test env",
+      "files": [
+        ".github/workflows/tests.yaml",
+        "pyproject.toml"
+      ],
+      "found": [
+        ".github/workflows/tests.yaml"
+      ],
+      "baseline_found": [],
+      "after_first": 0.5,
+      "after_first_without": 0.5,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "607d1948b8747776f4a45d5b7c7eaeb57b6b9f80",
+      "subject": "split free threading envs",
+      "files": [
+        ".github/workflows/tests.yaml"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "917000097fc17875104176e2c71318ab25c508c3",
+      "subject": "test py3.14",
+      "files": [
+        ".github/workflows/tests.yaml",
+        "pyproject.toml"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.0,
+      "after_first_without": 0.0,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "da6d075dfde71b2e2a64f39b29ba957d5ffb00b0",
+      "subject": "update dev dependencies",
+      "files": [
+        ".github/workflows/pre-commit.yaml",
+        ".github/workflows/publish.yaml",
+        ".github/workflows/tests.yaml",
+        ".pre-commit-config.yaml",
+        "src/flask/sessions.py",
+        "uv.lock"
+      ],
+      "found": [
+        ".github/workflows/pre-commit.yaml",
+        ".github/workflows/publish.yaml",
+        ".github/workflows/tests.yaml",
+        ".pre-commit-config.yaml",
+        "uv.lock"
+      ],
+      "baseline_found": [],
+      "after_first": 0.8000000000000002,
+      "after_first_without": 0.8000000000000002,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "88a65bb374e87a18816a780dbd4ae69d307aa85c",
+      "subject": "Docs typo/markup fixes (#5829)",
+      "files": [
+        "docs/appcontext.rst",
+        "docs/design.rst"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.0,
+      "after_first_without": 0.0,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "tests/test_basic.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "6a64969009bf1898bd302e6a9633f71942523f7f",
+      "subject": "pass context through dispatch methods",
+      "files": [
+        "CHANGES.rst",
+        "src/flask/app.py",
+        "src/flask/ctx.py",
+        "src/flask/templating.py",
+        "tests/test_reqctx.py",
+        "tests/test_subclassing.py"
+      ],
+      "found": [
+        "CHANGES.rst",
+        "src/flask/app.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.26666666666666666,
+      "after_first_without": 0.26666666666666666,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "dbd4c2882593f6118103120aa96fa9acdf7deedb",
+      "subject": "Changed the static annotated type of select_jinja_autoescape method in src/flask/sansio/app.py",
+      "files": [
+        "src/flask/sansio/app.py"
+      ],
+      "found": [
+        "src/flask/sansio/app.py"
+      ],
+      "baseline_found": [
+        "src/flask/sansio/app.py"
+      ],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "2c1b30d0503cfb064f1cb252e6614a06915a362a",
+      "subject": "release version 3.1.2",
+      "files": [
+        "CHANGES.rst",
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "found": [
+        "CHANGES.rst",
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "baseline_found": [],
+      "after_first": 0.8333333333333334,
+      "after_first_without": 1.0,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "4dd52ca9c768c9b6d04180f0547d6f4b6e34f211",
+      "subject": "Update GitHub Actions workflow for artifact handling",
+      "files": [
+        ".github/workflows/publish.yaml"
+      ],
+      "found": [
+        ".github/workflows/publish.yaml"
+      ],
+      "baseline_found": [
+        ".github/workflows/publish.yaml"
+      ],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "55c62556571ee46a94da174643b50ece06edead4",
+      "subject": "update dev dependencies",
+      "files": [
+        ".github/workflows/pre-commit.yaml",
+        ".github/workflows/publish.yaml",
+        ".github/workflows/tests.yaml",
+        ".pre-commit-config.yaml",
+        "uv.lock"
+      ],
+      "found": [
+        ".github/workflows/pre-commit.yaml",
+        ".github/workflows/publish.yaml",
+        ".github/workflows/tests.yaml",
+        ".pre-commit-config.yaml"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 0.75,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "edebd3704437f19b5b137eaffe97130fe817d144",
+      "subject": "rewrite docs, clean up typing for template decorators",
+      "files": [
+        "docs/templating.rst",
+        "src/flask/sansio/app.py",
+        "src/flask/sansio/blueprints.py"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": 0.3333333333333333,
+      "after_first_without": 0.0,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "daf1510a4bda652ac2cfca03ec5567b03ddf8bf1",
+      "subject": "use template_filter without parens",
+      "files": [
+        "CHANGES.rst",
+        "docs/templating.rst",
+        "src/flask/sansio/app.py",
+        "src/flask/sansio/blueprints.py",
+        "tests/test_blueprints.py",
+        "tests/test_templating.py"
+      ],
+      "found": [
+        "CHANGES.rst",
+        "docs/templating.rst",
+        "src/flask/sansio/app.py",
+        "src/flask/sansio/blueprints.py",
+        "tests/test_blueprints.py",
+        "tests/test_templating.py"
+      ],
+      "baseline_found": [
+        "CHANGES.rst",
+        "docs/templating.rst",
+        "src/flask/sansio/app.py",
+        "src/flask/sansio/blueprints.py",
+        "tests/test_blueprints.py",
+        "tests/test_templating.py"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "d8259eb11900285af9b80b0fa47f841174c054e3",
+      "subject": "use Jinja name consistently",
+      "files": [
+        "CHANGES.rst",
+        "docs/design.rst",
+        "docs/patterns/streaming.rst",
+        "docs/patterns/wtforms.rst",
+        "docs/quickstart.rst",
+        "docs/templating.rst",
+        "docs/web-security.rst",
+        "src/flask/sansio/app.py",
+        "src/flask/templating.py"
+      ],
+      "found": [
+        "CHANGES.rst"
+      ],
+      "baseline_found": [],
+      "after_first": 0.16666666666666666,
+      "after_first_without": 0.08333333333333333,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "9822a0351574790cb66c652fcc396ad7aa2b09d8",
+      "subject": "refactor stream_with_context for async views",
+      "files": [
+        "CHANGES.rst",
+        "src/flask/helpers.py",
+        "tests/test_helpers.py"
+      ],
+      "found": [
+        "CHANGES.rst",
+        "src/flask/helpers.py",
+        "tests/test_helpers.py"
+      ],
+      "baseline_found": [
+        "CHANGES.rst",
+        "src/flask/helpers.py"
+      ],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "b228ca3d87745b746d904a2108429617a814ffda",
+      "subject": "security docs for TRUSTED_HOSTS",
+      "files": [
+        "docs/web-security.rst"
+      ],
+      "found": [
+        "docs/web-security.rst"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "ff64079a516c269f171ababf3d92b86886a62ffd",
+      "subject": "update flask-talisman link",
+      "files": [
+        "docs/web-security.rst"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "d44f1c65239c3e33509224aa1931631243dbfa7f",
+      "subject": "relax type hint for bytes io",
+      "files": [
+        "CHANGES.rst",
+        "src/flask/helpers.py"
+      ],
+      "found": [
+        "CHANGES.rst",
+        "src/flask/helpers.py"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "0f83958247e9eab1c7f62903601dfd5fe10c640f",
+      "subject": "demonstrate escaping with query string",
+      "files": [
+        "docs/quickstart.rst"
+      ],
+      "found": [
+        "docs/quickstart.rst"
+      ],
+      "baseline_found": [
+        "docs/quickstart.rst"
+      ],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "53b8f08218796d95764c5252bccd8a50a173a6fb",
+      "subject": "push preserved contexts in correct order",
+      "files": [
+        "CHANGES.rst",
+        "src/flask/testing.py",
+        "tests/test_testing.py"
+      ],
+      "found": [
+        "CHANGES.rst"
+      ],
+      "baseline_found": [],
+      "after_first": 0.6666666666666666,
+      "after_first_without": 0.3333333333333333,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "5addaf833b2e8c7a616f89dd8ad5a44b07d7c000",
+      "subject": "start version 3.1.2",
+      "files": [
+        "CHANGES.rst",
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "found": [
+        "CHANGES.rst",
+        "pyproject.toml"
+      ],
+      "baseline_found": [],
+      "after_first": 0.6666666666666666,
+      "after_first_without": 0.6666666666666666,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "85cc71046475f9cb3efd17d496356795961249f9",
+      "subject": "svg logo",
+      "files": [
+        "README.md",
+        "docs/_static/flask-horizontal.svg",
+        "docs/_static/flask-icon.svg",
+        "docs/_static/flask-vertical.svg",
+        "docs/conf.py",
+        "docs/index.rst"
+      ],
+      "found": [
+        "README.md",
+        "docs/_static/flask-horizontal.svg",
+        "docs/_static/flask-icon.svg",
+        "docs/_static/flask-vertical.svg",
+        "docs/conf.py",
+        "docs/index.rst"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "f17d9869489aea57d3fa05d5a3f1504fcf8e588c",
+      "subject": "cleanup svg",
+      "files": [
+        "docs/_static/flask-horizontal.svg",
+        "docs/_static/flask-icon.svg",
+        "docs/_static/flask-vertical.svg"
+      ],
+      "found": [
+        "docs/_static/flask-horizontal.svg",
+        "docs/_static/flask-icon.svg",
+        "docs/_static/flask-vertical.svg"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "2b42a803a25e56a3a0e2af939ee5be4dcc3f29c8",
+      "subject": "cleanup svg",
+      "files": [
+        "docs/_static/flask-horizontal.svg",
+        "docs/_static/flask-icon.svg",
+        "docs/_static/flask-vertical.svg"
+      ],
+      "found": [
+        "docs/_static/flask-horizontal.svg",
+        "docs/_static/flask-icon.svg",
+        "docs/_static/flask-vertical.svg"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "a758915893352f5986c6ee101cdf7e3b7a64fa28",
+      "subject": "svg logo",
+      "files": [
+        "README.md",
+        "docs/_static/flask-horizontal.png",
+        "docs/_static/flask-vertical.png",
+        "docs/_static/shortcut-icon.png",
+        "docs/conf.py",
+        "docs/index.rst"
+      ],
+      "found": [
+        "docs/_static/flask-horizontal.png",
+        "docs/conf.py",
+        "docs/index.rst"
+      ],
+      "baseline_found": [],
+      "after_first": 0.6666666666666666,
+      "after_first_without": 0.5333333333333333,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "f04c5e696400badaa52b3450ded53e9091c2078a",
+      "subject": "update dev dependencies",
+      "files": [
+        ".github/workflows/pre-commit.yaml",
+        ".github/workflows/publish.yaml",
+        ".github/workflows/tests.yaml",
+        ".pre-commit-config.yaml",
+        "src/flask/ctx.py",
+        "src/flask/helpers.py",
+        "src/flask/sansio/app.py",
+        "src/flask/sansio/scaffold.py",
+        "src/flask/sessions.py",
+        "src/flask/testing.py",
+        "uv.lock"
+      ],
+      "found": [
+        ".github/workflows/pre-commit.yaml",
+        ".github/workflows/publish.yaml",
+        ".github/workflows/tests.yaml",
+        ".pre-commit-config.yaml",
+        "src/flask/testing.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.4000000000000001,
+      "after_first_without": 0.4000000000000001,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "adeea0070700671230733879846417c80f4e62b1",
+      "subject": "remove slsa provenance",
+      "files": [
+        ".github/workflows/publish.yaml",
+        "pyproject.toml"
+      ],
+      "found": [
+        ".github/workflows/publish.yaml",
+        "pyproject.toml"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "7bf3be8dfa5832ef03a3fd8f07f6736e770440e4",
+      "subject": "Update server.rst",
+      "files": [
+        "docs/server.rst"
+      ],
+      "found": [
+        "docs/server.rst"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "184ec3c5453e1156372085df35e8d922ce7e3559",
+      "subject": "Fix global CONTRIBUTING link",
+      "files": [
+        "docs/contributing.rst"
+      ],
+      "found": [
+        "docs/contributing.rst"
+      ],
+      "baseline_found": [
+        "docs/contributing.rst"
+      ],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "52df9eed45d0b19c588662ed8492d8fbaa0e7098",
+      "subject": "drop end of life python versions",
+      "files": [
+        ".github/workflows/tests.yaml",
+        "CHANGES.rst",
+        "docs/extensiondev.rst",
+        "docs/installation.rst",
+        "pyproject.toml",
+        "src/flask/cli.py",
+        "src/flask/json/provider.py",
+        "src/flask/sansio/app.py",
+        "src/flask/typing.py",
+        "tests/test_cli.py",
+        "uv.lock"
+      ],
+      "found": [
+        ".github/workflows/tests.yaml",
+        "CHANGES.rst",
+        "docs/extensiondev.rst",
+        "docs/installation.rst"
+      ],
+      "baseline_found": [],
+      "after_first": 0.3666666666666667,
+      "after_first_without": 0.3,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "bbaf13333fd00644313488243cfe547b13dcae78",
+      "subject": "fix syntax",
+      "files": [
+        "CHANGES.rst"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "7fff56f5172c48b6f3aedf17ee14ef5c2533dfd1",
+      "subject": "release version 3.1.1",
+      "files": [
+        "CHANGES.rst",
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "found": [
+        "CHANGES.rst",
+        "pyproject.toml"
+      ],
+      "baseline_found": [],
+      "after_first": 0.6666666666666666,
+      "after_first_without": 0.6666666666666666,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "cbb6c36692f7d882e9026597624c0eb38e01f9cb",
+      "subject": "update docs about fallback order",
+      "files": [
+        "docs/config.rst"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "fb54159861708558b5f5658ebdc14709d984361c",
+      "subject": "secret key rotation: fix key list ordering",
+      "files": [
+        "CHANGES.rst",
+        "src/flask/sessions.py",
+        "tests/test_basic.py"
+      ],
+      "found": [
+        "CHANGES.rst",
+        "src/flask/sessions.py",
+        "tests/test_basic.py"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py",
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "hash": "11c45eeba3b5bcf06b84f4e864862f1019a3faa3",
+      "subject": "update dev dependencies",
+      "files": [
+        ".github/workflows/pre-commit.yaml",
+        ".github/workflows/publish.yaml",
+        ".github/workflows/tests.yaml",
+        ".pre-commit-config.yaml",
+        "requirements/build.txt",
+        "requirements/dev.txt",
+        "requirements/docs.txt",
+        "requirements/tests.txt",
+        "requirements/typing.txt",
+        "src/flask/app.py",
+        "tox.ini"
+      ],
+      "found": [
+        ".github/workflows/publish.yaml",
+        ".github/workflows/tests.yaml",
+        ".pre-commit-config.yaml",
+        "requirements/build.txt",
+        "requirements/dev.txt",
+        "requirements/docs.txt",
+        "requirements/tests.txt",
+        "requirements/typing.txt"
+      ],
+      "baseline_found": [],
+      "after_first": 0.8000000000000002,
+      "after_first_without": 0.7333333333333334,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "requirements/dev.txt",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py"
+      ]
+    },
+    {
+      "hash": "410e5ab7ed0ef326fa8b5164a633863f137ffff5",
+      "subject": "Accept `AsyncIterable` for responses",
+      "files": [
+        "CHANGES.rst",
+        "src/flask/typing.py"
+      ],
+      "found": [
+        "CHANGES.rst",
+        "src/flask/typing.py"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "requirements/dev.txt",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py"
+      ]
+    },
+    {
+      "hash": "bfffe87d4c2ea255b9a51432bebb3d28741245c4",
+      "subject": "add ghsa links",
+      "files": [
+        "CHANGES.rst",
+        "docs/conf.py"
+      ],
+      "found": [
+        "docs/conf.py"
+      ],
+      "baseline_found": [],
+      "after_first": 0.5,
+      "after_first_without": 0.5,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "requirements/dev.txt",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py"
+      ]
+    },
+    {
+      "hash": "41ec5760a2c55a099c3a1733fdd36fbb1258a02b",
+      "subject": "remove tests about deprecated pkgutil.get_loader",
+      "files": [
+        "tests/conftest.py",
+        "tests/test_instance_config.py"
+      ],
+      "found": [
+        "tests/conftest.py"
+      ],
+      "baseline_found": [
+        "tests/conftest.py"
+      ],
+      "after_first": 0.5,
+      "after_first_without": 0.5,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "requirements/dev.txt",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py"
+      ]
+    },
+    {
+      "hash": "c94d2a77db0102a7cf8ceec7804f366f180c373f",
+      "subject": "add endpoint name in favicon example",
+      "files": [
+        "docs/patterns/favicon.rst"
+      ],
+      "found": [
+        "docs/patterns/favicon.rst"
+      ],
+      "baseline_found": [
+        "docs/patterns/favicon.rst"
+      ],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "requirements/dev.txt",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py"
+      ]
+    },
+    {
+      "hash": "7d5d1874581209f66ad7bcdfb7f85b2b9a7ca471",
+      "subject": "better type checking during deprecation",
+      "files": [
+        "src/flask/__init__.py"
+      ],
+      "found": [
+        "src/flask/__init__.py"
+      ],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "requirements/dev.txt",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py"
+      ]
+    },
+    {
+      "hash": "2ae36c8dd5c9d24578d9fca85f8c351290d0de04",
+      "subject": "Remove HTTP Public Key Pinning from docs",
+      "files": [
+        "docs/web-security.rst"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "requirements/dev.txt",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py"
+      ]
+    },
+    {
+      "hash": "da600394865c06a4772c433c1a560453dcf4f868",
+      "subject": "Handle help arg by itself the same as no args",
+      "files": [
+        "CHANGES.rst",
+        "src/flask/cli.py"
+      ],
+      "found": [
+        "CHANGES.rst",
+        "src/flask/cli.py"
+      ],
+      "baseline_found": [],
+      "after_first": 1.0,
+      "after_first_without": 1.0,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "requirements/dev.txt",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py"
+      ]
+    },
+    {
+      "hash": "f51a23839aa55aee2f2a9196c344df6eecd854d7",
+      "subject": "fix bash cli syntax error and app name",
+      "files": [
+        "docs/patterns/appfactories.rst"
+      ],
+      "found": [],
+      "baseline_found": [],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "requirements/dev.txt",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py"
+      ]
+    },
+    {
+      "hash": "75a8327cfd6eb912e469a8a613151d7ee50a1c1c",
+      "subject": "Update mongoengine.rst",
+      "files": [
+        "docs/patterns/mongoengine.rst"
+      ],
+      "found": [
+        "docs/patterns/mongoengine.rst"
+      ],
+      "baseline_found": [
+        "docs/patterns/mongoengine.rst"
+      ],
+      "after_first": null,
+      "after_first_without": null,
+      "frequent": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "requirements/dev.txt",
+        "tests/test_basic.py",
+        "src/flask/app.py",
+        "tests/test_helpers.py"
+      ]
+    }
+  ],
+  "repo": "pallets/flask",
+  "revision": "49943b5a94413a530761350f04e896f76e8d620e"
+}
