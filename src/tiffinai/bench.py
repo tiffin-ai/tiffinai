@@ -343,6 +343,19 @@ def load_rule_checks(repo: Repo) -> list[RuleCheck]:
     return checks
 
 
+def live_checks(repo: Repo) -> tuple:
+    """The rules a hook can check while the agent works, for ``Options.checks``: a line that must not be added,
+    and a source change that needs a test. What every new test must contain is only scored afterwards: no
+    kind of rule that the hooks run can say it."""
+    out: list[tuple] = []
+    for r in load_rule_checks(repo):
+        if r.forbid:
+            out.append((r.id, r.says, tuple(r.files), r.forbid.pattern))
+        elif r.needs_new_test:
+            out.append((r.id, r.says, tuple(repo.source), "", tuple(r.files)))
+    return tuple(out)
+
+
 @dataclass
 class ChangedFile:
     text: str  # as the change left it

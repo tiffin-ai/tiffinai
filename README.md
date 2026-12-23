@@ -1,19 +1,21 @@
 # Tiffin AI
 
-**Stop repeating yourself in code reviews.**
+**Your project's rules, checked on every agent edit.**
 
 [![PyPI](https://img.shields.io/pypi/v/tiffinboxai?label=PyPI)](https://pypi.org/project/tiffinboxai/)
 [![CI](https://github.com/tiffin-ai/tiffinai/actions/workflows/ci.yml/badge.svg)](https://github.com/tiffin-ai/tiffinai/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/tiffin-ai/tiffinai/blob/master/LICENSE)
 [![M8ven Score](https://m8ven.ai/badge/mcp/tiffin-ai-tiffinai-c4nvva?v=0f108b9336813ab3d034c3078733ea85)](https://m8ven.ai/mcp/tiffin-ai-tiffinai-c4nvva?s=readme)
 
-Turn a recurring review comment into a rule in your Git repository. Tiffin AI checks the lines a contribution adds and tells the author what to change and why. The same check runs before you push, on pull requests, and inside coding agents: Claude Code sees the finding right after its edit, or before it stops, and can fix it before you review. In Codex, you see the findings at the end of each turn.
+Write a rule once, in one Markdown file in your Git repository. Tiffin AI checks the lines a change adds and says what to change and why. Claude Code sees the finding right after its edit, or before it stops, and can fix it before you review. In Codex, you see the findings at the end of each turn. The same check runs before you push and on pull requests.
 
 The checker uses patterns and commands you approve. It runs without a model, API key or Tiffin AI account.
 
+**Tested on real code:** on 1,027 merged pull requests of 16 well-known projects, against rules those projects wrote for coding agents, it flagged 7: 4 real breaks and 3 false alarms. [What that shows, and what it doesn't](#benchmarks).
+
 **Try it without touching a project:** `uv tool install tiffinai`, then `tiffinai demo`. It builds a throwaway repository in a temporary folder, makes a change that breaks a rule, runs the real checker on it, fixes it and checks again, in a few seconds. It needs Git, and no agent, model, network or setup.
 
-**See it working:** the [example project](https://github.com/tiffin-ai/tiffinai-example) shows a review comment that kept coming back, *use `clock.now()`, not `datetime.now()`*, turned into a rule. Its [demo pull request](https://github.com/tiffin-ai/tiffinai-example/pull/1) repeats the mistake, and the check flags the exact line.
+**See it working:** the [example project](https://github.com/tiffin-ai/tiffinai-example) turns one convention, *use `clock.now()`, not `datetime.now()`*, into a rule. Its [demo pull request](https://github.com/tiffin-ai/tiffinai-example/pull/1) repeats the mistake, and the check flags the exact line.
 
 **Website:** [tiffinai.dev](https://tiffinai.dev) has the docs, every command, answered questions, and a playground where you can try a rule on a change in your browser.
 
@@ -61,7 +63,6 @@ Keep your linter for syntax, types and data flow. Tiffin AI is for the project-s
 
 - **Write a rule without learning the format.** `tiffinai rule add` asks what to stop, where, what to use instead and why, then writes the rule file, checks it like `tiffinai build` does, and replays it on your history. It starts on trial. `tiffinai rule add use-clock` starts from one of nine templates; `tiffinai rule list --templates` lists them.
 - **Rules that live in your repo.** One Markdown file per rule in `.context/rules/`: a regular expression, a command to run, or a file that must change too ("a new model field needs a migration"), with the message to show and *why* it matters. Reviewed and versioned like code.
-- **Find rules in your review comments.** `tiffinai mine` reads your pull requests' review comments and finds the ones that keep coming back, with the evidence: which pull requests, the reviewers' own words, and the files. When the comments name code, such as "use `clock.now()`, not `datetime.now()`", it drafts a rule and replays its pattern on your history. When they say the same thing in other words, such as "missing newline at end of file", it shows them as a theme and says what kind of rule might fit, without making up a pattern. No model is called. See [finding rules in your review comments](https://github.com/tiffin-ai/tiffinai/blob/master/docs/rules.md#finding-rules-in-your-review-comments).
 - **Safe to adopt on day one.**
   - **Replay before you enforce.** `tiffinai replay` runs a rule over recent commits (200 by default) and shows where it would have fired, so you can look for false positives before anyone is blocked. It is optional: nothing requires a replay before a rule blocks. It only shows what the pattern matched in the past; you judge whether those were mistakes.
   - **Only new lines count.** Existing code isn't flagged, only what a change adds. Moving a block or reindenting it doesn't count as new.
@@ -72,15 +73,18 @@ Keep your linter for syntax, types and data flow. Tiffin AI is for the project-s
   - In coding agents: Claude Code hooks show the agent the rules for the files it works on, its mistakes right after it makes them, and what the whole change still lacks before it stops. Codex gets the rules with each prompt and shows you its findings each turn.
 - **Rules a pull request can't weaken.** The Action checks a pull request against the base branch's rules, not the ones it brings. `tiffinai init --codeowner @you` makes you the code owner of `.context/`; with code owner review required on your default branch, no rule changes without your approval.
 - **Works with your existing agent instructions.** `tiffinai init` reads `CLAUDE.md`, `AGENTS.md` and Cursor rules, and gives each agent only what it doesn't already read. `tiffinai import` splits them into rule drafts you can review.
+- **Look for leads in your review comments.** `tiffinai mine` reads your pull requests' review comments and finds the ones that keep coming back, with the evidence: which pull requests, the reviewers' own words, and the files. When the comments name code, such as "use `clock.now()`, not `datetime.now()`", it drafts a rule and replays its pattern on your history. When they say the same thing in other words, such as "missing newline at end of file", it shows them as a theme and says what kind of rule might fit, without making up a pattern. No model is called. Treat what it finds as leads: in [our test on six large projects](https://github.com/tiffin-ai/tiffinai/blob/master/benchmarks/results/famous-projects-2026-12-23/README.md), its drafts caught none of the later comments. See [finding rules in your review comments](https://github.com/tiffin-ai/tiffinai/blob/master/docs/rules.md#finding-rules-in-your-review-comments).
 - **Plays well with other tools.** A rule can run your linter or any script; its findings on lines the change didn't touch are shown but don't block. `tiffinai export` writes rules in Claude, Cursor and `AGENTS.md` formats, so they work without Tiffin AI too.
 - **Safe by default.** Commands that rules run need each person's approval, stored outside the repository. `tiffinai build` scans rule files for secrets and prompt injection, and warns about paths that match no files. A broken rule is reported, never silently skipped. Checks call no model and no server. See [what stays on your computer](#what-stays-on-your-computer).
 - **Made for scripts and CI.** Clear exit codes, `--format json` (with each rule's reason) and `--format github`, and `--fail-if-empty` when "nothing was checked" should fail.
 - **See what agents get wrong.** `tiffinai rework` counts how often agents break your rules and whether they fix it in the same request.
 - **Experiments in `tiffinai labs`.** Token and cost reports, a local dashboard, and an eval harness that replays real changes with and without Tiffin AI.
 
-## Benchmark board
+## Benchmarks
 
-The [public benchmark board](benchmarks/BOARD.md) records reproducible results and their limits. In the initial field test, Tiffin AI's repository map put at least one relevant file in its first eight suggestions for 260 of 300 historical changes across Flask, Express and Chi. The [full methodology and raw results](benchmarks/BOARD.md) include the misses and the comparison baselines. This measures file discovery only. It does not claim token savings, cost reduction or better task completion. A self-contained [HTML board](benchmarks/board.html) is included for the website.
+**The checks.** We ran 21 rules that 16 well-known projects wrote for coding agents on 1,027 of their merged pull requests. Tiffin AI flagged 7, 4 of them real, where a plain text search matches 20. These projects rarely break these rules, so this shows that the checks are quiet on real code, not that they catch much, and it doesn't show that agents do better work with them. The [rules, pull requests, findings and scripts](https://github.com/tiffin-ai/tiffinai/blob/master/benchmarks/results/famous-projects-2026-12-23/README.md) are there to run again.
+
+**The map.** The [public benchmark board](benchmarks/BOARD.md) records reproducible results and their limits. In the initial field test, Tiffin AI's repository map put at least one relevant file in its first eight suggestions for 260 of 300 historical changes across Flask, Express and Chi. The [full methodology and raw results](benchmarks/BOARD.md) include the misses and the comparison baselines. This measures file discovery only. It does not claim token savings, cost reduction or better task completion. A self-contained [HTML board](benchmarks/board.html) is included for the website.
 
 ## Install
 
@@ -165,7 +169,7 @@ Useful options:
 
 **The quickest way:** `tiffinai rule add`. It asks what to stop (a call such as `datetime.now()`, or a regular expression), where, what to use instead, and why; or which file must change too, such as a migration. It shows the rule file before saving it, refuses to overwrite one, and starts it on trial. The rest of this section is what it writes for you.
 
-**Not sure which comment to start with?** Ask your pull requests. `tiffinai mine` reads their review comments and shows the ones that keep coming back. Here it is on made-up comments, shortened:
+**Looking for leads?** Ask your pull requests. `tiffinai mine` reads their review comments and shows the ones that keep coming back. Here it is on made-up comments, shortened:
 
 ```text
 $ tiffinai mine

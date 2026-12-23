@@ -31,7 +31,7 @@ Only rules a script can check are scored, so this is a sample of the rulebook. `
 
 ## Conditions that change one thing
 
-On top of the repository's own instructions, `-c full+checks` adds only the checks: the suite's `rules.yaml` rules are installed as blocking checks, so the hooks stop the agent when an edit breaks one, and Tiffin AI sends no guidance. The same rules score the run afterwards, which is what tells correction during the work apart from scoring after it. `full+minimal` and `full+balanced` add guidance only, with that delivery; `full+map` adds only the starting map; `full+tiffin+checks` adds `balanced` guidance and the checks.
+On top of the repository's own instructions, `-c full+checks` adds only the checks: the suite's `rules.yaml` rules that a hook can check (`forbid` patterns, and `needs_new_test` as a `change` rule) are installed as blocking checks, so the hooks stop the agent when an edit breaks one or its work has no test, and Tiffin AI sends no guidance. `new_tests_have` rules are only scored afterwards, in every condition. The same rules score the run afterwards, which is what tells correction during the work apart from scoring after it. `full+minimal` and `full+balanced` add guidance only, with that delivery; `full+map` adds only the starting map; `full+tiffin+checks` adds `balanced` guidance and the checks.
 
 ### The next run, and what it would cost
 

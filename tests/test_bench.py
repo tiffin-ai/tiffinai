@@ -373,3 +373,41 @@ def test_conditions_change_one_thing_each(upstream, tmp_path):
                      "tool_input": {"file_path": str(copy.root / "shop" / "cart.py"), "content": "def total(items):\n    print(items)\n"}}
             err = io.StringIO()
             assert file_hook(io.StringIO(json.dumps(event)), err, io.StringIO()) == 2 and "bench-no-print" in err.getvalue()
+
+
+def test_a_missing_test_keeps_the_agent_working_with_checks_only(upstream, repo, tmp_path):
+    """A rule about what a change leaves out is a live check too: agents break it more than any line rule."""
+    from tiffinai.hooks import file_hook, prompt_hook, stop_hook
+    from tiffinai.outcome import Task
+
+    write(repo.folder, "rules.yaml", """rules:
+  - {id: no-print, says: "Log, don't print.", files: ["shop/**"], forbid: 'print[(]'}
+  - {id: regression-test, says: A fix must ship with a regression test., files: ["tests/**"], needs_new_test: true}
+  - {id: given-when-then, says: Use given/when/then., files: ["tests/**"], new_tests_have: ['# given']}
+""")
+    checks = bench.live_checks(repo)
+    assert [c[0] for c in checks] == ["no-print", "regression-test"]  # the last is only scored afterwards
+    checks = json.loads(json.dumps(checks))  # as a resumed eval reads them back
+
+    task = Task(git_out(upstream, "rev-parse", "HEAD").strip(), "Fix the cart", "Fix the total in shop/cart.py", ["shop/cart.py"])
+    copy = make_copy(Project(upstream), "HEAD", tmp_path / "copy", external=True)
+    setup = prepare(copy, CONDITIONS["full+checks"], copy.context_dir, task, tmp_path / "m.json", sys.executable, external=True, checks=checks)
+    assert setup.error == ""
+
+    def hook(run, **event) -> tuple[int, str]:
+        err, event = io.StringIO(), {"session_id": "s", "cwd": str(copy.root), **event}
+        return (run(io.StringIO(json.dumps(event)), err, io.StringIO()) if run is not prompt_hook else run(io.StringIO(json.dumps(event)), io.StringIO())), err.getvalue()
+
+    def agent_writes(rel: str, text: str) -> None:
+        write(copy.root, rel, text)
+        code, _ = hook(file_hook, hook_event_name="PostToolUse", tool_name="Write", tool_input={"file_path": str(copy.root / rel), "content": text})
+        assert code == 0
+
+    hook(prompt_hook, hook_event_name="UserPromptSubmit", prompt=task.prompt)
+    agent_writes("shop/cart.py", "def total(items):\n    return sum(items, 0)\n")
+    code, said = hook(stop_hook, hook_event_name="Stop")
+    assert code == 2 and "[bench-regression-test] A fix must ship with a regression test." in said
+
+    agent_writes("tests/test_empty.py", "from shop.cart import total\nassert total([]) == 0\n")
+    hook(prompt_hook, hook_event_name="UserPromptSubmit", prompt="go on")
+    assert hook(stop_hook, hook_event_name="Stop") == (0, "")
