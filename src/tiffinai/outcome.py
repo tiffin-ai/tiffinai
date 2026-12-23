@@ -443,8 +443,9 @@ def write_checks(copy: Project, checks: tuple) -> None:
 
     folder = copy.context_dir / "rules"
     folder.mkdir(parents=True, exist_ok=True)
-    for rule_id, says, files, forbid in checks:
-        meta = {"id": f"bench-{rule_id}", "paths": list(files), "enforce": {"kind": "grep", "pattern": forbid, "message": says}}
+    for rule_id, says, files, forbid, *require in checks:
+        enforce = {"kind": "change", "require": list(require[0])} if require else {"kind": "grep", "pattern": forbid}
+        meta = {"id": f"bench-{rule_id}", "paths": list(files), "enforce": {**enforce, "message": says}}
         (folder / f"bench-{rule_id}.md").write_text(f"---\n{yaml.safe_dump(meta, sort_keys=False)}---\n{says}\n", encoding="utf-8")
 
 
@@ -670,7 +671,8 @@ class Options:
     external: bool = False  # someone else's repo: see ``prepare``
     image: str = ""  # the Docker image that judged the runs, for external repos
     map: bool = False  # Tiffin AI sends its starting map with the prompt
-    # The benchmark's checkable rules, (id, says, files, forbid pattern): conditions with ``enforce`` get them as checks.
+    # The benchmark's checkable rules, (id, says, files, forbid pattern) or, for a rule about what a change leaves out,
+    # (id, says, files, "", files that must change too): conditions with ``enforce`` get them as checks.
     checks: tuple = ()
     claude: str = "claude"
     python: str = sys.executable

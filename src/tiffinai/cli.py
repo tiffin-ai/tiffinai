@@ -1668,7 +1668,7 @@ def bench_run(
             opts = outcome.Options(
                 conditions=tuple(names), repeats=repeat, max_turns=max_turns, model=model, timeout_s=timeout * 60,
                 external=True, image=bench.image_name(repo), map=with_map,
-                checks=tuple((r.id, r.says, tuple(r.files), r.forbid.pattern) for r in bench.load_rule_checks(repo) if r.forbid),
+                checks=bench.live_checks(repo),
             )
             runs = len(tasks) * len(names) * repeat
         plans.append((repo, project, tasks, opts, saved, runs))

@@ -141,7 +141,7 @@ Each recent commit is a task, and its subject line is the prompt. For each task 
 | `tiffin` (default) | Those files removed; instead, your current `.context/` rules, the history learned up to that commit, the hooks and the MCP server |
 | `full+tiffin` | Both |
 | `none` | Neither |
-| `full+checks` | The repo's files, plus Tiffin AI sending no guidance (`enforcement-only`) but checking the benchmark's rules as the agent edits (benchmarks only, from the suite's `rules.yaml`) |
+| `full+checks` | The repo's files, plus Tiffin AI sending no guidance (`enforcement-only`) but checking the benchmark's rules as the agent edits, and before it stops (benchmarks only, from the suite's `rules.yaml`) |
 | `full+minimal`, `full+balanced` | The repo's files, plus Tiffin AI with that delivery, guidance only |
 | `full+map` | The repo's files, plus the starting map and nothing else |
 | `full+tiffin+checks` | The repo's files, plus `balanced` guidance and the checks |
