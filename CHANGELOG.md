@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.13.2
+
+The hooks, `tiffinai check` and the MCP server are unchanged.
 
 - Added a public benchmark board for the repository map, with 300 historical-change results across Flask, Express and Chi, the comparison baselines, raw case records and reproducible commands. The board states that this experiment measures file discovery only and does not establish token savings, cost reduction or task completion.
 - Added a test of the checks on 1,027 merged pull requests of 16 well-known projects, against rules those projects wrote for coding agents: 7 flagged, 4 of them real and 3 false alarms. It also records that rules drafted by `tiffinai mine` caught none of 2,096 later review comments. The pinned pull requests, rules, findings and scripts are in `benchmarks/results/famous-projects-2026-12-23`.
