@@ -1,0 +1,87 @@
+[
+ {
+  "repo": "calcom/cal.com",
+  "rule": "no-as-any",
+  "pull": 29940,
+  "merged": [
+   "packages/lib/getReplyToHeader.test.ts:101"
+  ],
+  "first": [],
+  "verdict": "real",
+  "note": "A new `as any` in a test."
+ },
+ {
+  "repo": "dotnet/runtime",
+  "rule": "is-null",
+  "pull": 139740,
+  "merged": [
+   "src/libraries/System.Diagnostics.PerformanceCounter/src/System/Diagnostics/PerformanceData/CounterSetInstance.cs:41"
+  ],
+  "first": [],
+  "verdict": "real",
+  "note": "A new `!= null`."
+ },
+ {
+  "repo": "dotnet/runtime",
+  "rule": "is-null",
+  "pull": 139685,
+  "merged": [
+   "src/tests/JIT/opt/ValueNumbering/LoopHeaderPhis.cs:148"
+  ],
+  "first": [],
+  "verdict": "real",
+  "note": "A new `== null`, in a test."
+ },
+ {
+  "repo": "dotnet/runtime",
+  "rule": "is-null",
+  "pull": 139625,
+  "merged": [
+   "src/libraries/System.Net.NameResolution/src/System/Net/NameResolutionPal.Unix.cs:124"
+  ],
+  "first": [],
+  "verdict": "real",
+  "note": "A new `!= null`."
+ },
+ {
+  "repo": "oven-sh/bun",
+  "rule": "no-fixed-port",
+  "pull": 50979,
+  "merged": [
+   "test/cli/test/test-changed.test.ts:226",
+   "test/cli/test/test-changed.test.ts:239",
+   "test/cli/test/test-changed.test.ts:240",
+   "test/cli/test/test-changed.test.ts:255",
+   "test/cli/test/test-changed.test.ts:268"
+  ],
+  "first": [
+   "test/cli/test/test-changed.test.ts:226",
+   "test/cli/test/test-changed.test.ts:239",
+   "test/cli/test/test-changed.test.ts:240"
+  ],
+  "verdict": "false alarm",
+  "note": "The number is in a made-up config file the test writes, not a port it listens on."
+ },
+ {
+  "repo": "prisma/prisma",
+  "rule": "no-any",
+  "pull": 31524,
+  "merged": [
+   "packages/2-mongo-family/5-query-builders/orm/src/collection.ts:301"
+  ],
+  "first": [],
+  "verdict": "false alarm",
+  "note": "The word `any` in a comment."
+ },
+ {
+  "repo": "prisma/prisma",
+  "rule": "no-any",
+  "pull": 31483,
+  "merged": [
+   "packages/3-targets/sqlite/9-facade/test/closed-client-members.test.ts:37"
+  ],
+  "first": [],
+  "verdict": "false alarm",
+  "note": "The word `any` in a comment."
+ }
+]

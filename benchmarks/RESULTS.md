@@ -10,7 +10,8 @@ What has been measured, how, and what has not been. Every number here can be run
 | Does the map find the right files? | Measured on Django, DRF and Saleor (100 changes each), and earlier on one TypeScript repository | 53-74% of a change's files in the top 8, against 12-33% for code search. See below |
 | How many tokens does Tiffin AI add? | Measured by `benchmarks/context_overhead.py` on each change to what is sent | Not changed by 0.11.0: no hook or MCP output changed |
 | Do agents finish tasks better with it? | Pilot: Saleor, 5 tasks, 30 Claude Code runs. **Flawed setup, see below** | No difference in outcome. The extra cost it showed came from how the benchmark set Tiffin AI up, not from what `tiffinai init` sends |
-| Do the rules flag the right lines? | Measured on Saleor and Django history | No false alarms on 1,000 commits; the migration rule found 39 of 51 field additions (76%). See below |
+| Do the rules flag the right lines? | Measured on Saleor and Django history, and on merged pull requests of 16 well-known projects | No false alarms on 1,000 commits; the migration rule found 39 of 51 field additions (76%). On 1,027 pull requests, 7 flagged: 4 real, 3 false alarms. See below |
+| Do mined rules catch later review comments? | Measured on 6 well-known projects | No: 0 of 2,096. See below |
 
 ## Hook and command latency
 
@@ -111,6 +112,8 @@ No false alarms, and no true ones either: merged history of well-reviewed projec
 **Catching what was left out.** For the migration rule, the 41 past Saleor commits that added a `models.X(...)` field all came with a migration, and the rule passed them. With their migration files taken out of the change, it flagged all 41, each on the field's line. Measured the other way, from the migrations: 51 commits added a field (`migrations.AddField`), and for 12 of them the rule's pattern saw no field line in `models.py`, because the field used a project class such as `ExternalReferenceField(...)` or was added elsewhere. Recall: 39 of 51, 76%. A project should widen the pattern to its own field classes.
 
 How it was measured: `tiffinai replay <id> -n 300` (or `--pattern`), and a short script over `changes.past_changes` with `checks._change`, on the clones above.
+
+**On well-known projects (2026-12-23).** 21 rules that 16 projects wrote for coding agents, on 1,027 of their merged pull requests that changed files a rule was about: 7 flagged, of which 4 were real and 3 false alarms. A plain search of the added lines matches 20. None was broken in a first commit and put right before the merge. So the checks are quiet on real code, but these projects rarely break these rules, and this doesn't show that the checks catch much. In a second test, rules that `tiffinai mine` drafted from older review comments of 6 projects caught 0 of 2,096 later ones. Method, limits and how to run both again: [results/famous-projects-2026-12-23](results/famous-projects-2026-12-23/README.md).
 
 ## Agent outcomes
 

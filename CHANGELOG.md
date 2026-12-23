@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Added a public benchmark board for the repository map, with 300 historical-change results across Flask, Express and Chi, the comparison baselines, raw case records and reproducible commands. The board states that this experiment measures file discovery only and does not establish token savings, cost reduction or task completion.
+- Added a test of the checks on 1,027 merged pull requests of 16 well-known projects, against rules those projects wrote for coding agents: 7 flagged, 4 of them real and 3 false alarms. It also records that rules drafted by `tiffinai mine` caught none of 2,096 later review comments. The pinned pull requests, rules, findings and scripts are in `benchmarks/results/famous-projects-2026-12-23`.
+- `tiffinai labs bench` with `full+checks` or `full+tiffin+checks` now also enforces the suite's "a change needs a test" rule while the agent works, as a `change` rule checked before it stops. Before, only line patterns were enforced, which the agents in the pilot never broke with the project's own instructions.
 
 ## 0.13.1
 

@@ -1,0 +1,23 @@
+[
+ {"repo": "elastic/kibana", "file": "AGENTS.md", "id": "no-ts-suppress", "anchor": "Never suppress type errors", "paths": ["**/*.ts", "**/*.tsx"], "pattern": "@ts-(ignore|expect-error|nocheck)"},
+ {"repo": "elastic/kibana", "file": "AGENTS.md", "id": "no-lint-disable", "anchor": "Never suppress linting errors", "paths": ["**/*.ts", "**/*.tsx"], "pattern": "(eslint|oxlint)-disable"},
+ {"repo": "vercel/next.js", "file": "AGENTS.md", "id": "no-check-helper", "anchor": "Do NOT use `check()`", "paths": ["test/**"], "pattern": "\\bawait check\\("},
+ {"repo": "calcom/cal.com", "file": "AGENTS.md", "id": "no-as-any", "anchor": "Never use `as any`", "paths": ["**/*.ts", "**/*.tsx"], "pattern": "\\bas any\\b"},
+ {"repo": "oven-sh/bun", "file": "CLAUDE.md", "id": "no-tmpdirsync", "anchor": "tmpdirSync", "paths": ["test/**/*.ts", "test/**/*.tsx", "test/**/*.js"], "pattern": "\\b(tmpdirSync|mkdtempSync)\\("},
+ {"repo": "oven-sh/bun", "file": "CLAUDE.md", "id": "no-fixed-port", "anchor": "Always use `port: 0`", "paths": ["test/**/*.ts", "test/**/*.tsx", "test/**/*.js"], "pattern": "\\bport:\\s*[1-9]\\d{3,}\\b"},
+ {"repo": "home-assistant/core", "file": "AGENTS.md", "id": "no-pragma-no-cover", "anchor": "pragma: no cover", "paths": ["homeassistant/components/**/*.py"], "pattern": "#\\s*pragma: no cover"},
+ {"repo": "prisma/prisma", "file": "AGENTS.md", "id": "no-any", "anchor": "- Never use `any`.", "paths": ["packages/**/*.ts"], "pattern": "(:\\s*any\\b|\\bas any\\b|<any>|\\bany\\[\\])"},
+ {"repo": "prisma/prisma", "file": "AGENTS.md", "id": "no-ts-nocheck", "anchor": "never use `@ts-nocheck`", "paths": ["**/*.ts"], "pattern": "@ts-nocheck"},
+ {"repo": "angular/angular", "file": "AGENTS.md", "id": "no-detect-changes", "anchor": "fixture.detectChanges()", "paths": ["**/*.ts"], "pattern": "\\bfixture\\.detectChanges\\("},
+ {"repo": "pytorch/pytorch", "file": "CLAUDE.md", "id": "no-noqa-s101", "anchor": "never by adding `# noqa: S101`", "paths": ["**/*.py"], "pattern": "noqa:.*\\bS101\\b"},
+ {"repo": "langchain-ai/langchain", "file": "AGENTS.md", "id": "no-double-backticks", "anchor": "double backtick", "paths": ["libs/**/*.py"], "pattern": "(?<!`)``[^`]+``(?!`)"},
+ {"repo": "astral-sh/ruff", "file": "AGENTS.md", "id": "no-test-prefix", "anchor": "Don't prefix tests", "paths": ["crates/**/*.rs"], "pattern": "\\bfn test_\\w+"},
+ {"repo": "ClickHouse/ClickHouse", "file": ".claude/CLAUDE.md", "id": "docs-heading-anchor", "anchor": "every header must include an explicit anchor", "paths": ["docs/**/*.md", "docs/**/*.mdx"], "pattern": "^#{2,6}\\s+(?!.*\\{#[\\w.-]+\\}\\s*$)"},
+ {"repo": "apache/airflow", "file": "AGENTS.md", "id": "no-airflow-exception", "anchor": "Define dedicated exception classes", "paths": ["**/*.py"], "pattern": "\\braise AirflowException\\("},
+ {"repo": "dotnet/runtime", "file": ".github/copilot-instructions.md", "id": "is-null", "anchor": "Always use `is null`", "paths": ["**/*.cs"], "pattern": "[!=]= null\\b"},
+ {"repo": "elastic/elasticsearch", "file": "AGENTS.md", "id": "no-log-concat", "anchor": "Always use parameterized logging", "paths": ["**/*.java"], "pattern": "\\blogger\\.(trace|debug|info|warn|error)\\(\\s*\"[^\"]*\"\\s*\\+\\s*[^\"\\s]"},
+ {"repo": "saleor/saleor", "file": "AGENTS.md", "id": "flat-tests", "anchor": "Declare test suites flat", "paths": ["saleor/**/tests/**"], "pattern": "^class\\s+Test\\w*"},
+ {"repo": "saleor/saleor", "file": "AGENTS.md", "id": "imports-at-top", "anchor": "Use global import statements", "paths": ["saleor/**/*.py"], "pattern": "^\\s+(from\\s+\\S+\\s+import\\s|import\\s+\\w)"},
+ {"repo": "saleor/saleor", "file": "AGENTS.md", "id": "exact-asserts", "anchor": "Assert exact values and counts", "paths": ["saleor/**/tests/**"], "pattern": "^\\s*assert\\s+(not\\s+\\w*errors\\b|len\\(.+\\)\\s*(>|>=)\\s*\\d|.+\\.call_count\\s*(>|>=)\\s*\\d)"},
+ {"repo": "electron/electron", "file": "CLAUDE.md", "id": "no-chai-style", "anchor": "never chai-style", "paths": ["spec/**/*.ts"], "pattern": "\\)\\.to\\.(equal|be|deep|have|not|include|throw|match)\\b"}
+]
