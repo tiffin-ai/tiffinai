@@ -23,9 +23,17 @@ tiffinai init
 
 ## 3. Use the instructions you already have
 
-`init` reads `CLAUDE.md`, `AGENTS.md` and Cursor rules, and gives each agent only what it doesn't already read. Nothing in them becomes a check: they stay guidance. `tiffinai import` splits them into rule files you can edit, and add a check to. See [starting from an existing CLAUDE.md](rules.md#starting-from-an-existing-claudemd).
+`init` reads `CLAUDE.md`, `AGENTS.md` and Cursor rules, and gives each agent only what it doesn't already read. Nothing in them becomes a check by itself: they stay guidance.
 
-## 4. Write your first check
+To get checks from them, ask your agent, in Claude Code, Codex or another one that can run commands:
+
+> Run `tiffinai suggest` and follow it.
+
+It drafts a check for each rule that a check can decide, and `tiffinai suggest` tests the drafts on your last 200 commits. You pick which to keep, and those start on trial. Expect a few: most rules need judgment. See [checks from the rules you already wrote](rules.md#checks-from-the-rules-you-already-wrote).
+
+`tiffinai import` splits them into rule files you can edit, and add a check to. See [starting from an existing CLAUDE.md](rules.md#starting-from-an-existing-claudemd).
+
+## 4. Write a check yourself
 
 ```bash
 tiffinai rule add                 # asks what to stop, where, and why

@@ -6,6 +6,7 @@ import pytest
 from typer.testing import CliRunner
 
 from tiffinai import cli
+from tiffinai.chunk import Chunk
 from tiffinai.cli import app
 from tiffinai.replay import ReplayError, find_rule, pattern_rule, replay
 
@@ -80,3 +81,24 @@ def test_windows_does_not_turn_a_pattern_into_file_names(monkeypatch):
         monkeypatch.setattr("sys.argv", ["tiffinai", command, "src/**/*.py"])
         cli.main()
         assert seen["windows_expand_args"] is expand
+
+
+def test_a_binary_file_counts_for_rules_about_the_change(repo):
+    """`git log --patch` shows no lines of a binary file, only that it differs. A new font still needs its licence."""
+    rule = Chunk(id="fonts-are-logged", body="", source="", paths=["public/**"], enforce={"kind": "change", "require": ["LICENCES.md"]})
+
+    def add(name: bytes | str, data: bytes, message: str, ts: int, **others: str) -> None:
+        path = repo.root / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(data)
+        commit(repo.root, message, others, ts)
+
+    add("public/a and b/public/a.woff2".replace("/public/a", "-a"), b"\0one", "Not logged", 1_800_000_000)
+    add("public/c.woff2", b"\0two", "Logged", 1_800_000_100, **{"LICENCES.md": "c\n"})
+    add("public/c.woff2", b"\0three", "Replaced", 1_800_000_200)
+    (repo.root / "public/c.woff2").unlink()
+    commit(repo.root, "Removed", {}, 1_800_000_300)
+    result = replay(repo, rule)
+    assert [f.subject for f in result.flagged] == ["Replaced", "Not logged"]
+    assert result.flagged[1].hits[0].file == "public/a and b-a.woff2"
+    assert replay(repo, pattern_rule("one", [])).flagged == []  # a rule about no file in particular leaves binary files alone

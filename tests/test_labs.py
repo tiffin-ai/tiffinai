@@ -9,7 +9,7 @@ from typer.testing import CliRunner
 from tiffinai import __version__
 from tiffinai.cli import app
 
-CORE = ["init", "doctor", "check", "replay", "mine", "approve", "build", "export", "import", "map", "rework", "settings", "version", "demo", "rule", "uninstall"]
+CORE = ["init", "doctor", "check", "replay", "mine", "approve", "build", "export", "import", "map", "rework", "settings", "version", "demo", "rule", "suggest", "uninstall"]
 MOVED = ["savings", "report", "overhead", "bench", "eval", "dashboard"]
 LABS_ONLY = ["profile", "route", "providers", "routing", "launch", "session", "engine"]  # new since the move: no old name to keep
 

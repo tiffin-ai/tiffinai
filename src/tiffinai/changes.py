@@ -90,6 +90,16 @@ def _unquote(name: str) -> str:
         return raw
 
 
+def _binary(names: str) -> FileChange:
+    """A binary file in a diff without ``--text``: "/dev/null and b/x", "a/x and /dev/null" or "a/x and b/x". A renamed
+    one has its "rename to" line, so here both names are the same, and " and " inside them does no harm."""
+    if names.startswith("/dev/null and "):
+        return FileChange(_unquote(names[len("/dev/null and ") :])[2:], binary=True, old="")
+    if names.endswith(" and /dev/null"):
+        return FileChange("", binary=True, old=_unquote(names[: -len(" and /dev/null")])[2:])
+    return FileChange(_unquote(names[(len(names) + len(" and ")) // 2 :])[2:], binary=True)
+
+
 def parse_diff(lines: Iterable[str]) -> Iterator[FileChange]:
     """The file changes in a ``--unified=0`` diff. Hunks are read by their line counts, so a line of
     code that looks like a diff header is never taken for one."""
@@ -121,6 +131,8 @@ def parse_diff(lines: Iterable[str]) -> Iterator[FileChange]:
             name = _unquote(line[4:])
             # /dev/null is a deleted file: nothing is added to it, but what it held may have moved.
             change = FileChange("" if name == "/dev/null" else name[2:], old=old)
+        elif hunk is None and change is None and line.startswith("Binary files ") and line.endswith(" differ"):
+            change = _binary(line[len("Binary files ") : -len(" differ")])
         elif change is not None and (m := _HUNK.match(line)):
             out, into = int(m[1] or 1), int(m[3] or 1)
             hunk = Hunk(int(m[2]))

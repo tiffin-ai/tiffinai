@@ -71,6 +71,8 @@ def clean_paths(paths: list[str]) -> list[str]:
             glob = part.strip().replace("\\", "/").removeprefix("./")
             if not glob:
                 continue
+            if glob.startswith("!"):
+                raise DraftError(f"{glob!r}: paths can't leave files out. Name only the files the rule is about.")
             if glob.startswith("/") or re.match(r"[A-Za-z]:", glob) or ".." in glob.split("/"):
                 raise DraftError(f"{part.strip()!r} is not inside the project. Write paths from the project's top folder, such as app/**/*.py.")
             out.append(glob)
@@ -140,9 +142,9 @@ class Checked:
     warnings: list[str]
 
 
-def validate(project: Project, draft: Draft) -> Checked:
+def validate(project: Project, draft: Draft, tracked: list[str] | None = None) -> Checked:
     """The draft as `tiffinai build` would read it, next to the project's other rules. Raises on what would
-    make it a broken rule; returns what is only worth a warning."""
+    make it a broken rule; returns what is only worth a warning. ``tracked``: the project's files, if already listed."""
     if not ID.fullmatch(draft.id):
         raise DraftError(f"{draft.id!r} can't be a rule id: use lowercase letters, digits and dashes, such as use-clock.")
     if not draft.why.strip():
@@ -160,7 +162,7 @@ def validate(project: Project, draft: Draft) -> Checked:
     if (project.root / draft.rel).exists():
         raise DraftError(f"{draft.rel} already exists. Choose another id, or edit that file.")
     existing = rule_files(project)
-    tracked = project.tracked_files()
+    tracked = project.tracked_files() if tracked is None else tracked
     result = inspect_rules({**existing, draft.rel: draft.text().encode("utf-8")}, tracked)
     if draft.rel in result.rejected:
         reason = result.rejected[draft.rel]

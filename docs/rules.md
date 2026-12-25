@@ -56,6 +56,37 @@ In a script, or anywhere without a terminal, it asks nothing: give the answers a
 | `--yes` | Ask nothing, even in a terminal: use the options given, and save |
 | `--replay N` | Replay on N past commits after saving (200 by default; 0 skips it) |
 
+### Checks from the rules you already wrote
+
+Your `CLAUDE.md`, `AGENTS.md`, Cursor or Copilot instructions hold rules, and some of them can be checked. Tiffin AI has no model, so your own agent finds them. Ask it:
+
+> Run `tiffinai suggest` and follow it.
+
+1. `tiffinai suggest` prints what to do: which files to read, what a check can and can't decide, and the format. It is the same for every agent, and is sent only when you ask for it.
+2. The agent writes its drafts to a file that git ignores and runs `tiffinai suggest --drafts FILE`. **Nothing is saved.** For each draft you see what it flags, how many of your last 200 commits it would have flagged, and the lines.
+3. You pick. `tiffinai suggest --drafts FILE --add ID` saves those, on trial: they report, and block nothing.
+
+A draft is refused, with the reason, when:
+
+- its `quote` isn't in the project's instructions word for word, so an agent can't add rules of its own;
+- the check misses its own example of a broken line (`bad`), or flags its example of a good one (`good`);
+- its paths match no file, its id is taken, or another rule checks the same;
+- it would run a command: those are written by hand and allowed with `tiffinai approve`.
+
+| Draft field | |
+| --- | --- |
+| `id`, `quote`, `message` | Required. `quote` is the rule, copied from the instructions |
+| `pattern` or `literal` | What new lines must not contain |
+| `require` | Files that must change too when `paths` do: a `change` rule |
+| `frozen: true` | No new line at all in `paths`, for files nobody edits here. Not for files that a command builds and people commit: a check can't tell a rebuild from an edit |
+| `paths` | Which files it is about. Required, except with `require`. Globs can't leave files out |
+| `bad`, `good` | Lines that break the rule and lines that don't. Required with a `pattern` or `literal` |
+| `why` | Shown with each finding. Default: the quote |
+
+`-n` sets how many past commits to try (0 for none), and `--drafts -` reads the drafts from stdin.
+
+**What to expect.** Most rules need judgment and stay guidance; many are about commands, commits or pull requests, which these checks don't see. Read what the drafts flag in your history before you keep one: a pattern can be right in its two examples and still wrong in your code.
+
 ### Templates
 
 `tiffinai rule add <name>` starts from a template and asks only where it should apply (`--paths` in a script). It always starts on trial. `tiffinai rule list --templates` lists them; `--json` adds each one's example change, the fix and its limits.
