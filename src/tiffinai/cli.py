@@ -235,11 +235,20 @@ def _summary(project: Project) -> None:
     typer.echo("To take it out again: tiffinai uninstall (your rules stay).")
 
 
+def _has_instructions(project: Project) -> bool:
+    from .suggest import instruction_files
+
+    return bool(instruction_files(project))
+
+
 def _next_step(project: Project, rules) -> str:
     if rules.waiting:
         return "rules wait for you to allow their commands: read them, then run `tiffinai approve`."
     if rules.checks:
         return "run `tiffinai check` before you push, and add the GitHub Action to check pull requests."
+    if _has_instructions(project):
+        return ('ask your agent: "Run `tiffinai suggest` and follow it." It drafts checks from the rules you already wrote, '
+                "and you pick which to keep.\nExpect a few: most rules need judgment, and stay guidance.")
     try:
         github_repo(project)
         return "run `tiffinai mine` to find review comments that keep coming back (it reads GitHub through `gh`)."
@@ -514,6 +523,8 @@ def check(
     else:
         typer.secho(contribution.to_text(report), fg="red" if report.failed else None if report.nothing or report.result.elsewhere else "green")
         if not report.plan.enforced:
+            if _has_instructions(project):
+                typer.echo('Your instructions are guidance until a rule has a check. Ask your agent: "Run `tiffinai suggest` and follow it."')
             typer.echo("Try: tiffinai demo (see a rule work), or tiffinai rule add (write your first check).")
     if report.failed:
         raise typer.Exit(1)
@@ -780,6 +791,42 @@ def rule_list(
                    "  tiffinai rule add     # write one, step by step\n  tiffinai rule list --templates")
     elif not any(c.enforced for c in rules):
         typer.echo("\nNone of these is checked: they guide agents only. Add a check with: tiffinai rule add")
+        if _has_instructions(project):
+            typer.echo('Or ask your agent: "Run `tiffinai suggest` and follow it."')
+
+
+@app.command("suggest")
+def suggest_cmd(
+    drafts: Optional[str] = typer.Option(None, "--drafts", help="Test the drafts in this JSON file ('-' reads them from stdin). Saves nothing."),
+    add: List[str] = typer.Option([], "--add", help="With --drafts: save the draft with this id, on trial (repeatable)."),
+    n: int = typer.Option(200, "-n", min=0, help="With --drafts: how many past commits to try them on; 0 for none."),
+) -> None:
+    """Turn the rules in your CLAUDE.md or AGENTS.md into checks: your agent drafts them, you pick. Ask it to run this."""
+    from .suggest import SuggestError, brief, instruction_files, render, test_drafts
+    from .suggest import add as add_drafts
+
+    project = _project()
+    try:
+        if drafts is None:
+            if add:
+                raise SuggestError("--add goes with --drafts, the file with the drafts.")
+            if not (files := instruction_files(project)):
+                typer.echo("This project has no instructions for agents (CLAUDE.md, AGENTS.md, Cursor or Copilot rules) to take rules from.\n"
+                           "Write a check with: tiffinai rule add")
+                return
+            typer.echo(brief(project, files))
+            return
+        text = sys.stdin.read() if drafts == "-" else Path(drafts).read_text(encoding="utf-8-sig")
+        if not add:
+            typer.echo(render(test_drafts(project, text, n), drafts))
+            return
+        for path in add_drafts(project, text, add):
+            typer.secho(f"Saved {project.rel(path)}, on trial: it reports and blocks nothing.", fg="green")
+    except (SuggestError, RuntimeError, OSError, UnicodeDecodeError) as error:
+        typer.secho(str(error), fg="red", err=True)
+        raise typer.Exit(2) from None
+    typer.echo("Next: read the files and commit them. `tiffinai check` now checks what each change adds. "
+               "Take `mode: trial` out of a file when you trust its rule.")
 
 
 def _draft_from_answers(ask, kind, literal, pattern, paths, require, instead, message, why, description, text):

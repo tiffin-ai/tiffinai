@@ -62,6 +62,7 @@ Keep your linter for syntax, types and data flow. Tiffin AI is for the project-s
 ## What you get
 
 - **Write a rule without learning the format.** `tiffinai rule add` asks what to stop, where, what to use instead and why, then writes the rule file, checks it like `tiffinai build` does, and replays it on your history. It starts on trial. `tiffinai rule add use-clock` starts from one of nine templates; `tiffinai rule list --templates` lists them.
+- **Start from the rules you already wrote.** Ask your agent: "Run `tiffinai suggest` and follow it." It reads your `CLAUDE.md` or `AGENTS.md` and drafts a check for each rule that a check can decide. Tiffin AI tests every draft on its own examples and on your last 200 commits, and you pick which to keep. Expect a few: most rules need judgment, and stay guidance.
 - **Rules that live in your repo.** One Markdown file per rule in `.context/rules/`: a regular expression, a command to run, or a file that must change too ("a new model field needs a migration"), with the message to show and *why* it matters. Reviewed and versioned like code.
 - **Safe to adopt on day one.**
   - **Replay before you enforce.** `tiffinai replay` runs a rule over recent commits (200 by default) and shows where it would have fired, so you can look for false positives before anyone is blocked. It is optional: nothing requires a replay before a rule blocks. It only shows what the pattern matched in the past; you judge whether those were mistakes.
@@ -108,7 +109,8 @@ tiffinai demo                        # see it work on a throwaway project; nothi
 cd your-project
 tiffinai init --dry-run              # which files init would create or change
 tiffinai init                        # set up rules, Claude Code and Codex; says what is checked
-tiffinai rule add                    # write your first rule, step by step (or: tiffinai mine)
+tiffinai suggest                     # for your agent: it drafts checks from your CLAUDE.md or AGENTS.md
+tiffinai rule add                    # or write a rule yourself, step by step
 tiffinai check                       # check what your branch adds
 tiffinai doctor                      # later: is everything still set up right?
 ```
@@ -311,7 +313,7 @@ Tiffin AI can't make an agent follow a rule. It sends the rules and reports what
 
 **Automatic refresh.** Hooks and MCP also read the project's own instruction files, such as `CLAUDE.md`, `AGENTS.md` and Cursor rules, and follow their changes, branch switches included. Each agent gets only what it doesn't read itself: Codex gets `CLAUDE.md`, Claude Code an `AGENTS.md` that its `CLAUDE.md` doesn't include, and both get Cursor's rules. The files themselves and anything you imported by hand stay as they are. See [agent setup](https://github.com/tiffin-ai/tiffinai/blob/master/docs/agents.md) for setup options and scope.
 
-Imported instructions guide agents; they do not become executable checks. To report or block a violation, add a rule with a supported `enforce` check. Use linters, Semgrep and tests for checks that need syntax, data flow or runtime behavior, and keep human review for judgment calls.
+Imported instructions guide agents; they do not become executable checks by themselves. To report or block a violation, add a rule with a supported `enforce` check, or ask your agent to run `tiffinai suggest`, which drafts them. Use linters, Semgrep and tests for checks that need syntax, data flow or runtime behavior, and keep human review for judgment calls.
 
 **Starting map.** `tiffinai map "<task>"` shows the files most likely to matter for a task, and why. It learns which files change together from your Git history, in a local index with no model or embeddings. During a session it follows the agent's edits and leaves out files the agent already has. For a vague prompt such as "continue with my tickets" it adds nothing rather than guess. Agents can get it with their prompt; turn that on or off with `tiffinai settings`. How much guidance the hooks send by themselves is a setting too, from `legacy` (the default) through `balanced` and `minimal` to `enforcement-only`, which sends none and still runs every check ([how much is sent](docs/agents.md#how-much-is-sent)).
 

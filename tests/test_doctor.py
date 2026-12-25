@@ -31,7 +31,11 @@ def test_init_says_when_nothing_is_checked_yet(repo, monkeypatch):
     assert "Tiffin AI is ready." in result.output
     assert "none yet: agents get your instructions as guidance, but nothing is checked" in result.output
     assert "from your instruction files" in result.output and "indexed" not in result.output
-    assert "Next: write your first check" in result.output  # no GitHub remote: mining can't help yet
+    assert "Next: ask your agent: \"Run `tiffinai suggest` and follow it.\"" in result.output
+
+
+def test_init_without_instructions_suggests_a_first_check(repo, monkeypatch):
+    assert "Next: write your first check" in run(repo, monkeypatch, "init").output  # no GitHub remote: mining can't help yet
     git(repo.root, "remote", "add", "origin", "https://github.com/example/app.git")
     assert "Next: run `tiffinai mine`" in run(repo, monkeypatch, "init").output
 

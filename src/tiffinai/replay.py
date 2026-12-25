@@ -12,7 +12,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from .approval import visible
-from .changes import past_changes, whole_file
+from .changes import PastChange, past_changes, whole_file
 from .checks import new_hits, rule_problems, satisfied, seen_by, targets, triggered
 from .chunk import WHOLE_KINDS, Chunk, ChunkError, parse_chunk
 from .project import Project
@@ -110,7 +110,27 @@ def pattern_rule(pattern: str, paths: list[str]) -> Chunk:
     return Chunk(id="this pattern", body="", source="", paths=paths, enforce={"kind": "grep", "pattern": pattern})
 
 
-def replay(project: Project, rule: Chunk, n: int = 200, rev: str = "HEAD") -> Replay:
+def in_code_now(project: Project, rules: list[Chunk], tracked: list[str] | None = None) -> dict[str, tuple[int, int]]:
+    """How many lines, in how many files, each `grep` rule matches in the code as it is. Each file is read once for all of them."""
+    out = {rule.id: (0, 0) for rule in rules}
+    patterns = [(rule, re.compile(str((rule.enforce or {})["pattern"]))) for rule in rules]
+    for name in project.tracked_files() if tracked is None else tracked:
+        about = [(rule, pattern) for rule, pattern in patterns if not rule.paths or any_glob(name, rule.paths)]
+        if not about or not (now := whole_file(project, name)):
+            continue
+        for rule, pattern in about:
+            if targets(rule, [now]) and (found := sum(1 for _, line in now.added() if pattern.search(line))):
+                lines, files = out[rule.id]
+                out[rule.id] = lines + found, files + 1
+    return out
+
+
+def replay(
+    project: Project, rule: Chunk, n: int = 200, rev: str = "HEAD",
+    past: list[PastChange] | None = None, now: tuple[int, int] | None = None,
+) -> Replay:
+    """The rule against the last ``n`` commits. ``past``: those commits, and ``now``: what `in_code_now` found, when
+    they were read already together with other rules."""
     if not rule.enforced:
         raise ReplayError(f"[{rule.id}] has no `enforce` check, so there is nothing to replay.")
     if problems := rule_problems(rule):
@@ -118,33 +138,27 @@ def replay(project: Project, rule: Chunk, n: int = 200, rev: str = "HEAD") -> Re
     if rule.command:
         raise ReplayError(f"[{rule.id}] runs a command. Only `grep` and `change` rules can be replayed: they just read the history.")
     if rule.kind in WHOLE_KINDS:
-        return _replay_whole(project, rule, n, rev)
+        return _replay_whole(project, rule, n, rev, past)
     pattern = re.compile(str((rule.enforce or {})["pattern"]))
     out = Replay(rule.id, n, 0, 0)
-    for past in past_changes(project, n, rev):
+    for old in past_changes(project, n, rev) if past is None else past:
         out.commits += 1
-        about = targets(rule, past.files)
+        about = targets(rule, old.files)
         out.relevant += bool(about)
-        hits = [Hit(c.path, line, m.string) for c, line, m in new_hits(pattern, seen_by(rule, past.files))] if about else []
+        hits = [Hit(c.path, line, m.string) for c, line, m in new_hits(pattern, seen_by(rule, old.files))] if about else []
         if hits:
-            out.flagged.append(Flagged(past.commit, past.day, past.subject, hits))
-    for name in project.tracked_files():
-        if rule.paths and not any_glob(name, rule.paths):
-            continue
-        now = whole_file(project, name)
-        matches = sum(1 for _, line in now.added() if pattern.search(line)) if now and targets(rule, [now]) else 0
-        out.today += matches
-        out.today_files += bool(matches)
+            out.flagged.append(Flagged(old.commit, old.day, old.subject, hits))
+    out.today, out.today_files = in_code_now(project, [rule])[rule.id] if now is None else now
     return out
 
 
-def _replay_whole(project: Project, rule: Chunk, n: int, rev: str) -> Replay:
+def _replay_whole(project: Project, rule: Chunk, n: int, rev: str, past: list[PastChange] | None = None) -> Replay:
     """A `change` rule against past commits: each commit as a change of its own."""
     out = Replay(rule.id, n, 0, 0, whole=True)
     wanted = ", ".join(rule.requires)
-    for past in past_changes(project, n, rev):
+    for old in past_changes(project, n, rev) if past is None else past:
         out.commits += 1
-        out.relevant += bool(targets(rule, past.files))
-        if (where := triggered(rule, past.files)) and not satisfied(rule, past.files):
-            out.flagged.append(Flagged(past.commit, past.day, past.subject, [Hit(where[0], where[1] or 0, f"no change to {wanted}")]))
+        out.relevant += bool(targets(rule, old.files))
+        if (where := triggered(rule, old.files)) and not satisfied(rule, old.files):
+            out.flagged.append(Flagged(old.commit, old.day, old.subject, [Hit(where[0], where[1] or 0, f"no change to {wanted}")]))
     return out

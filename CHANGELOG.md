@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.14.0
+
+What the hooks and the MCP server send is unchanged.
+
+- `tiffinai suggest` turns the rules in your `CLAUDE.md`, `AGENTS.md`, Cursor or Copilot instructions into checks. Your own agent drafts them (ask it: "Run `tiffinai suggest` and follow it"), so it needs no API key. `--drafts FILE` tests every draft and saves nothing: the rule must be in the instructions word for word, the check must catch its own example of a broken line and leave a good one alone, and you see which of the last 200 commits it would have flagged. `--add ID` saves the ones you pick, on trial.
+- `tiffinai init`, `check`, `rule list` and `doctor` point to it when the project has instructions and no rule has a check. Before, `init` on a project with a `CLAUDE.md` left nothing checked, and `check` could only say so.
+- `tiffinai replay` notices binary files in past commits, such as a new font for a rule that asks for a licence entry. `tiffinai check` already did.
+- `tiffinai rule add` refuses a path that starts with `!`. Before, it was saved and left nothing out.
+
 ## 0.13.2
 
 The hooks, `tiffinai check` and the MCP server are unchanged.
