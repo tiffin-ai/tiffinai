@@ -1,7 +1,7 @@
 [project]
 # PyPI name ("tiffinai" was not available); the command and the import package are still `tiffinai`.
 name = "tiffinboxai"
-version = "0.13.2"
+version = "0.14.0"
 description = "Your project's rules, checked on every agent edit, before you push and on pull requests. One Markdown file per rule."
 readme = "README.md"
 license = "Apache-2.0"
