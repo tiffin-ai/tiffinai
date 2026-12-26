@@ -20,6 +20,7 @@ async function one(name, vscodeExecutablePath) {
   const result = path.join(p.base, "result.json");
   const started = Date.now();
   let failed = "";
+  // Without CI's own variables: there nobody can have said yes to a rule's command, so none ever runs. Here someone did.
   if (p.outside) {
     const checks = await restricted(p, vscodeExecutablePath);
     clean(p);
@@ -31,7 +32,8 @@ async function one(name, vscodeExecutablePath) {
       extensionDevelopmentPath: path.resolve(__dirname, ".."),
       extensionTestsPath: path.resolve(__dirname, "..", "out", "test", "integration.js"),
       launchArgs: [...(p.open ? [p.open] : []), `--user-data-dir=${p.profile}`, `--extensions-dir=${path.join(p.base, "x")}`, "--disable-extensions", "--skip-welcome", "--skip-release-notes", "--disable-gpu", "--disable-workspace-trust"],
-      extensionTestsEnv: { TIFFINAI_SCENARIO: name, TIFFINAI_TEST_OUT: result, TIFFINAI_TEST_EXE: p.executable, HOME: p.home, USERPROFILE: p.home, ELECTRON_RUN_AS_NODE: undefined },
+      extensionTestsEnv: { TIFFINAI_SCENARIO: name, TIFFINAI_TEST_OUT: result, TIFFINAI_TEST_EXE: p.executable, HOME: p.home, USERPROFILE: p.home, ELECTRON_RUN_AS_NODE: undefined,
+        CI: undefined, GITHUB_ACTIONS: undefined },
     });
   } catch (error) {
     failed = String(error.message ?? error);

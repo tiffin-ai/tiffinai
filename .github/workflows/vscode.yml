@@ -48,7 +48,11 @@ jobs:
       - run: uv sync --locked
         working-directory: .
       - run: npm ci --ignore-scripts
+      - name: The oldest tiffinai the extension works with, for the scenario "older"
+        run: |
+          uv venv "$RUNNER_TEMP/old"
+          uv pip install --python "$RUNNER_TEMP/old/bin/python" tiffinboxai==0.12.0
       - name: Every scenario, with the engine of this commit
-        run: xvfb-run -a npm run test:integration
+        run: TIFFINAI_OLD_EXE="$RUNNER_TEMP/old/bin/tiffinai" xvfb-run -a npm run test:integration
         env:
           VSCODE_VERSION: ${{ matrix.vscode }}

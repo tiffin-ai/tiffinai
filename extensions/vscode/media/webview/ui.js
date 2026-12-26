@@ -113,10 +113,11 @@ function later(run, ms) {
 
 /** Listen to the extension: one handler for each type of message. Says that the page is ready. @param {Record<string, (m: any) => void>} handlers */
 function listen(handlers) {
+  const known = new Map(Object.entries(handlers)); // a Map has no names of its own, as an object does ("constructor")
   window.addEventListener("message", (event) => {
-    const m = event.data || {};
+    const m = event.data || {}, handler = known.get(m.type);
     if (m.type === "copied") announce("Copied");
-    else if (typeof m.type === "string" && Object.prototype.hasOwnProperty.call(handlers, m.type)) handlers[m.type](m);
+    else if (typeof handler === "function") handler(m);
   });
   ask("ready");
 }

@@ -12,9 +12,8 @@ test("a page loads nothing from elsewhere and runs only its own scripts", () => 
   const rules = Object.fromEntries(csp.split(";").filter((r) => r.trim()).map((r) => { const [name, ...values] = r.trim().split(/\s+/); return [name, values.join(" ")]; }));
   const nonce = /nonce="([0-9a-f]{32})"/.exec(page)![1];
   assert.deepEqual(rules, { "default-src": "'none'", "style-src": SOURCE, "script-src": `'nonce-${nonce}'`, "img-src": SOURCE, "base-uri": "'none'", "form-action": "'none'" });
-  const scripts = page.match(/<script[^>]*>[^<]*<\/script>/g)!;
-  assert.equal(scripts.length, 2);
-  for (const s of scripts) assert.match(s, new RegExp(`^<script nonce="${nonce}" src="${SOURCE.replace(/[.*]/g, "\\$&")}/media/(ui|page)\\.js"></script>$`));
+  const scripts = page.split("\n").filter((line) => line.toLowerCase().includes("<script")).join("\n");
+  assert.equal(scripts, ["ui", "page"].map((name) => `<script nonce="${nonce}" src="${SOURCE}/media/${name}.js"></script>`).join("\n").concat("</body></html>"));
   assert.doesNotMatch(page, /\son\w+=|style=|javascript:/i);
   assert.notEqual(/nonce="(\w+)"/.exec(html("Project Health"))![1], nonce, "each page has its own nonce");
 });
