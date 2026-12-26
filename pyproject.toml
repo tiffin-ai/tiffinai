@@ -1,14 +1,14 @@
 [project]
 # PyPI name ("tiffinai" was not available); the command and the import package are still `tiffinai`.
 name = "tiffinboxai"
-version = "0.15.0"
+version = "0.15.1"
 description = "Your project's rules, checked on every agent edit, before you push and on pull requests. One Markdown file per rule."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.10"
 authors = [{ name = "Shehroz Asmat" }]
-keywords = ["code-review", "contributing", "open-source", "project-rules", "lint", "git", "github-actions", "coding-agents", "mcp"]
+keywords = ["tiffinai", "tiffin-ai", "code-review", "contributing", "open-source", "project-rules", "lint", "git", "github-actions", "coding-agents", "claude-code", "claude-md", "codex", "agents-md", "cursor", "mcp"]
 classifiers = [
     "Development Status :: 2 - Pre-Alpha",
     "Environment :: Console",
@@ -30,6 +30,8 @@ Repository = "https://github.com/tiffin-ai/tiffinai"
 
 [project.scripts]
 tiffinai = "tiffinai.main:main"
+# The package's own name too: `uvx tiffinboxai` runs the command named like the package.
+tiffinboxai = "tiffinai.main:main"
 
 [build-system]
 requires = ["hatchling>=1.26"]
