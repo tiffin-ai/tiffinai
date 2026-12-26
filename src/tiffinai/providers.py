@@ -7,9 +7,10 @@ subscription or an API key) is never guessed: Tiffin AI can't see it, so it is "
 
 from __future__ import annotations
 
-import shutil
 import subprocess
 from dataclasses import dataclass, field
+
+from .project import program
 
 VERIFIED, DOCUMENTED, UNKNOWN = "verified", "documented", "unknown"
 _ON = "read 2026-12-19"
@@ -90,7 +91,7 @@ def _version(path: str) -> str | None:
     return first[0][:80] if out.returncode == 0 and first else None
 
 
-def detect(known: tuple[Known, ...] = KNOWN, which=shutil.which, version=_version) -> list[Found]:
+def detect(known: tuple[Known, ...] = KNOWN, which=program, version=_version) -> list[Found]:
     """Each known agent, whether it is on the PATH, and its version. Runs `<agent> --version` and nothing else."""
     found = []
     for k in known:

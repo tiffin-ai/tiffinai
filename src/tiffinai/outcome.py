@@ -58,7 +58,7 @@ from .importer import INSTRUCTION_FILES, _rules_dir_at, apply_import, plan_impor
 from .index import Index
 from .install import FILE_TOOLS as HOOKED_TOOLS
 from .install import add_hook, merge_json
-from .project import CACHE_DIR, CONTEXT_DIR, CONTEXT_HEADER, Project, run_git
+from .project import CACHE_DIR, CONTEXT_DIR, CONTEXT_HEADER, Project, program, run_git
 from .report import analyse
 from .route import build_context
 from .route import DELIVERIES
@@ -465,7 +465,7 @@ Runner = Callable[[list[str], str, Path, float], RawRun]
 
 
 def find_claude(name: str) -> str | None:
-    return shutil.which(name)
+    return program(name)
 
 
 def claude_command(

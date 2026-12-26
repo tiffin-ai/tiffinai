@@ -65,4 +65,4 @@ git fetch origin main
 uvx --from tiffinboxai==0.12.0 tiffinai check --base origin/main --rules-from base
 ```
 
-`--format json` prints the result for other tools. Each entry in `violations` and `on_unchanged_lines` has the rule's `rule_id`, `file`, `line` and `message`, its `why`: the reason the rule exists, or `null` if the rule gives none, and its `owner`, or `null`. The summary page names a rule's owner next to its findings. `--allow-commands` works only where the `CI` environment variable is set.
+`--format json` prints the result for other tools. Each entry in `violations` and `on_unchanged_lines` has the rule's `rule_id`, `file`, `line` and `message`, its `why`: the reason the rule exists, or `null` if the rule gives none, and its `owner`, or `null`. `outcome` says in one word what came of the check; only `passed` is a success. `unchecked` lists the rules that could not be judged, with the reason. Each finding also has the rule's `kind`, and its `fix` or `null`. See [a report](engine.md#a-report). The summary page names a rule's owner next to its findings. `--allow-commands` works only where the `CI` environment variable is set.

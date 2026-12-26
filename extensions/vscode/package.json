@@ -1,8 +1,8 @@
 {
   "name": "tiffinai",
   "displayName": "Tiffin AI",
-  "description": "Your project's rules in the editor: checks on the lines you add, the context agents get, and which model a task needs. Runs the tiffinai command on your computer.",
-  "version": "0.2.1",
+  "description": "Catch repeated coding mistakes before code review. Turns your project's conventions into checks that run as you work, on the lines you add. Local, no account, no API key.",
+  "version": "0.4.0",
   "publisher": "tiffin-ai",
   "license": "Apache-2.0",
   "icon": "media/icon.png",
@@ -16,12 +16,17 @@
   },
   "categories": [
     "Linters",
+    "Testing",
     "AI",
     "Other"
   ],
   "keywords": [
     "code review",
     "rules",
+    "conventions",
+    "lint",
+    "linter",
+    "team standards",
     "claude code",
     "codex",
     "agents"
@@ -32,10 +37,16 @@
   ],
   "capabilities": {
     "untrustedWorkspaces": {
-      "supported": false,
-      "description": "Tiffin AI runs the tiffinai command in your project, so it waits until you trust the folder."
+      "supported": "limited",
+      "restrictedConfigurations": [
+        "tiffinai.executable"
+      ],
+      "description": "Tiffin AI runs the tiffinai command in your project, so nothing is checked until you trust the folder."
     },
-    "virtualWorkspaces": false
+    "virtualWorkspaces": {
+      "supported": "limited",
+      "description": "Tiffin AI checks files on disk with a command on your computer."
+    }
   },
   "contributes": {
     "viewsContainers": {
@@ -50,32 +61,374 @@
     "views": {
       "tiffinai": [
         {
+          "id": "tiffinai.overview",
+          "name": "Overview",
+          "icon": "media/mark.svg",
+          "contextualTitle": "Tiffin AI"
+        },
+        {
+          "id": "tiffinai.findings",
+          "name": "Findings",
+          "when": "tiffinai.showProject",
+          "icon": "media/mark.svg",
+          "contextualTitle": "Tiffin AI"
+        },
+        {
           "id": "tiffinai.rules",
-          "name": "Project rules"
+          "name": "Project Rules",
+          "when": "tiffinai.showProject",
+          "icon": "media/mark.svg",
+          "contextualTitle": "Tiffin AI"
+        },
+        {
+          "id": "tiffinai.insights",
+          "name": "Insights",
+          "when": "tiffinai.showProject",
+          "visibility": "collapsed",
+          "icon": "media/mark.svg",
+          "contextualTitle": "Tiffin AI"
         },
         {
           "type": "webview",
           "id": "tiffinai.session",
-          "name": "Agent session"
+          "name": "Agent Session (Experimental)",
+          "when": "config.tiffinai.agentSession && tiffinai.showProject",
+          "visibility": "collapsed",
+          "icon": "media/mark.svg",
+          "contextualTitle": "Tiffin AI"
         }
       ]
     },
     "viewsWelcome": [
       {
+        "view": "tiffinai.overview",
+        "when": "tiffinai.state == noFolder && tiffinai.cliFound",
+        "contents": "Catch repeated coding mistakes before code review.\nTiffin AI turns your project's conventions into checks that run as you work. Open a folder to use it, or see it work on an example first.\n[Try a Demo](command:tiffinai.demo)\n[Open Folder](command:vscode.openFolder)\n[Get Started](command:tiffinai.getStarted)"
+      },
+      {
+        "view": "tiffinai.overview",
+        "when": "tiffinai.state == noFolder && !tiffinai.cliFound",
+        "contents": "Catch repeated coding mistakes before code review.\nTiffin AI turns your project's conventions into checks that run as you work. They run on your computer, in the tiffinai command, which was not found.\n[Install tiffinai…](command:tiffinai.install)\n[Open Folder](command:vscode.openFolder)\n[Get Started](command:tiffinai.getStarted)"
+      },
+      {
+        "view": "tiffinai.overview",
+        "when": "tiffinai.state == virtual",
+        "contents": "Tiffin AI checks files on disk with a command on your computer, so it can't work in this virtual workspace. Clone the repository and open the folder.\n[Open Documentation](command:tiffinai.openDocs)"
+      },
+      {
+        "view": "tiffinai.overview",
+        "when": "tiffinai.state == untrusted",
+        "contents": "Tiffin AI runs the tiffinai command in your project, so nothing is checked until you trust this folder. No command of the project runs without your approval, also after that.\n[Manage Workspace Trust](command:workbench.trust.manage)"
+      },
+      {
+        "view": "tiffinai.overview",
+        "when": "tiffinai.state == noCli",
+        "contents": "Catch repeated coding mistakes before code review.\nTiffin AI's checks run on your computer, in the tiffinai command. It was not found. It is free, needs Python 3.10 or later (uv brings its own), and nothing is installed until you say so.\n[Install tiffinai…](command:tiffinai.install)\n[Look Again](command:tiffinai.retry)\nInstalled somewhere else? [Set its path](command:tiffinai.openSettings). [Troubleshooting](command:tiffinai.openTroubleshooting)"
+      },
+      {
+        "view": "tiffinai.overview",
+        "when": "tiffinai.state == incompatible",
+        "contents": "The tiffinai command on this computer is too old for this extension, which needs 0.12 or later.\n[Update tiffinai…](command:tiffinai.install)\n[Look Again](command:tiffinai.retry)\n[Troubleshooting](command:tiffinai.openTroubleshooting)"
+      },
+      {
+        "view": "tiffinai.overview",
+        "when": "tiffinai.state == failed",
+        "contents": "Tiffin AI's engine is not running, so nothing is checked here.\n[Retry](command:tiffinai.retry)\n[Show Output](command:tiffinai.showOutput)\n[Troubleshooting](command:tiffinai.openTroubleshooting)"
+      },
+      {
+        "view": "tiffinai.overview",
+        "when": "tiffinai.state == notSetUp",
+        "contents": "Catch repeated coding mistakes before code review.\nTurn this project's conventions into checks that run as you work. You see every file it would add before anything changes.\n[Set Up This Project](command:tiffinai.initProject)\n[Try a Demo](command:tiffinai.demo)\n[Explore Rule Templates](command:tiffinai.browseTemplates)\n[Open Documentation](command:tiffinai.openDocs)"
+      },
+      {
         "view": "tiffinai.rules",
-        "contents": "No Tiffin AI rules here yet.\n[Preview what init adds](command:tiffinai.previewInit)\n[Create a rule](command:tiffinai.createRule)\n[See a rule catch a mistake](command:tiffinai.demo)"
+        "when": "tiffinai.state == noRules",
+        "contents": "No rules yet. Create your first rule, or start from a template.\n[Create Rule](command:tiffinai.createRule)\n[Browse Templates](command:tiffinai.browseTemplates)\nDo you have a CLAUDE.md or AGENTS.md? [Suggest checks from it](command:tiffinai.suggestChecks)."
+      }
+    ],
+    "walkthroughs": [
+      {
+        "id": "start",
+        "title": "Get Started with Tiffin AI",
+        "description": "Catch repeated coding mistakes before code review.",
+        "steps": [
+          {
+            "id": "what",
+            "title": "Turn conventions into checks",
+            "description": "The same review comment, again? Write it down once as a rule. Tiffin AI checks the lines you add and says what to do instead, and why.\n[Try a Demo](command:tiffinai.demo)\nThe demo runs on an example of its own, so your files are not touched. It needs the tiffinai command: the next step installs it.",
+            "media": {
+              "markdown": "media/walkthrough/what.md"
+            },
+            "completionEvents": [
+              "onContext:tiffinai.step.demo"
+            ]
+          },
+          {
+            "id": "install",
+            "title": "Install the tiffinai command",
+            "description": "The checks run on your computer, in the tiffinai command. No account, no API key, no telemetry.\n[Install tiffinai…](command:tiffinai.install)\nYou see the command in a terminal; nothing is installed in silence.",
+            "media": {
+              "markdown": "media/walkthrough/install.md"
+            },
+            "completionEvents": [
+              "onContext:tiffinai.step.cli"
+            ]
+          },
+          {
+            "id": "setup",
+            "title": "Set up your project",
+            "description": "See which files it would add, choose what to connect, then confirm.\n[Set Up This Project](command:tiffinai.initProject)",
+            "media": {
+              "markdown": "media/walkthrough/setup.md"
+            },
+            "completionEvents": [
+              "onContext:tiffinai.step.setup"
+            ]
+          },
+          {
+            "id": "rule",
+            "title": "Create your first rule",
+            "description": "Select something in the editor, such as datetime.now(), and choose **Create Rule From Selection**. Or start from a template. New checks start on trial: they report, and block nothing.\n[Create Rule](command:tiffinai.createRule)\n[Browse Templates](command:tiffinai.browseTemplates)",
+            "media": {
+              "markdown": "media/walkthrough/rule.md"
+            },
+            "completionEvents": [
+              "onContext:tiffinai.step.rule"
+            ]
+          },
+          {
+            "id": "check",
+            "title": "Check your changes",
+            "description": "Files are checked as you save. Before you commit, check everything your branch adds, as a pull request would be.\n[Check Changes](command:tiffinai.checkContribution)",
+            "media": {
+              "markdown": "media/walkthrough/check.md"
+            },
+            "completionEvents": [
+              "onContext:tiffinai.step.check"
+            ]
+          }
+        ]
       }
     ],
     "commands": [
       {
-        "command": "tiffinai.checkFile",
-        "title": "Check File",
+        "command": "tiffinai.getStarted",
+        "title": "Get Started",
         "category": "Tiffin AI"
       },
       {
-        "command": "tiffinai.checkContribution",
-        "title": "Check Contribution",
+        "command": "tiffinai.showMenu",
+        "title": "Show Menu",
         "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.checkFile",
+        "title": "Check Current File",
+        "category": "Tiffin AI",
+        "icon": "$(check)"
+      },
+      {
+        "command": "tiffinai.checkContribution",
+        "title": "Check Changes",
+        "category": "Tiffin AI",
+        "icon": "$(run-all)"
+      },
+      {
+        "command": "tiffinai.checkAgainst",
+        "title": "Check Changes Against…",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.checkSelected",
+        "title": "Check Selected Files",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.recheckFindings",
+        "title": "Recheck Findings",
+        "category": "Tiffin AI",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "tiffinai.cancelCheck",
+        "title": "Cancel Check",
+        "category": "Tiffin AI",
+        "icon": "$(stop-circle)"
+      },
+      {
+        "command": "tiffinai.showLastCheck",
+        "title": "Show Last Check",
+        "category": "Tiffin AI",
+        "icon": "$(output)"
+      },
+      {
+        "command": "tiffinai.checkInTerminal",
+        "title": "Check Changes in Terminal",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.approveCommands",
+        "title": "Review Commands That Rules Run",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.showFindings",
+        "title": "Show Findings",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.groupFindings",
+        "title": "Group Findings By…",
+        "category": "Tiffin AI",
+        "icon": "$(list-tree)"
+      },
+      {
+        "command": "tiffinai.nextFinding",
+        "title": "Go to Next Finding",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.previousFinding",
+        "title": "Go to Previous Finding",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.explainRule",
+        "title": "Explain Rule",
+        "category": "Tiffin AI",
+        "icon": "$(info)"
+      },
+      {
+        "command": "tiffinai.openRule",
+        "title": "Open Rule",
+        "category": "Tiffin AI",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "tiffinai.relatedFindings",
+        "title": "Show Related Findings",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.copyFinding",
+        "title": "Copy Finding",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.copyFixInstructions",
+        "title": "Copy Fix Instructions",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.copyPromptToFix",
+        "title": "Copy Prompt to Fix",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.applyFix",
+        "title": "Apply Rule's Fix",
+        "category": "Tiffin AI",
+        "icon": "$(wand)"
+      },
+      {
+        "command": "tiffinai.fixAll",
+        "title": "Apply All Safe Fixes",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.createRule",
+        "title": "Create Rule",
+        "category": "Tiffin AI",
+        "icon": "$(add)"
+      },
+      {
+        "command": "tiffinai.ruleFromSelection",
+        "title": "Create Rule From Selection",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.editRule",
+        "title": "Edit Rule",
+        "category": "Tiffin AI",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "tiffinai.duplicateRule",
+        "title": "Duplicate as New Rule",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.copyRule",
+        "title": "Copy Rule",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.trialRule",
+        "title": "Put Rule on Trial",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.blockRule",
+        "title": "Make Rule Blocking",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.deleteRule",
+        "title": "Delete Rule",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.replayRule",
+        "title": "Replay Rule on Past Commits",
+        "category": "Tiffin AI",
+        "icon": "$(history)"
+      },
+      {
+        "command": "tiffinai.testRule",
+        "title": "Test a Rule",
+        "category": "Tiffin AI",
+        "icon": "$(beaker)"
+      },
+      {
+        "command": "tiffinai.browseTemplates",
+        "title": "Browse Rule Templates",
+        "category": "Tiffin AI",
+        "icon": "$(library)"
+      },
+      {
+        "command": "tiffinai.openPlayground",
+        "title": "Open Rule Playground",
+        "category": "Tiffin AI",
+        "icon": "$(beaker)"
+      },
+      {
+        "command": "tiffinai.suggestChecks",
+        "title": "Suggest Checks From Instructions",
+        "category": "Tiffin AI",
+        "icon": "$(lightbulb)"
+      },
+      {
+        "command": "tiffinai.showFileRules",
+        "title": "Show Rules for Current File",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.filterRules",
+        "title": "Filter Rules",
+        "category": "Tiffin AI",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "tiffinai.clearRuleFilter",
+        "title": "Clear Rule Filter",
+        "category": "Tiffin AI",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "tiffinai.refreshRules",
+        "title": "Refresh",
+        "category": "Tiffin AI",
+        "icon": "$(refresh)"
       },
       {
         "command": "tiffinai.inspectContext",
@@ -88,91 +441,548 @@
         "category": "Tiffin AI"
       },
       {
-        "command": "tiffinai.startSession",
-        "title": "Start Managed Session",
+        "command": "tiffinai.doctor",
+        "title": "Project Health",
+        "category": "Tiffin AI",
+        "icon": "$(pulse)"
+      },
+      {
+        "command": "tiffinai.doctorJson",
+        "title": "Show Project Health as JSON",
         "category": "Tiffin AI"
       },
       {
-        "command": "tiffinai.launchClaude",
-        "title": "Start Claude Code With the Right Model",
-        "category": "Tiffin AI"
+        "command": "tiffinai.viewInsights",
+        "title": "View Insights",
+        "category": "Tiffin AI",
+        "icon": "$(graph)"
       },
       {
-        "command": "tiffinai.createRule",
-        "title": "Create Rule",
-        "category": "Tiffin AI"
-      },
-      {
-        "command": "tiffinai.ruleFromSelection",
-        "title": "Create Rule From Selection",
-        "category": "Tiffin AI"
-      },
-      {
-        "command": "tiffinai.replayRule",
-        "title": "Replay Rule on Past Commits",
+        "command": "tiffinai.showUsage",
+        "title": "Show Usage in Terminal",
         "category": "Tiffin AI"
       },
       {
         "command": "tiffinai.initProject",
-        "title": "Initialize Project",
+        "title": "Set Up This Project",
         "category": "Tiffin AI"
       },
       {
         "command": "tiffinai.previewInit",
-        "title": "Preview Initialization",
+        "title": "Preview Setup",
         "category": "Tiffin AI"
       },
       {
         "command": "tiffinai.demo",
-        "title": "Run the Demo",
+        "title": "Try a Demo",
+        "category": "Tiffin AI",
+        "icon": "$(play)"
+      },
+      {
+        "command": "tiffinai.demoTerminal",
+        "title": "Run the Demo in Terminal",
         "category": "Tiffin AI"
       },
       {
-        "command": "tiffinai.doctor",
-        "title": "Run Doctor",
+        "command": "tiffinai.install",
+        "title": "Install or Update tiffinai",
         "category": "Tiffin AI"
       },
       {
-        "command": "tiffinai.showUsage",
-        "title": "Show Usage",
-        "category": "Tiffin AI"
-      },
-      {
-        "command": "tiffinai.refreshRules",
-        "title": "Refresh",
+        "command": "tiffinai.retry",
+        "title": "Look for tiffinai Again",
         "category": "Tiffin AI",
         "icon": "$(refresh)"
       },
       {
+        "command": "tiffinai.pickProject",
+        "title": "Switch Project",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.startSession",
+        "title": "Open Agent Session",
+        "category": "Tiffin AI"
+      },
+      {
+        "command": "tiffinai.newSession",
+        "title": "New Agent Session",
+        "category": "Tiffin AI",
+        "icon": "$(add)"
+      },
+      {
+        "command": "tiffinai.launchClaude",
+        "title": "Start Claude Code With the Right Model",
+        "category": "Tiffin AI",
+        "icon": "$(terminal)"
+      },
+      {
+        "command": "tiffinai.openDocs",
+        "title": "Open Documentation",
+        "category": "Tiffin AI",
+        "icon": "$(book)"
+      },
+      {
+        "command": "tiffinai.openTroubleshooting",
+        "title": "Open Troubleshooting",
+        "category": "Tiffin AI"
+      },
+      {
         "command": "tiffinai.openSettings",
         "title": "Open Settings",
+        "category": "Tiffin AI",
+        "icon": "$(gear)"
+      },
+      {
+        "command": "tiffinai.showOutput",
+        "title": "Show Output",
         "category": "Tiffin AI"
       }
     ],
     "menus": {
+      "commandPalette": [
+        {
+          "command": "tiffinai.cancelCheck",
+          "when": "tiffinai.checking"
+        },
+        {
+          "command": "tiffinai.checkSelected",
+          "when": "false"
+        },
+        {
+          "command": "tiffinai.newSession",
+          "when": "false"
+        },
+        {
+          "command": "tiffinai.clearRuleFilter",
+          "when": "tiffinai.rulesFiltered"
+        },
+        {
+          "command": "tiffinai.pickProject",
+          "when": "tiffinai.multiRoot"
+        },
+        {
+          "command": "tiffinai.nextFinding",
+          "when": "tiffinai.hasFindings"
+        },
+        {
+          "command": "tiffinai.previousFinding",
+          "when": "tiffinai.hasFindings"
+        },
+        {
+          "command": "tiffinai.copyFinding",
+          "when": "tiffinai.hasFindings"
+        },
+        {
+          "command": "tiffinai.copyFixInstructions",
+          "when": "tiffinai.hasFindings"
+        },
+        {
+          "command": "tiffinai.copyPromptToFix",
+          "when": "tiffinai.hasFindings"
+        },
+        {
+          "command": "tiffinai.relatedFindings",
+          "when": "tiffinai.hasFindings"
+        },
+        {
+          "command": "tiffinai.recheckFindings",
+          "when": "tiffinai.hasFindings"
+        },
+        {
+          "command": "tiffinai.applyFix",
+          "when": "tiffinai.hasFindings"
+        },
+        {
+          "command": "tiffinai.fixAll",
+          "when": "tiffinai.hasFindings"
+        },
+        {
+          "command": "tiffinai.groupFindings",
+          "when": "tiffinai.hasFindings"
+        },
+        {
+          "command": "tiffinai.editRule",
+          "when": "tiffinai.initialized"
+        },
+        {
+          "command": "tiffinai.duplicateRule",
+          "when": "tiffinai.initialized"
+        },
+        {
+          "command": "tiffinai.copyRule",
+          "when": "tiffinai.initialized"
+        },
+        {
+          "command": "tiffinai.trialRule",
+          "when": "tiffinai.initialized"
+        },
+        {
+          "command": "tiffinai.blockRule",
+          "when": "tiffinai.initialized"
+        },
+        {
+          "command": "tiffinai.deleteRule",
+          "when": "tiffinai.initialized"
+        },
+        {
+          "command": "tiffinai.replayRule",
+          "when": "tiffinai.initialized"
+        },
+        {
+          "command": "tiffinai.explainRule",
+          "when": "tiffinai.initialized"
+        },
+        {
+          "command": "tiffinai.openRule",
+          "when": "tiffinai.initialized"
+        },
+        {
+          "command": "tiffinai.filterRules",
+          "when": "tiffinai.initialized"
+        },
+        {
+          "command": "tiffinai.ruleFromSelection",
+          "when": "editorHasSelection"
+        },
+        {
+          "command": "tiffinai.checkFile",
+          "when": "editorIsOpen"
+        },
+        {
+          "command": "tiffinai.showFileRules",
+          "when": "editorIsOpen"
+        },
+        {
+          "command": "tiffinai.startSession",
+          "when": "config.tiffinai.agentSession"
+        },
+        {
+          "command": "tiffinai.previewInit",
+          "when": "false"
+        }
+      ],
       "editor/context": [
         {
           "command": "tiffinai.ruleFromSelection",
-          "when": "editorHasSelection",
+          "when": "editorHasSelection && resourceScheme == file",
           "group": "tiffinai@1"
         },
         {
           "command": "tiffinai.checkFile",
+          "when": "resourceScheme == file && tiffinai.initialized",
           "group": "tiffinai@2"
+        },
+        {
+          "command": "tiffinai.showFileRules",
+          "when": "resourceScheme == file && tiffinai.initialized",
+          "group": "tiffinai@3"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "tiffinai.checkSelected",
+          "when": "resourceScheme == file && tiffinai.showProject",
+          "group": "tiffinai@1"
         }
       ],
       "view/title": [
         {
+          "command": "tiffinai.checkContribution",
+          "when": "view == tiffinai.overview && tiffinai.initialized && !tiffinai.checking",
+          "group": "navigation@1"
+        },
+        {
+          "command": "tiffinai.cancelCheck",
+          "when": "view == tiffinai.overview && tiffinai.checking",
+          "group": "navigation@1"
+        },
+        {
+          "command": "tiffinai.createRule",
+          "when": "view == tiffinai.overview && tiffinai.initialized",
+          "group": "navigation@2"
+        },
+        {
+          "command": "tiffinai.refreshRules",
+          "when": "view == tiffinai.overview && tiffinai.state != noFolder && tiffinai.state != untrusted && tiffinai.state != virtual",
+          "group": "navigation@3"
+        },
+        {
+          "command": "tiffinai.checkFile",
+          "when": "view == tiffinai.overview && tiffinai.initialized",
+          "group": "1_check@1"
+        },
+        {
+          "command": "tiffinai.checkAgainst",
+          "when": "view == tiffinai.overview && tiffinai.initialized",
+          "group": "1_check@2"
+        },
+        {
+          "command": "tiffinai.showLastCheck",
+          "when": "view == tiffinai.overview && tiffinai.initialized",
+          "group": "1_check@3"
+        },
+        {
+          "command": "tiffinai.approveCommands",
+          "when": "view == tiffinai.overview && tiffinai.initialized",
+          "group": "1_check@4"
+        },
+        {
+          "command": "tiffinai.browseTemplates",
+          "when": "view == tiffinai.overview",
+          "group": "2_rules@1"
+        },
+        {
+          "command": "tiffinai.openPlayground",
+          "when": "view == tiffinai.overview",
+          "group": "2_rules@2"
+        },
+        {
+          "command": "tiffinai.suggestChecks",
+          "when": "view == tiffinai.overview && tiffinai.initialized",
+          "group": "2_rules@3"
+        },
+        {
+          "command": "tiffinai.showFileRules",
+          "when": "view == tiffinai.overview && tiffinai.initialized",
+          "group": "2_rules@4"
+        },
+        {
+          "command": "tiffinai.doctor",
+          "when": "view == tiffinai.overview",
+          "group": "3_project@1"
+        },
+        {
+          "command": "tiffinai.inspectContext",
+          "when": "view == tiffinai.overview && tiffinai.initialized",
+          "group": "3_project@2"
+        },
+        {
+          "command": "tiffinai.viewInsights",
+          "when": "view == tiffinai.overview && tiffinai.initialized",
+          "group": "3_project@3"
+        },
+        {
+          "command": "tiffinai.pickProject",
+          "when": "view == tiffinai.overview && tiffinai.multiRoot",
+          "group": "3_project@4"
+        },
+        {
+          "command": "tiffinai.getStarted",
+          "when": "view == tiffinai.overview",
+          "group": "4_help@1"
+        },
+        {
+          "command": "tiffinai.openDocs",
+          "when": "view == tiffinai.overview",
+          "group": "4_help@2"
+        },
+        {
+          "command": "tiffinai.openSettings",
+          "when": "view == tiffinai.overview",
+          "group": "4_help@3"
+        },
+        {
+          "command": "tiffinai.recheckFindings",
+          "when": "view == tiffinai.findings && tiffinai.hasFindings",
+          "group": "navigation@1"
+        },
+        {
+          "command": "tiffinai.groupFindings",
+          "when": "view == tiffinai.findings",
+          "group": "navigation@2"
+        },
+        {
+          "command": "tiffinai.showLastCheck",
+          "when": "view == tiffinai.findings",
+          "group": "1_check@1"
+        },
+        {
+          "command": "tiffinai.fixAll",
+          "when": "view == tiffinai.findings && tiffinai.hasFindings",
+          "group": "1_check@2"
+        },
+        {
+          "command": "tiffinai.createRule",
+          "when": "view == tiffinai.rules",
+          "group": "navigation@1"
+        },
+        {
+          "command": "tiffinai.filterRules",
+          "when": "view == tiffinai.rules && !tiffinai.rulesFiltered",
+          "group": "navigation@2"
+        },
+        {
+          "command": "tiffinai.clearRuleFilter",
+          "when": "view == tiffinai.rules && tiffinai.rulesFiltered",
+          "group": "navigation@2"
+        },
+        {
           "command": "tiffinai.refreshRules",
           "when": "view == tiffinai.rules",
-          "group": "navigation"
+          "group": "navigation@3"
+        },
+        {
+          "command": "tiffinai.browseTemplates",
+          "when": "view == tiffinai.rules",
+          "group": "2_rules@1"
+        },
+        {
+          "command": "tiffinai.openPlayground",
+          "when": "view == tiffinai.rules",
+          "group": "2_rules@2"
+        },
+        {
+          "command": "tiffinai.suggestChecks",
+          "when": "view == tiffinai.rules",
+          "group": "2_rules@3"
+        },
+        {
+          "command": "tiffinai.showFileRules",
+          "when": "view == tiffinai.rules",
+          "group": "2_rules@4"
+        },
+        {
+          "command": "tiffinai.viewInsights",
+          "when": "view == tiffinai.insights",
+          "group": "navigation@1"
+        },
+        {
+          "command": "tiffinai.showUsage",
+          "when": "view == tiffinai.insights",
+          "group": "1_more@1"
+        },
+        {
+          "command": "tiffinai.newSession",
+          "when": "view == tiffinai.session",
+          "group": "navigation@1"
+        },
+        {
+          "command": "tiffinai.launchClaude",
+          "when": "view == tiffinai.session",
+          "group": "navigation@2"
         }
       ],
       "view/item/context": [
         {
+          "command": "tiffinai.applyFix",
+          "when": "view == tiffinai.findings && viewItem =~ /^finding.*\\.fix/",
+          "group": "inline@1"
+        },
+        {
+          "command": "tiffinai.explainRule",
+          "when": "view == tiffinai.findings && viewItem =~ /^finding/",
+          "group": "inline@2"
+        },
+        {
+          "command": "tiffinai.openRule",
+          "when": "view == tiffinai.findings && viewItem =~ /^finding/",
+          "group": "1_open@1"
+        },
+        {
+          "command": "tiffinai.explainRule",
+          "when": "view == tiffinai.findings && viewItem =~ /^finding/",
+          "group": "1_open@2"
+        },
+        {
+          "command": "tiffinai.relatedFindings",
+          "when": "view == tiffinai.findings && viewItem =~ /^finding/",
+          "group": "1_open@3"
+        },
+        {
+          "command": "tiffinai.testRule",
+          "when": "view == tiffinai.findings && viewItem =~ /^finding.*\\.try/",
+          "group": "1_open@4"
+        },
+        {
+          "command": "tiffinai.applyFix",
+          "when": "view == tiffinai.findings && viewItem =~ /^finding.*\\.fix/",
+          "group": "2_fix@1"
+        },
+        {
+          "command": "tiffinai.checkFile",
+          "when": "view == tiffinai.findings && viewItem =~ /^finding/",
+          "group": "2_fix@2"
+        },
+        {
+          "command": "tiffinai.copyFinding",
+          "when": "view == tiffinai.findings && viewItem =~ /^finding/",
+          "group": "3_copy@1"
+        },
+        {
+          "command": "tiffinai.copyFixInstructions",
+          "when": "view == tiffinai.findings && viewItem =~ /^finding/",
+          "group": "3_copy@2"
+        },
+        {
+          "command": "tiffinai.copyPromptToFix",
+          "when": "view == tiffinai.findings && viewItem =~ /^finding/",
+          "group": "3_copy@3"
+        },
+        {
           "command": "tiffinai.replayRule",
-          "when": "view == tiffinai.rules && viewItem == checked",
-          "group": "inline"
+          "when": "view == tiffinai.rules && viewItem =~ /^rule\\.(block|trial)\\.(grep|change)/",
+          "group": "inline@1"
+        },
+        {
+          "command": "tiffinai.editRule",
+          "when": "view == tiffinai.rules && viewItem =~ /^rule/",
+          "group": "inline@2"
+        },
+        {
+          "command": "tiffinai.explainRule",
+          "when": "view == tiffinai.rules && viewItem =~ /^rule/",
+          "group": "1_open@1"
+        },
+        {
+          "command": "tiffinai.openRule",
+          "when": "view == tiffinai.rules && viewItem =~ /^rule/",
+          "group": "1_open@2"
+        },
+        {
+          "command": "tiffinai.relatedFindings",
+          "when": "view == tiffinai.rules && viewItem =~ /^rule\\.(block|trial)/",
+          "group": "1_open@3"
+        },
+        {
+          "command": "tiffinai.editRule",
+          "when": "view == tiffinai.rules && viewItem =~ /^rule/",
+          "group": "2_edit@1"
+        },
+        {
+          "command": "tiffinai.duplicateRule",
+          "when": "view == tiffinai.rules && viewItem =~ /^rule/",
+          "group": "2_edit@2"
+        },
+        {
+          "command": "tiffinai.copyRule",
+          "when": "view == tiffinai.rules && viewItem =~ /^rule/",
+          "group": "2_edit@3"
+        },
+        {
+          "command": "tiffinai.testRule",
+          "when": "view == tiffinai.rules && viewItem =~ /^rule\\.(block|trial)\\.(grep|change)/",
+          "group": "3_try@1"
+        },
+        {
+          "command": "tiffinai.replayRule",
+          "when": "view == tiffinai.rules && viewItem =~ /^rule\\.(block|trial)\\.(grep|change)/",
+          "group": "3_try@2"
+        },
+        {
+          "command": "tiffinai.blockRule",
+          "when": "view == tiffinai.rules && viewItem =~ /^rule\\.trial/",
+          "group": "4_mode@1"
+        },
+        {
+          "command": "tiffinai.trialRule",
+          "when": "view == tiffinai.rules && viewItem =~ /^rule\\.block/",
+          "group": "4_mode@1"
+        },
+        {
+          "command": "tiffinai.deleteRule",
+          "when": "view == tiffinai.rules && viewItem =~ /^rule/",
+          "group": "5_delete@1"
         }
       ]
     },
@@ -183,27 +993,100 @@
           "type": "string",
           "default": "",
           "scope": "machine",
-          "description": "Full path to the tiffinai command. Leave empty to use the one on your PATH. Only your own settings can set this, never a workspace's."
+          "order": 1,
+          "markdownDescription": "Full path to the `tiffinai` command. Leave empty to use the one on your PATH, or where uv, pip and pipx put it. Only your own settings can set this, never a workspace's."
         },
         "tiffinai.checkOnSave": {
           "type": "boolean",
           "default": true,
-          "description": "Check a file with the project's rules when you save it. Only its new lines count, as with tiffinai check."
+          "scope": "resource",
+          "order": 2,
+          "markdownDescription": "Check a file with the project's rules when it is saved, by you or by another program while it is open or has findings. Only its new lines count, as with `tiffinai check`. No command of the project ever runs on save."
+        },
+        "tiffinai.checkOnSaveDelay": {
+          "type": "number",
+          "default": 400,
+          "minimum": 100,
+          "maximum": 5000,
+          "scope": "resource",
+          "order": 3,
+          "description": "How many milliseconds to wait after a save before checking. Saves within that time are checked once."
+        },
+        "tiffinai.findings.groupBy": {
+          "type": "string",
+          "enum": [
+            "severity",
+            "file",
+            "rule"
+          ],
+          "enumDescriptions": [
+            "Blocking findings first, then those from rules on trial.",
+            "By the file they are in.",
+            "By the rule they break."
+          ],
+          "default": "severity",
+          "order": 4,
+          "description": "How the Findings view groups what was found."
         },
         "tiffinai.statusBar": {
           "type": "boolean",
           "default": true,
+          "order": 5,
           "description": "Show Tiffin AI's state in the status bar."
+        },
+        "tiffinai.editorDecorations": {
+          "type": "boolean",
+          "default": false,
+          "order": 6,
+          "description": "Also show a finding's message at the end of its line. Off, because the editor underlines the line and the Problems panel lists it already."
+        },
+        "tiffinai.notifications": {
+          "type": "string",
+          "enum": [
+            "all",
+            "important"
+          ],
+          "enumDescriptions": [
+            "Also say when a check you started ends.",
+            "Only problems, and questions that need an answer. Results show in the Tiffin AI view and the status bar."
+          ],
+          "default": "all",
+          "order": 7,
+          "description": "Which messages to show."
+        },
+        "tiffinai.agentSession": {
+          "type": "boolean",
+          "default": true,
+          "order": 8,
+          "description": "Show the experimental Agent Session view, a conversation with Claude Code. Everything else works without it."
         }
       }
-    }
+    },
+    "taskDefinitions": [
+      {
+        "type": "tiffinai",
+        "required": [
+          "args"
+        ],
+        "properties": {
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Arguments for the tiffinai command, such as [\"check\"]."
+          }
+        }
+      }
+    ]
   },
   "scripts": {
-    "compile": "tsc -p .",
-    "test": "tsc -p . && node --test out/test/client.test.js",
-    "package": "tsc -p . && vsce package --no-dependencies",
-    "test:integration": "tsc -p . && node test/run-integration.js",
-    "screens": "tsc -p . && node test/run-screens.js"
+    "compile": "tsc -p . && tsc -p tsconfig.webview.json",
+    "test": "npm run compile && node --test \"out/test/*.test.js\"",
+    "package": "npm run clean && npm run compile && vsce package --no-dependencies",
+    "test:integration": "npm run compile && node test/run-integration.js",
+    "screens": "npm run compile && node test/run-screens.js",
+    "clean": "node -e \"require('node:fs').rmSync('out', { recursive: true, force: true })\""
   },
   "devDependencies": {
     "@types/node": "22.20.8",
@@ -212,5 +1095,13 @@
     "@vscode/vsce": "4.1.1",
     "axe-core": "4.14.1",
     "typescript": "5.9.3"
+  },
+  "galleryBanner": {
+    "color": "#1E2B3C",
+    "theme": "dark"
+  },
+  "qna": "https://github.com/tiffin-ai/tiffinai/issues",
+  "bugs": {
+    "url": "https://github.com/tiffin-ai/tiffinai/issues"
   }
 }

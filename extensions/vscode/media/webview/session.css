@@ -1,0 +1,53 @@
+/* The agent session, in the sidebar or a panel: the conversation scrolls, the request stays below it. */
+html, body { height: 100%; }
+body { padding: 0; background: var(--vscode-sideBar-background, var(--vscode-editor-background)); overflow: auto; }
+main { height: 100%; max-width: none; display: flex; flex-direction: column; }
+#log { flex: 1 1 auto; min-height: 90px; overflow-y: auto; overflow-x: hidden; padding: 8px 12px 12px; }
+#log:focus-visible { outline-offset: -2px; }
+#ask { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px 12px 10px; border-top: 1px solid var(--line); }
+#ask p { margin: 0; }
+#prompt { resize: none; min-height: 3.4em; max-height: 40vh; overflow-y: auto; }
+#status { min-height: 24px; }
+#working { font-variant-numeric: tabular-nums; }
+.choice { display: flex; gap: 6px; align-items: flex-start; }
+.choice input { margin-top: 2px; }
+.choice input:not(:focus-visible) { outline: 1px solid var(--vscode-contrastBorder, transparent); }
+#live { top: 0; } /* so that it adds no height to scroll */
+#retry { align-self: flex-start; text-align: left; }
+
+/* Who said it: a heading, a line above, and for a request a bar at its side. */
+.item { padding: 8px 0; }
+.item + .item { border-top: 1px solid var(--edge); }
+.item:focus { outline: none; }
+.item:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
+.item > header { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 24px; }
+.item h2 { font-size: 1em; }
+.item.you > .said { border-left: 2px solid var(--vscode-focusBorder, currentColor); padding-left: 8px; max-height: 18em; overflow-y: auto; }
+.item.note { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 2px 8px; border-top: 0; padding: 4px 0; }
+.item.note.plain { display: block; }
+.item.note > .icon { margin-top: 2px; }
+.item.note > .row { grid-column: 2; margin-top: 2px; }
+.said { overflow-wrap: anywhere; white-space: pre-wrap; margin: 2px 0; }
+.said + .said, .tools + .said { margin-top: 8px; }
+.tools { margin: 6px 0; overflow-wrap: anywhere; font-size: 0.95em; }
+.folded { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin: 6px 0; }
+.item .codebox { margin: 6px 0; }
+.item .codebox pre { max-height: none; }
+.item .codebox .bar { padding-left: 8px; }
+.item .codebox .bar > span { overflow-wrap: anywhere; min-width: 0; }
+
+/* Before the first request. */
+.start h2 { font-size: 1.08em; margin-bottom: 4px; }
+.start ul { margin: 8px 0; padding-left: 18px; }
+.start li { margin: 4px 0; }
+.start .warn { margin: 10px 0; padding: 4px 8px; }
+.start .warn .row { margin-top: 4px; }
+
+/* A low view, such as one of several open sections: everything scrolls together. */
+@media (max-height: 420px) {
+  html, body, main { height: auto; }
+  main { min-height: 100vh; }
+  #log { flex: 1 0 auto; min-height: 0; overflow: visible; }
+  /* While someone reads further up, the way back stays in sight. */
+  #status:has(#latest:not(.hidden)) { position: fixed; z-index: 1; right: 8px; bottom: 6px; padding: 0 8px; background: var(--vscode-editorWidget-background, var(--vscode-editor-background)); border: 1px solid var(--vscode-widget-border, var(--vscode-contrastBorder, currentColor)); }
+}
