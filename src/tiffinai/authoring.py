@@ -14,8 +14,9 @@ from pathlib import Path
 
 import yaml
 
-from .chunk import Chunk
-from .compile import inspect_rules, review_date, rule_files
+from .checks import fix_problem
+from .chunk import Chunk, parse_text
+from .compile import inspect_rules, path_problems, review_date, rule_files
 from .project import CONTEXT_DIR, Project
 from .templates import Template
 
@@ -24,7 +25,12 @@ ID = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 
 
 class DraftError(ValueError):
-    """What people asked for can't be a rule; the message says why and what to do."""
+    """What people asked for can't be a rule; the message says why and what to do. ``field``: which of an editor's
+    fields it is about (see ``editor.fields_of``), or "" when it is none in particular."""
+
+    def __init__(self, message: str, field: str = ""):
+        super().__init__(message)
+        self.field = field
 
 
 def literal_pattern(text: str) -> str:
@@ -33,7 +39,7 @@ def literal_pattern(text: str) -> str:
     ``mydatetime.now()`` or ``x.datetime.now()``."""
     text = text.strip()
     if not text:
-        raise DraftError("Say what to look for.")
+        raise DraftError("Say what to look for.", "literal")
     core = text[:-1] if text.endswith("()") and len(text) > 2 else text
     pattern = re.escape(core)
     if re.match(r"\w", core):
@@ -43,13 +49,23 @@ def literal_pattern(text: str) -> str:
     return pattern
 
 
+def literal_of(pattern: str) -> str:
+    """The text that ``literal_pattern`` makes this pattern from, or "" for a pattern someone wrote."""
+    core = pattern.removeprefix(r"(?<![\w.])").removesuffix(r"(?!\w)")
+    text = re.sub(r"\\(.)", r"\1", core, flags=re.DOTALL)
+    for literal in ([text + ")"] if text.endswith("(") else []) + [text]:
+        if literal.strip() and literal_pattern(literal) == pattern:
+            return literal
+    return ""
+
+
 def check_pattern(pattern: str) -> str:
     try:
         compiled = re.compile(pattern)
     except (re.error, OverflowError, RecursionError) as error:
-        raise DraftError(f"{pattern!r} is not a valid regular expression: {error}") from None
+        raise DraftError(f"{pattern!r} is not a valid regular expression: {error}", "pattern") from None
     if compiled.search(""):
-        raise DraftError(f"{pattern!r} matches an empty line, so it would flag every new line. Make it more specific.")
+        raise DraftError(f"{pattern!r} matches an empty line, so it would flag every new line. Make it more specific.", "pattern")
     return pattern
 
 
@@ -63,18 +79,20 @@ def suggest_id(avoid: str = "", instead: str = "") -> str:
     return f"no-{slug(avoid.split('(')[0]) or 'pattern'}"
 
 
-def clean_paths(paths: list[str]) -> list[str]:
-    """Globs relative to the project, with / between folders."""
+def clean_paths(paths: list[str], field: str = "paths") -> list[str]:
+    """Globs relative to the project, with / between folders. ``field``: what they were given as, for an error."""
     out = []
     for raw in paths:
-        for part in raw.split(","):
+        for part in re.split(r",(?![^{}]*\})", raw):  # not at a comma inside {js,ts}
             glob = part.strip().replace("\\", "/").removeprefix("./")
             if not glob:
                 continue
             if glob.startswith("!"):
-                raise DraftError(f"{glob!r}: paths can't leave files out. Name only the files the rule is about.")
+                raise DraftError(f"{glob!r}: paths can't leave files out. Name only the files the rule is about.", field)
             if glob.startswith("/") or re.match(r"[A-Za-z]:", glob) or ".." in glob.split("/"):
-                raise DraftError(f"{part.strip()!r} is not inside the project. Write paths from the project's top folder, such as app/**/*.py.")
+                raise DraftError(
+                    f"{part.strip()!r} is not inside the project. Write paths from the project's top folder, such as app/**/*.py.", field
+                )
             out.append(glob)
     return out
 
@@ -100,6 +118,8 @@ class Draft:
     trial: bool = True
     owner: str = ""
     review_by: str = ""
+    fix_find: str = ""  # for a grep rule: this text, once on a flagged line,
+    fix_replace: str = ""  # can be replaced with this one, in an editor
 
     @classmethod
     def from_template(cls, template: Template) -> "Draft":
@@ -129,6 +149,8 @@ class Draft:
             if self.kind == "change":
                 enforce["require"] = list(self.require)
             enforce["message"] = self.message
+            if self.fix_find:
+                enforce["fix"] = {"find": self.fix_find, "replace": self.fix_replace}
             if self.trial:
                 enforce["mode"] = "trial"
             meta["enforce"] = enforce
@@ -142,36 +164,64 @@ class Checked:
     warnings: list[str]
 
 
-def validate(project: Project, draft: Draft, tracked: list[str] | None = None) -> Checked:
+def _check_fix(draft: Draft) -> None:
+    if not draft.fix_find and not draft.fix_replace:
+        return
+    if draft.kind != "grep":
+        raise DraftError("Only a rule that looks for something on new lines can have a fix. Leave the fix out.", "fix_find")
+    which, problem = fix_problem(draft.fix_find, draft.fix_replace, draft.pattern)
+    if problem:
+        raise DraftError(f"The fix can't work: {problem}.", f"fix_{which}")
+
+
+def _check_same_id(draft: Draft, source: str, data: bytes | None) -> None:
+    """A rule that is changed keeps its id: other rules' links and what was counted for it go by that."""
+    if data is None:
+        raise DraftError(f"There is no rule file {source} to change.")
+    try:
+        was = parse_text(data.decode("utf-8"), source).id
+    except (ValueError, TypeError, yaml.YAMLError):
+        raise DraftError(f"{source} can't be read as a rule. Correct the file first.") from None
+    if was != draft.id:
+        raise DraftError(f"The id must stay {was!r}: links to the rule and its past results go by it. For another id, make a new rule.", "id")
+
+
+def validate(project: Project, draft: Draft, tracked: list[str] | None = None, replaces: str = "") -> Checked:
     """The draft as `tiffinai build` would read it, next to the project's other rules. Raises on what would
-    make it a broken rule; returns what is only worth a warning. ``tracked``: the project's files, if already listed."""
+    make it a broken rule; returns what is only worth a warning. ``tracked``: the project's files, if already listed.
+    ``replaces``: the rule file, from the project's root, that the draft is a new version of."""
+    rel = replaces or draft.rel
     if not ID.fullmatch(draft.id):
-        raise DraftError(f"{draft.id!r} can't be a rule id: use lowercase letters, digits and dashes, such as use-clock.")
+        raise DraftError(f"{draft.id!r} can't be a rule id: use lowercase letters, digits and dashes, such as use-clock.", "id")
     if not draft.why.strip():
-        raise DraftError("Say why the rule matters: it is shown with every finding.")
+        raise DraftError("Say why the rule matters: it is shown with every finding.", "why")
     if draft.kind and not draft.message.strip():
-        raise DraftError("Say what to do instead: it is the message of every finding.")
+        raise DraftError("Say what to do instead: it is the message of every finding.", "message")
     if draft.kind == "grep" and not draft.pattern:
-        raise DraftError("A rule that looks for something needs a pattern or a literal.")
+        raise DraftError("A rule that looks for something needs a pattern or a literal.", "pattern")
     if draft.kind == "change" and not draft.require:
-        raise DraftError("Say which files must change too (--require), such as migrations/**.")
+        raise DraftError("Say which files must change too, such as migrations/**.", "require")
     if draft.pattern:
         check_pattern(draft.pattern)
+    _check_fix(draft)
     if draft.review_by and review_date(draft.review_by) is None:
-        raise DraftError(f"{draft.review_by!r} is not a date written YYYY-MM-DD, such as 2027-06-30.")
-    if (project.root / draft.rel).exists():
-        raise DraftError(f"{draft.rel} already exists. Choose another id, or edit that file.")
+        raise DraftError(f"{draft.review_by!r} is not a date written YYYY-MM-DD, such as 2027-06-30.", "review_by")
     existing = rule_files(project)
+    if replaces:
+        _check_same_id(draft, replaces, existing.get(replaces))
+    elif (project.root / rel).exists():
+        raise DraftError(f"{rel} already exists. Choose another id, or edit that file.", "id")
     tracked = project.tracked_files() if tracked is None else tracked
-    result = inspect_rules({**existing, draft.rel: draft.text().encode("utf-8")}, tracked)
-    if draft.rel in result.rejected:
-        reason = result.rejected[draft.rel]
+    # Without the files: only the draft's own paths are looked at, below. A form asks for this at every key.
+    result = inspect_rules({**existing, rel: draft.text().encode("utf-8")})
+    if rel in result.rejected:
+        reason = result.rejected[rel]
         if "used 2 times" in reason or "is used" in reason:
-            raise DraftError(f"Another rule already has the id {draft.id!r}. Choose another id.")
-        raise DraftError(f"The rule would not be valid: {reason}")
-    chunk = next(c for c in result.chunks if c.source == draft.rel)
-    prefix = f"warning: {draft.rel}: "
-    warnings = [w.removeprefix(prefix) for w in result.warnings if w.startswith(prefix)]
+            raise DraftError(f"Another rule already has the id {draft.id!r}. Choose another id.", "id")
+        raise DraftError(f"The rule would not be valid: {reason}", "text" if "no body" in reason else "")
+    chunk = next(c for c in result.chunks if c.source == rel)
+    prefix = f"warning: {rel}: "
+    warnings = [*path_problems(chunk, tracked), *(w.removeprefix(prefix) for w in result.warnings if w.startswith(prefix))]
     if not tracked and draft.paths:
         warnings.append("this project has no files yet, so its paths could not be checked")
     return Checked(chunk, warnings)
@@ -180,12 +230,14 @@ def validate(project: Project, draft: Draft, tracked: list[str] | None = None) -
 def save(project: Project, draft: Draft) -> Path:
     """Write the rule, never over another file, and leave nothing behind if writing fails."""
     path = project.root / draft.rel
+    if path.parent.resolve() != project.root.resolve() / RULES_DIR:
+        raise DraftError(f"{RULES_DIR} is a link, and rules are not read through links. Make it a folder of the project.")
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
         with open(path, "x", encoding="utf-8", newline="\n") as fh:
             fh.write(draft.text())
     except FileExistsError:
-        raise DraftError(f"{draft.rel} already exists. Choose another id, or edit that file.") from None
+        raise DraftError(f"{draft.rel} already exists. Choose another id, or edit that file.", "id") from None
     except OSError:
         path.unlink(missing_ok=True)
         raise

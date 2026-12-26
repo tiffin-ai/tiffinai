@@ -41,6 +41,7 @@ class FileChange:
     old: str | None = None  # where it was before: "" for a new file, None if it stayed where it is
     whole: Callable[[], FileChange | None] | None = field(default=None, repr=False, compare=False)  # all of it as it is now
     aside: bool = False  # not asked about, and only here to show what was moved out of it
+    unread: str = ""  # why its lines could not be read as text, though they may hold what a rule looks for
 
     @property
     def before(self) -> str:
@@ -148,6 +149,10 @@ def _text(data: bytes) -> list[str]:
     return [line.rstrip("\r") for line in lines]
 
 
+UTF16 = (b"\xff\xfe", b"\xfe\xff")
+IN_UTF16 = "it is UTF-16, and rules read UTF-8"
+
+
 def whole_file(project: Project, rel: str) -> FileChange | None:
     """Every line of a file, as if all of it were new. None for a link, a folder or a missing file."""
     path = project.root / rel
@@ -156,8 +161,16 @@ def whole_file(project: Project, rel: str) -> FileChange | None:
     try:
         data = path.read_bytes()
     except OSError:
-        return None
-    return FileChange(rel, [Hunk(1, _text(data))], binary=b"\0" in data)
+        return FileChange(rel, unread="it could not be opened")
+    return FileChange(rel, [Hunk(1, _text(data))], binary=b"\0" in data, unread=IN_UTF16 if data.startswith(UTF16) else "")
+
+
+def _is_utf16(project: Project, rel: str) -> bool:
+    try:
+        with open(project.root / rel, "rb") as fh:
+            return fh.read(2) in UTF16
+    except OSError:
+        return False
 
 
 # --- comparing ---------------------------------------------------------------------------------------
@@ -218,11 +231,14 @@ def changes_since(project: Project, commit: str, paths: list[str] | None = None)
     only = ("--", *paths) if paths else ("--",)
     # --text: otherwise a contribution could hide a file from the checks by calling it binary in .gitattributes.
     diff = git_bytes(
-        project.root, "--literal-pathspecs", "-c", "core.quotePath=false", "diff", "--text", *DIFF, commit, "--", check=True
+        # autoRefreshIndex: git would write its index to save itself time later. Looking must not write, nor hold the lock.
+        project.root, "--literal-pathspecs", "-c", "core.quotePath=false", "-c", "diff.autoRefreshIndex=false", "diff", "--text", *DIFF, commit, "--", check=True
     )
     found = list(parse_diff(diff.decode("utf-8", "replace").split("\n")))
     for change in found:
         change.binary = any("\0" in line for h in change.hunks for line in h.added)
+        if change.binary and change.path and _is_utf16(project, change.path):
+            change.unread = IN_UTF16
     new = git_bytes(project.root, "--literal-pathspecs", "ls-files", "-z", "--others", "--exclude-standard", *only, check=True)
     for name in new.decode("utf-8", "replace").split("\0"):
         if name and not name.startswith(f"{CACHE_DIR}/") and (change := whole_file(project, name)):
@@ -234,7 +250,7 @@ def changes_since(project: Project, commit: str, paths: list[str] | None = None)
 
 def _renamed_by_hand(new: FileChange, found: list[FileChange]) -> FileChange | None:
     """A file git doesn't know yet that holds exactly what a deleted one did: renamed, but not with git."""
-    lines = new.hunks[0].added
+    lines = new.hunks[0].added if new.hunks else []
     gone = next((c for c in found if not c.path and len(c.hunks) == 1 and c.hunks[0].removed == lines), None)
     if not lines or gone is None:
         return None

@@ -17,7 +17,7 @@ from pathlib import Path
 from .approval import Approvals, named_files, visible
 from .changes import Base, BaseError, FileChange, changes_since, files_under, find_base, whole_file
 from .checks import ELSEWHERE, CheckResult, Violation, check, rule_problems, targets
-from .chunk import Chunk
+from .chunk import WHOLE_KINDS, Chunk
 from .compile import import_notices, inspect_rules, rejected_line, rule_files, rules_at
 from .project import CONTEXT_DIR, Project, run_git
 
@@ -152,6 +152,8 @@ class Report:
             return f"none of the {n} rules is about the changed files" if n > 1 else "the only rule is not about the changed files"
         if len(self.result.waiting) == len(self.result.applied):
             return "every rule about these files runs a command, and none of them may run yet"
+        if not self.result.violations and all(c in self.result.waiting or c.id in self.result.unread for c in self.result.applied):
+            return "the changed files could not be read as text"
         return ""
 
     @property
@@ -170,7 +172,7 @@ class Report:
     @property
     def scope(self) -> str:
         n = len([c for c in self.plan.changes if c.path])
-        done = len(self.result.applied) - len(self.result.waiting)
+        done = len(self.result.applied) - len(self.result.waiting) - len(self.result.unread)
         what = f"{n} file{_s(n)}" if self.plan.whole else f"the new lines of {n} file{_s(n)}"
         against = f" compared with {self.plan.base.name}" if self.plan.base and not self.plan.whole else ""
         return f"{what}{against}, with {done} rule{_s(done)} from {self.plan.rules_from}"
@@ -197,10 +199,58 @@ def run_plan(plan: Plan, may_run: Callable[[Chunk], bool]) -> Report:
 # --- saying it ----------------------------------------------------------------------------------------
 
 
+def unchecked(report: Report) -> list[dict]:
+    """The rules that could not be judged, though they are about the files or nobody can tell, and why: never a pass."""
+    out = []
+    for chunk in report.result.unchecked:
+        if chunk in report.result.waiting:
+            reason, detail = "approval", chunk.command
+        elif chunk.id in report.result.unread:
+            reason, detail = "did_not_finish", f"It could not read {report.result.unread[chunk.id]}"
+        elif problems := rule_problems(chunk):
+            reason, detail = "invalid", "; ".join(problems)
+        elif chunk.kind in WHOLE_KINDS:
+            reason, detail = "whole_change", "It is about the whole change, and this check saw only a part of it"
+        else:
+            reason, detail = "did_not_finish", f"Its command did not run to the end: {chunk.command}"
+        out.append({"rule_id": chunk.id, "source": chunk.source, "reason": reason, "detail": visible(detail)})
+    out += [{"rule_id": "", "source": source, "reason": "unreadable", "detail": reason} for source, reason in report.plan.rejected.items()]
+    return out
+
+
+def outcome(report: Report) -> str:
+    """What came of the check, in one word. Only "passed" is a success: every rule about the files ran, and none
+    found anything on the new lines. The other words say why it is not one:
+
+    - "findings": a rule that blocks found something. "trial": only rules on trial did.
+    - "partial": nothing was found, but some rules could not run, or a rule file can't be read.
+    - "no_rules": no rule has a check. "no_changes": nothing is new. "not_applicable": no rule is about these files.
+    - "approval_needed": every rule about them runs a command you have not allowed.
+    - "not_checked": the rules about them could not run for another reason."""
+    result = report.result
+    if result.violations:
+        return "findings" if result.blocking else "trial"
+    left_out = unchecked(report)
+    if not report.plan.enforced:
+        return "not_checked" if left_out else "no_rules"  # one that can't be read may well have a check
+    if report.no_changes:
+        return "no_changes"
+    if any(chunk not in result.unchecked for chunk in result.applied):
+        return "partial" if left_out else "passed"
+    if not left_out:
+        return "not_applicable"
+    return "approval_needed" if all(u["reason"] == "approval" for u in left_out) else "not_checked"
+
+
+def complete(report: Report) -> bool:
+    """Whether every rule about these files ran to its end, and there was one."""
+    return bool(report.result.applied) and not unchecked(report)
+
+
 def summary(report: Report) -> str:
     """One line for the outcome."""
     blocking, trial = len(report.result.blocking), len(report.result.violations) - len(report.result.blocking)
-    skipped = len(report.result.waiting) + len(report.plan.rejected)
+    skipped = len(report.result.waiting) + len(report.result.unread) + len(report.plan.rejected)
     rest = f" {skipped} rule{_s(skipped)} could not be checked." if skipped else ""
     if report.nothing:
         return f"Nothing was checked: {report.nothing}.{rest}"
@@ -255,16 +305,28 @@ def to_text(report: Report) -> str:
     return "\n".join([*lines, summary(report)])
 
 
-def to_json(report: Report) -> str:
+def to_dict(report: Report) -> dict:
+    """What `--format json` prints and the editor is sent."""
     plan = report.plan
     why = {c.id: " ".join(c.why.split()) or None for c in plan.chunks}
+    kinds = {c.id: c.kind for c in plan.chunks}
     owners = _owners(report)
 
-    def found(violations) -> list[dict]:
-        return [{**vars(v), "why": why.get(v.rule_id), "owner": owners.get(v.rule_id)} for v in violations]
+    def found(violations: list[Violation]) -> list[dict]:
+        return [
+            {
+                "rule_id": v.rule_id, "message": v.message, "file": v.file, "line": v.line, "trial": v.trial,
+                "why": why.get(v.rule_id), "owner": owners.get(v.rule_id), "kind": kinds.get(v.rule_id),
+                "fix": {"before": fix.before, "after": fix.after} if (fix := v.fix) else None,
+            }
+            for v in violations
+        ]
 
-    return json.dumps({
+    return {
         "failed": report.failed,
+        "outcome": outcome(report),
+        "complete": complete(report),
+        "summary": summary(report),
         "nothing_checked": report.nothing,
         "base": plan.base and {"name": plan.base.name, "commit": plan.base.commit},
         "rules_from": plan.rules_from,
@@ -276,8 +338,13 @@ def to_json(report: Report) -> str:
             *({"source": path, "reason": reason} for path, reason in plan.rejected.items()),
             *({"rule_id": c.id, "command": c.command} for c in report.result.waiting),
         ],
+        "unchecked": unchecked(report),
         "notes": report.result.notes,
-    }, indent=2)
+    }
+
+
+def to_json(report: Report) -> str:
+    return json.dumps(to_dict(report), indent=2)
 
 
 def _escape(text: str, prop: bool = False) -> str:

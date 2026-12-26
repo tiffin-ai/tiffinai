@@ -5,8 +5,11 @@ only protocol messages; anything for people goes to stderr. The client starts wi
 protocol version it speaks; a different major version is refused. Every answer comes from the same code as the
 command line: the engine checks, routes and prices nothing on its own, so an editor can't drift from the CLI.
 
-Requests are answered in order, except ``session/send``, which runs alongside so that ``$/cancel`` can stop it.
-While it runs, the engine sends ``session/event`` notifications: the agent's words and tools as they come.
+What an editor shows beyond that is in `editor.py` (rules and checks), `panels.py` (setup, suggestions, context and
+insights) and `playground.py` (templates and trying a rule out). They are loaded when they are first asked for.
+
+Requests are answered in order, except ``session/send`` and ``session/escalate``, which run alongside so that
+``$/cancel`` can stop them. While one runs, the engine sends ``session/event`` notifications: the agent's words and tools as they come.
 """
 
 from __future__ import annotations
@@ -18,12 +21,26 @@ from dataclasses import asdict
 from typing import Any, Callable, TextIO
 
 from . import __version__
+from .project import NoGit
 
-PROTOCOL = "1.0"
+PROTOCOL = "1.1"  # 1.1 added what the VS Code extension 0.4 shows; a client asks `methods` what there is
 MAX_MESSAGE = 1_000_000
 # JSON-RPC's own codes, and ours above -32000.
 PARSE, INVALID, NO_METHOD, BAD_PARAMS, INTERNAL = -32700, -32600, -32601, -32602, -32603
 NOT_READY, TOO_BIG, VERSION, CANCELLED, NOT_FOUND, OVER_BUDGET = -32001, -32002, -32003, -32004, -32005, -32006
+
+
+# Method -> the module and function that answer it: ``function(project, params) -> dict``.
+ELSEWHERE = {
+    "rules/list": ("editor", "rules_list"), "rules/read": ("editor", "rules_read"), "rules/draft": ("editor", "rules_draft"),
+    "rules/save": ("editor", "rules_save"), "rules/mode": ("editor", "rules_mode"), "rules/replay": ("editor", "rules_replay"),
+    "rules/forFile": ("editor", "rules_for_file"), "check/file": ("editor", "check_file"), "check/changes": ("editor", "check_changes"),
+    "approvals/list": ("editor", "approvals_list"),
+    "init/preview": ("panels", "init_preview"), "context/preview": ("panels", "context_preview"), "insights/get": ("panels", "insights_get"),
+    "suggest/brief": ("panels", "suggest_brief"), "suggest/test": ("panels", "suggest_test"), "suggest/add": ("panels", "suggest_add"),
+    "templates/list": ("playground", "templates_list"), "playground/examples": ("playground", "examples_list"),
+    "playground/test": ("playground", "playground_test"),
+}
 
 
 class Failure(Exception):
@@ -44,17 +61,28 @@ class Engine:
         self.runner = runner  # for tests: stands in for starting Claude Code
         self.methods: dict[str, Callable[[dict], Any]] = {
             "initialize": self.initialize, "shutdown": self.shutdown,
-            "project/info": self.info, "rules/list": self.rules, "rules/validate": self.validate,
-            "rules/draft": self.rule_draft, "rules/save": self.rule_save,
-            "check/file": self.check_file, "context/preview": self.context, "route/recommend": self.route,
+            "project/info": self.info, "rules/validate": self.validate, "route/recommend": self.route,
             "providers/list": self.providers, "doctor/run": self.doctor,
             "session/start": self.session_start, "session/send": self.session_send,
             "session/escalate": self.session_escalate, "session/close": self.session_close,
+            **{method: self._elsewhere(*where) for method, where in ELSEWHERE.items()},
         }
+
+    def _elsewhere(self, module: str, name: str) -> Callable[[dict], Any]:
+        def answer(params: dict) -> Any:
+            from importlib import import_module
+
+            return getattr(import_module(f".{module}", __package__), name)(self.project, params)
+
+        return answer
 
     # --- transport ---------------------------------------------------------------------------------
     def send(self, message: dict) -> None:
         line = json.dumps(message, ensure_ascii=False)
+        try:
+            line.encode("utf-8")
+        except UnicodeEncodeError:  # half a character, such as in a file name that is not UTF-8: escaped, JSON can say it
+            line = json.dumps(message)
         with self.lock:
             self.out.write(line + "\n")
             self.out.flush()
@@ -72,23 +100,23 @@ class Engine:
 
     def handle(self, line: str) -> bool:
         """One message. False once the client asked the engine to stop."""
-        if len(line.encode("utf-8")) > MAX_MESSAGE:
+        if len(line.encode("utf-8", "replace")) > MAX_MESSAGE:
             self.answer(_id_of(line), error=Failure(TOO_BIG, f"Messages are at most {MAX_MESSAGE} bytes."))
             return True
         try:
             message = json.loads(line)
-        except ValueError:
+        except (ValueError, RecursionError):
             self.send({"jsonrpc": "2.0", "id": None, "error": {"code": PARSE, "message": "Not JSON."}})
             return True
         if not isinstance(message, dict) or message.get("jsonrpc") != "2.0" or not isinstance(message.get("method"), str):
             self.answer(message.get("id") if isinstance(message, dict) else None, error=Failure(INVALID, "Not a JSON-RPC 2.0 request."))
             return True
         method, id_, params = message["method"], message.get("id"), message.get("params") or {}
-        if method == "$/cancel":
-            self.cancel(params)
-            return True
         if not isinstance(params, dict):
             self.answer(id_, error=Failure(BAD_PARAMS, "params must be an object."))
+            return True
+        if method == "$/cancel":
+            self.cancel(params)
             return True
         if method not in self.methods:
             self.answer(id_, error=Failure(NO_METHOD, f"No method {method}."))
@@ -96,7 +124,7 @@ class Engine:
         if not self.ready and method != "initialize":
             self.answer(id_, error=Failure(NOT_READY, "Call initialize first."))
             return True
-        if method == "session/send":
+        if method in ("session/send", "session/escalate"):
             threading.Thread(target=self._call, args=(method, id_, params), daemon=True).start()
             return True
         self._call(method, id_, params)
@@ -136,25 +164,15 @@ class Engine:
         from .settings import delivery, map_with_prompts
 
         limits = read_limits(project=self.project)
+        try:
+            git = self.project.is_git
+        except NoGit:
+            git = None
         return {
-            "root": str(self.project.root), "set_up": self.project.has_rule_inputs, "delivery": delivery(self.project),
+            "root": str(self.project.root), "set_up": self.project.has_rule_inputs,
+            "initialized": self.project.context_dir.is_dir(), "git": git, "delivery": delivery(self.project),
             "map_with_prompts": map_with_prompts(self.project),
             "routing": {"mode": limits.mode, "max_model": limits.max_model, "max_effort": limits.max_effort},
-        }
-
-    def rules(self, params: dict) -> dict:
-        from .compile import inspect_rules, rule_files
-        from .project import CONTEXT_DIR
-
-        result = inspect_rules(rule_files(self.project))
-        return {
-            "rules": [{
-                "id": c.id, "source": c.source, "kind": c.kind or "guidance",
-                "mode": None if not c.enforced else "trial" if c.trial else "block", "paths": c.paths,
-                "owner": c.owner if isinstance(c.owner, str) else None, "review_by": c.review_by if isinstance(c.review_by, str) else None,
-                "why": c.why, "description": c.description, "priority": c.priority,
-            } for c in result.chunks if c.source.startswith(f"{CONTEXT_DIR}/")],
-            "broken": result.rejected,
         }
 
     def validate(self, params: dict) -> dict:
@@ -162,75 +180,6 @@ class Engine:
 
         result = build_rules(self.project)
         return {"errors": [str(e) for e in result.errors], "warnings": [str(w) for w in getattr(result, "warnings", [])]}
-
-    def _draft(self, params: dict):
-        """A rule from an editor's answers, by the code `tiffinai rule add` uses: a literal is escaped and matched as
-        a whole name, a pattern is checked, and new checks start on trial."""
-        from .authoring import Draft, check_pattern, clean_paths, literal_pattern, suggest_id
-
-        literal, pattern = str(params.get("literal") or ""), str(params.get("pattern") or "")
-        if literal and not pattern:
-            pattern = literal_pattern(literal)
-        if pattern:
-            pattern = check_pattern(pattern)
-        message, why = str(params.get("message") or ""), str(params.get("why") or "")
-        return Draft(
-            id=str(params.get("id") or suggest_id(literal or pattern, str(params.get("instead") or ""))),
-            description=str(params.get("description") or message or why)[:200], why=why, body=str(params.get("text") or message or why),
-            paths=clean_paths([str(x) for x in params.get("paths") or []]), kind="grep" if pattern else "",
-            pattern=pattern, message=message, trial=params.get("trial", True) is not False,
-        )
-
-    def rule_draft(self, params: dict) -> dict:
-        from .authoring import DraftError, validate
-
-        try:
-            draft = self._draft(params)
-            checked = validate(self.project, draft)
-        except DraftError as error:
-            return {"ok": False, "error": str(error)}
-        return {"ok": True, "path": draft.rel, "text": draft.text(), "warnings": checked.warnings}
-
-    def rule_save(self, params: dict) -> dict:
-        """Write the rule; never over a file that exists."""
-        from .authoring import DraftError, save, validate
-
-        try:
-            draft = self._draft(params)
-            validate(self.project, draft)
-            path = save(self.project, draft)
-        except (DraftError, FileExistsError) as error:
-            return {"ok": False, "error": str(error)}
-        return {"ok": True, "path": self.project.rel(path)}
-
-    def check_file(self, params: dict) -> dict:
-        """What the rules find in the new lines of one file, as `tiffinai check <file>` does. No command runs."""
-        from .contribution import CheckError, make_plan, run_plan, to_json
-
-        rel = self.project.rel(str(params["path"]))
-        try:
-            report = run_plan(make_plan(self.project, [rel]), lambda _rule: False)
-        except CheckError as error:
-            return {"violations": [], "note": str(error)}
-        return json.loads(to_json(report))
-
-    def context(self, params: dict) -> dict:
-        from .compile import refresh_rules
-        from .index import Index
-        from .route import DELIVERIES, build_context
-        from .settings import delivery, map_with_prompts
-
-        chosen = DELIVERIES[delivery(self.project)]
-        with Index(self.project.db_path) as index:
-            refresh_rules(self.project, index)
-            ctx = build_context(self.project, index, str(params.get("task", "")), with_map=map_with_prompts(self.project),
-                                guess_files=False, agent="claude", delivery=chosen)
-        return {
-            "delivery": chosen.name, "text": ctx.render(), "tokens": ctx.tokens, "budget": chosen.prompt,
-            "rules": [{"id": p.chunk.id, "why": p.why} for p in ctx.picked],
-            "left_out": [{"id": p.chunk.id, "why": "did not fit the budget"} for p in ctx.overflow],
-            "map": [e.path for e in ctx.map],
-        }
 
     def route(self, params: dict) -> dict:
         from .complexity import assess, assess_in
@@ -240,8 +189,10 @@ class Engine:
         task = str(params["task"])
         limits = read_limits(project=self.project)
         if self.project.has_rule_inputs:
-            with Index(self.project.db_path) as index:
-                assessment = assess_in(self.project, index, task, limits.protected, use_map=bool(params.get("map", True)))
+            from .panels import to_look_at
+
+            with to_look_at(self.project) as project, Index(project.db_path) as index:
+                assessment = assess_in(project, index, task, limits.protected, use_map=bool(params.get("map", True)))
         else:
             assessment = assess(task, protected=limits.protected)
         return recommend(assessment, str(params.get("agent", "claude")), limits, params.get("model"), params.get("effort")).to_json()
@@ -259,14 +210,19 @@ class Engine:
     def session_start(self, params: dict) -> dict:
         import uuid
 
-        from .complexity import assess
+        from .complexity import assess, named_files
         from .managed import Session
         from .routing import learned_for, read_limits
 
         limits = read_limits(project=self.project)
         automatic = bool(params.get("auto")) and not params.get("model") and limits.mode != "locked"
         set_up = self.project.has_rule_inputs
-        session = Session(str(self.project.root), limits, lambda task: assess(task, protected=limits.protected),
+
+        def size(task: str):
+            """With the files the task names: one of them can be in a folder you called sensitive."""
+            return assess(task, [f for f in named_files(task) if (self.project.root / f).is_file()], protected=limits.protected)
+
+        session = Session(str(self.project.root), limits, size,
                           automatic=automatic, model=params.get("model"), effort=params.get("effort"),
                           verify=str(params["verify"]) if params.get("verify") else None,
                           auto_escalate=bool(params.get("autoEscalate")) and automatic,
@@ -319,15 +275,19 @@ class Engine:
         return data
 
     def session_send(self, params: dict) -> dict:
+        prompt = str(params["prompt"])
+        self._within_budget(params)
+        return self._streamed(params, lambda s, show: s.ask(prompt, show, params.get("model"), params.get("effort")))
+
+    def _within_budget(self, params: dict) -> None:
         from .routing import budget_left
 
-        prompt = str(params["prompt"])
         over = budget_left(self._session(params).limits)
         if over and not params.get("override"):
             raise Failure(OVER_BUDGET, " ".join(over) + " Send again with override to go on.")
-        return self._streamed(params, lambda s, show: s.ask(prompt, show, params.get("model"), params.get("effort")))
 
     def session_escalate(self, params: dict) -> dict:
+        self._within_budget(params)
         return self._streamed(params, lambda s, show: s.escalate(show))
 
     def session_close(self, params: dict) -> dict:
@@ -335,10 +295,23 @@ class Engine:
         return {"resume": session.session_id if session else None}
 
     def cancel(self, params: dict) -> None:
-        self.cancelled.add(params.get("id"))
-        proc = self.running.get(params.get("id"))
+        request = params.get("id")
+        if not isinstance(request, (int, str)):
+            return
+        self.cancelled.add(request)
+        proc = self.running.get(request)
         if proc is not None:
             _stop(proc)
+
+
+def start() -> None:
+    """Serve the project of the current folder over this process's stdin and stdout."""
+    from .project import Project
+
+    # Protocol messages are UTF-8 whatever the console's code page; one per line, \n only.
+    sys.stdin.reconfigure(encoding="utf-8", errors="replace")
+    sys.stdout.reconfigure(encoding="utf-8", newline="\n")
+    Engine(Project.find(), sys.stdout, sys.stderr).serve(sys.stdin)
 
 
 def _stop(proc) -> None:

@@ -3,10 +3,10 @@ name: VS Code extension
 on:
   push:
     branches: [master]
-    paths: ["extensions/vscode/**", ".github/workflows/vscode.yml"]
+    paths: ["extensions/vscode/**", "src/tiffinai/**", ".github/workflows/vscode.yml"]
   pull_request:
     branches: [master]
-    paths: ["extensions/vscode/**", ".github/workflows/vscode.yml"]
+    paths: ["extensions/vscode/**", "src/tiffinai/**", ".github/workflows/vscode.yml"]
 
 permissions:
   contents: read
@@ -25,3 +25,34 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm test
       - run: npx vsce package --no-dependencies
+
+  inside-vscode:
+    name: Inside VS Code (${{ matrix.vscode }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        vscode: [stable, "1.95.0"]  # the newest, and the oldest that package.json allows
+    defaults:
+      run:
+        working-directory: extensions/vscode
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.13"
+      - run: uv sync --locked
+        working-directory: .
+      - run: npm ci --ignore-scripts
+      - name: The oldest tiffinai the extension works with, for the scenario "older"
+        run: |
+          uv venv "$RUNNER_TEMP/old"
+          uv pip install --python "$RUNNER_TEMP/old/bin/python" tiffinboxai==0.12.0
+      - name: Every scenario, with the engine of this commit
+        run: TIFFINAI_OLD_EXE="$RUNNER_TEMP/old/bin/tiffinai" xvfb-run -a npm run test:integration
+        env:
+          VSCODE_VERSION: ${{ matrix.vscode }}

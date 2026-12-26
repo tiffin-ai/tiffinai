@@ -2,6 +2,8 @@
 
 Ten short paths. Each says what to run and what you should see. Start with the first; pick the others you need.
 
+Would you rather not use a terminal? Install [Tiffin AI for VS Code](https://marketplace.visualstudio.com/items?itemName=tiffin-ai.tiffinai): it has the demo, the setup with a preview of every file, a form for rules and the checks. It shows how to install `tiffinai` too.
+
 ## 1. Try it without touching a project (1 minute)
 
 ```bash
@@ -72,6 +74,23 @@ It reads your pull requests' review comments through `gh` (so it needs GitHub an
 - Keep `mode: trial` until the findings are right; then take the line out, and the rule blocks.
 - Give it an `owner` and a `review_by` date, so someone looks after it.
 - To take Tiffin AI out: `tiffinai uninstall --dry-run`, then `tiffinai uninstall`. Your rules stay. `uv tool uninstall tiffinai` removes the program.
+
+## When something doesn't work
+
+`tiffinai doctor` says what is set up and what is not. In VS Code, **Tiffin AI: Project Health** shows the same with a button for each thing.
+
+| What you see | What to do |
+| --- | --- |
+| `tiffinai` is not found right after you installed it | The terminal or editor still has the PATH from before. Close every window of it and open it again. If that doesn't help, run `uv tool update-shell` (or `pipx ensurepath`), then open a new terminal |
+| VS Code doesn't find a `tiffinai` that you have | Set `tiffinai.executable` in your own VS Code settings to its full path: `where tiffinai` on Windows, `which tiffinai` elsewhere. VS Code doesn't look in virtual environments |
+| pip says `externally-managed-environment` | The Python of many Linux systems, and Homebrew's, takes no packages from pip. Use `uv tool install tiffinai` or `pipx install tiffinboxai` |
+| "Too old for this extension" | The extension needs `tiffinai` 0.12, and 0.15 for everything: `uv tool upgrade tiffinai`, `pipx upgrade tiffinboxai` or `pip install --upgrade tiffinboxai`, whichever installed it. With uv, use the name you installed it by: `uv tool list` shows it |
+| The upgrade says "file in use" or "access denied" (Windows) | Claude Code, Codex or VS Code is running it. Close them, upgrade, and open them again |
+| "Git was not found on the PATH" | Install [Git](https://git-scm.com). Tiffin AI needs it to see which lines are new |
+| "Nothing was checked" | The sentence after it says why: no rule has a check, no rule is about those files, or a command waits for you to allow it with `tiffinai approve`. It is never a pass |
+| The engine stops in VS Code | **Tiffin AI: Show Output** has its last words. A rule with a slow pattern is a common cause: a repetition inside a repetition, such as `(\w+ ?)+` |
+
+Still stuck? [Open an issue](https://github.com/tiffin-ai/tiffinai/issues) with what `tiffinai doctor` says.
 
 ## What it can't do
 

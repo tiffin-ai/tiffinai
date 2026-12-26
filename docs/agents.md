@@ -151,7 +151,7 @@ For Codex, `init` registers the server in `.codex/config.toml` and project hooks
 
 For a manual MCP setup, run the server from the checkout and make sure `tiffinai` is on the client's PATH, or set `command` to its absolute executable path. Merge the entry into the existing configuration.
 
-The server is in the [MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.tiffin-ai/tiffinai`, for clients that install servers from there. They start it with `uvx tiffinboxai serve`, which works without installing Tiffin AI first (from 0.14.1). It answers for the project it is started in, once `tiffinai init` has set that project up.
+The server is in the [MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.tiffin-ai/tiffinai`, for clients that install servers from there. They start it with `uvx tiffinboxai serve`, which works without installing Tiffin AI first (from 0.15.1). It answers for the project it is started in, once `tiffinai init` has set that project up.
 
 For Cursor, in `.cursor/mcp.json`:
 

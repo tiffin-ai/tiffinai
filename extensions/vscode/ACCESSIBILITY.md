@@ -2,31 +2,40 @@
 
 ## Checked automatically
 
-`npm run screens -- <workspace> <user-data-dir> <output>` starts a VS Code test build (1.151.1) with the extension and the real `tiffinai` engine. It saves a line that breaks a rule, then shows the rules view, the agent session view and the Problems panel, in each of VS Code's Default Dark Modern, Default Light Modern and Default High Contrast themes. For each theme it takes a screenshot, and runs [axe-core](https://github.com/dequelabs/axe-core) 4.14.1 inside the session view's real webview, through Chromium's debugging port, against WCAG 2.0, 2.1 and 2.2 level A and AA. The page itself is not changed to run it.
+`npm run screens -- <output folder>` starts VS Code test builds with the extension, the real `tiffinai` engine and a small project with real findings. It opens every page and view, in VS Code's Default Dark Modern, Default Light Modern, Default High Contrast and Default High Contrast Light themes. In each theme it takes screenshots, and runs [axe-core](https://github.com/dequelabs/axe-core) 4.14.1 inside each page's real webview, through Chromium's debugging port, against WCAG 2.0, 2.1 and 2.2 level A and AA. The pages are not changed to run it.
 
-Result on 2026-12-19, Windows 11 ([test/results](test/results)):
+Result on 2026-12-27, VS Code 1.151.1, Windows 11 ([test/results](test/results)):
 
-| Theme | Violations | Rules passed | Undecided |
+| Theme | Pages | Violations | Pages wider than their view |
 | --- | ---: | ---: | ---: |
-| dark | 0 | 21 | 0 |
-| light | 0 | 21 | 0 |
-| high-contrast | 0 | 21 | 0 |
+| dark | 15 | 0 | 0 |
+| light | 15 | 0 | 0 |
+| high contrast | 15 | 0 | 0 |
+| high contrast light | 15 | 0 | 0 |
 
-The first run found a missing page title (all themes), and text and a button below 4.5:1 contrast in the dark theme: the description grey at 0.92em, and VS Code's secondary button colours. The page now has a title, uses the theme's main foreground at full size, draws secondary buttons as outlined in that foreground, and sets the sidebar's background explicitly. Without that background, contrast was measured against white. Looking at the screenshots also showed that buttons had no edge in high contrast, which axe doesn't flag. They now take the theme's button border.
+The pages: the rule form, the playground, templates, suggestions, the last check, a rule explained, the commands that rules run, project health, insights, the context preview, the routing recommendation, the rules of a file, a rule on past commits, setup, and the agent session.
+
+axe could not decide one thing on each page: the contrast of a heading or a text box, where it can't tell which background is behind it. They use the theme's own text and background colours, the same as the text around them, which it did pass.
 
 ## How it is built
 
-- Native VS Code views for the rules (a tree view), findings (diagnostics in the editor and the Problems panel) and the status bar, so screen readers, keyboard navigation, zoom and themes work as in the rest of VS Code.
-- The session view uses only native controls: a labelled text area, buttons and a checkbox. It has `role="log"` and `aria-live="polite"` for the conversation, visible focus outlines in the theme's focus colour, and no motion when reduced motion is asked for. Ctrl+Enter sends. Every colour comes from the theme, so custom themes and high contrast apply.
+- **Native views** for the overview, findings, rules and insights (tree views), for findings (diagnostics in the editor and the Problems panel), and for menus, questions and progress. Screen readers, keyboard navigation, zoom and themes work there as in the rest of VS Code. A row whose icon means something says it in words to a screen reader.
+- **Never by colour alone.** A state has an icon and a word: "Blocking", "On trial", "Not checked".
+- **Pages** use native controls: labelled fields, buttons, checkboxes and `details`. An error is tied to its field and announced. Results are announced once, not at every key. Drawing a page again keeps the keyboard focus where it was.
+- **Keyboard.** Everything can be reached by Tab in reading order. Ctrl/Cmd+Enter runs a test or sends a request, Ctrl/Cmd+S saves a rule, Esc stops a request.
+- **The conversation** in the agent session has `role="log"` without live announcements, so a long answer isn't read out as it arrives. A status line says when a request starts, stops and ends.
+- **Colours** all come from the theme, so custom and high-contrast themes apply. Nothing moves when reduced motion is asked for.
+- **Narrow views.** Pages were looked at from 300 pixels wide, the sidebar from about 160. A finding starts with its file and line, so it can be told apart when the rest is cut off.
 
 ## Not checked
 
 - A screen reader by hand (NVDA, VoiceOver). axe checks names, roles and structure, not how it sounds.
-- Keyboard navigation by hand, beyond native controls in source order.
+- A whole session by keyboard only, by hand. Focus and keys were tested for the form, the playground, templates and the agent session.
 - macOS and Linux.
 
 ## Screenshots
 
-![Dark theme](media/screenshots/vscode-dark.png)
-![Light theme](media/screenshots/vscode-light.png)
-![High contrast theme](media/screenshots/vscode-high-contrast.png)
+![Dark theme](media/screenshots/findings-dark.png)
+![Light theme](media/screenshots/findings-light.png)
+![High contrast theme](media/screenshots/findings-high-contrast.png)
+![High contrast light theme](media/screenshots/findings-high-contrast-light.png)

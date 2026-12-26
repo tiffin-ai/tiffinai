@@ -1,12 +1,26 @@
 # Changelog
 
-## 0.14.1
+## 0.15.1
 
 What the hooks, `tiffinai check` and the MCP server do is unchanged. This release is about finding and starting Tiffin AI.
 
 - `tiffinboxai` runs the same command as `tiffinai`. Before, `uvx tiffinboxai` and `tiffinboxai --help` failed, though that is the name of the package.
 - The MCP server is described in `server.json`, and each release publishes it to the [MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.tiffin-ai/tiffinai`.
 - The `tiffinai` package on PyPI says what Tiffin AI does today. It still described version 0.5.0.
+
+## 0.15.0
+
+What the hooks and the MCP server send is unchanged.
+
+- **VS Code extension 0.4.0.** It now covers the whole loop: a preview of what setup adds, a form for rules with a test and a replay, a playground, templates, a Findings view, Check Changes without a terminal, quick fixes, project health, insights, and several folders in one window. A check that didn't run, or ran in part, no longer looks like a clean one. See its [changelog](extensions/vscode/CHANGELOG.md).
+- A `grep` rule can define a fix: `fix: {find: "datetime.now(", replace: "clock.now("}`, two literal texts. An editor offers it only where the text is on the flagged line exactly once and the rule no longer flags the line afterwards. Nothing applies it by itself, and it adds no imports. A fix that can't work is a `tiffinai build` warning and the check still runs; older versions ignore it. See [docs/rules.md](docs/rules.md).
+- `tiffinai check --format json` says what came of the check in one word (`outcome`; only `passed` is a success), whether it was `complete`, a `summary`, and what could not be judged and why (`unchecked`). Each finding has its rule's `kind` and `fix`. All earlier keys are unchanged.
+- `tiffinai labs engine` speaks protocol 1.1: rules read for a form, new text for a rule or its mode without writing it, replays, which rules are about a file, a check of the whole change, setup previews, templates, a playground, suggestions and insights. It runs a project's commands only when asked and only those you allowed, and nothing in it can allow one. It starts in about 0.2 s instead of 0.7. `$/cancel` stops `session/escalate` too, which also asks before going over your budget. Asking for routing advice no longer creates `.tiffinai/` in a project that was never set up. See [docs/engine.md](docs/engine.md).
+- **On Windows, a program in the project is never run in place of the real one.** Windows looks for a program in the current folder before the PATH. So a repository with a `git.exe`, `claude.exe` or `gh.exe` at its top could have it run by any `tiffinai` command, a hook or the VS Code extension. Now only the PATH counts, also for the commands of rules. A rule's command that names a batch file or program at the top of the project, such as `lint.cmd`, still works: you saw that name when you allowed it.
+- A file that can't be read as text is no longer taken for one without problems. A UTF-16 file (PowerShell writes them), or one that another program has locked, is reported as not checked.
+- `tiffinai check` no longer lets Git refresh its index while it looks, so it can't get in the way of a commit you make at the same moment. Without Git, commands say so instead of "The system cannot find the file specified".
+- Files with accents or other non-ASCII letters in their names are matched by a rule's `paths` in warnings, templates and the map, like any other file.
+- `tiffinai rule add --paths 'src/**/*.{js,ts}'` keeps the glob whole. Before, it was cut at the comma into two that match no file.
 
 ## 0.14.0
 
