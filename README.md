@@ -7,6 +7,8 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/tiffin-ai/tiffinai/blob/master/LICENSE)
 [![M8ven Score](https://m8ven.ai/badge/mcp/tiffin-ai-tiffinai-c4nvva?v=0f108b9336813ab3d034c3078733ea85)](https://m8ven.ai/mcp/tiffin-ai-tiffinai-c4nvva?s=readme)
 
+<!-- mcp-name: io.github.tiffin-ai/tiffinai -->
+
 Write a rule once, in one Markdown file in your Git repository. Tiffin AI checks the lines a change adds and says what to change and why. Claude Code sees the finding right after its edit, or before it stops, and can fix it before you review. In Codex, you see the findings at the end of each turn. The same check runs before you push and on pull requests.
 
 The checker uses patterns and commands you approve. It runs without a model, API key or Tiffin AI account.
@@ -96,7 +98,7 @@ uv tool install tiffinai
 tiffinai --version
 ```
 
-The command is **tiffinai**. On PyPI the project is published as [**tiffinboxai**](https://pypi.org/project/tiffinboxai/), and [**tiffinai**](https://pypi.org/project/tiffinai/) installs it, so either name works. To pin a version, use `uv tool install tiffinboxai==0.12.0`. With pipx, use `pipx install tiffinboxai`, so `pipx upgrade` updates it. For a one-off check, `uvx tiffinai check`.
+The command is **tiffinai**. On PyPI the project is published as [**tiffinboxai**](https://pypi.org/project/tiffinboxai/), and [**tiffinai**](https://pypi.org/project/tiffinai/) installs it, so either name works. To pin a version, use `uv tool install tiffinboxai==0.14.1`. With pipx, use `pipx install tiffinboxai`, so `pipx upgrade` updates it. For a one-off check, `uvx tiffinai check`. From 0.14.1, `tiffinboxai` runs the same command, so `uvx tiffinboxai check` works too. Tiffin AI has nothing to do with TIFIN, a finance company, or with food delivery: [what each name is](https://tiffinai.dev/about).
 
 **Upgrading on Windows.** Close Claude Code and Codex before you run `uv tool upgrade tiffinai` (or install the new version). While an agent is open, its hooks or MCP server keep `tiffinai.exe` in use, and the upgrade fails with "file in use" or "access denied". Close them, upgrade, then open the agent again.
 

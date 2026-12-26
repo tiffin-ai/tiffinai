@@ -1,0 +1,29 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.tiffin-ai/tiffinai",
+  "title": "Tiffin AI",
+  "description": "Your project's rules for coding agents, and a check of each change against them. Runs locally.",
+  "websiteUrl": "https://tiffinai.dev",
+  "repository": {
+    "url": "https://github.com/tiffin-ai/tiffinai",
+    "source": "github"
+  },
+  "version": "0.14.1",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "tiffinboxai",
+      "version": "0.14.1",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "serve"
+        }
+      ]
+    }
+  ]
+}

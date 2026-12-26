@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.14.1
+
+What the hooks, `tiffinai check` and the MCP server do is unchanged. This release is about finding and starting Tiffin AI.
+
+- `tiffinboxai` runs the same command as `tiffinai`. Before, `uvx tiffinboxai` and `tiffinboxai --help` failed, though that is the name of the package.
+- The MCP server is described in `server.json`, and each release publishes it to the [MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.tiffin-ai/tiffinai`.
+- The `tiffinai` package on PyPI says what Tiffin AI does today. It still described version 0.5.0.
+
 ## 0.14.0
 
 What the hooks and the MCP server send is unchanged.
