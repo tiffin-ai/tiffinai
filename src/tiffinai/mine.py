@@ -21,14 +21,13 @@ from __future__ import annotations
 import heapq
 import json
 import re
-import shutil
 import subprocess
 from collections import Counter
 from dataclasses import asdict, dataclass, field
 from pathlib import Path, PurePosixPath
 
 from .approval import visible
-from .project import Project, run_git
+from .project import Project, program, run_git
 
 MAINTAINERS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 PAGE = 100
@@ -481,7 +480,7 @@ def fetch(repo: str, limit: int) -> list[dict]:
     """The newest ``limit`` review comments, through the GitHub CLI and the sign-in it already has."""
     if not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
         raise MineError(f"{repo!r} is not owner/name.")
-    gh = shutil.which("gh")
+    gh = program("gh")
     if not gh:
         raise MineError("This needs the GitHub CLI (gh), signed in with `gh auth login`. Or pass --from a saved file.")
     out: list[dict] = []

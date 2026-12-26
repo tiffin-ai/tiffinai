@@ -15,6 +15,38 @@ CONTEXT_HEADER = "Context from Tiffin AI:"  # what the hooks send starts with th
 MAP_HEADER = "Files most likely to matter for this task"  # and finding this in it means that there was a map
 
 
+# On Windows a program is looked for in the current folder before the PATH, and that folder is somebody's project: a
+# git.exe in it would run instead of Git. With this variable Windows and Python look on the PATH only.
+_PATH_ONLY = "NoDefaultCurrentDirectoryInExePath"
+_OURS = "tiffinai"  # its value when it was set here or by our editor extension, not by you
+
+
+class NoGit(FileNotFoundError):
+    """Git is not on the PATH."""
+
+    def __init__(self) -> None:
+        super().__init__("Git was not found on the PATH. Tiffin AI needs it to see what changed: install it from https://git-scm.com")
+
+
+def trust_only_the_path() -> None:
+    """Never start a program that merely lies in the current folder. Holds for this process and all it starts."""
+    if os.name == "nt":
+        os.environ.setdefault(_PATH_ONLY, _OURS)
+
+
+def your_environment() -> dict[str, str]:
+    """The environment as it was before ``trust_only_the_path``."""
+    return {k: v for k, v in os.environ.items() if not (k.lower() == _PATH_ONLY.lower() and v == _OURS)}
+
+
+def program(name: str) -> str | None:
+    """Where a program is on the PATH. Before 3.12, Python also finds one in the current folder: that is not it."""
+    import shutil
+
+    found = shutil.which(name)
+    return found if found and os.path.isabs(found) else None
+
+
 def run_git(root: Path, *args: str, check: bool = False) -> str:
     """Run a git command in ``root`` and return stdout ('' if git fails and check is False)."""
     count("git")
@@ -30,15 +62,20 @@ def run_git(root: Path, *args: str, check: bool = False) -> str:
 def _git_text(root: Path, args: tuple[str, ...]):
     import subprocess  # loaded only when git runs: most hooks never start it
 
-    return subprocess.run(
-        ["git", *args],
-        cwd=root,
-        stdin=subprocess.DEVNULL,  # never the MCP server's stdin: on Windows, inheriting it can hang the call
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
+    try:
+        return subprocess.run(
+            ["git", *args],
+            cwd=root,
+            stdin=subprocess.DEVNULL,  # never the MCP server's stdin: on Windows, inheriting it can hang the call
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+    except FileNotFoundError:
+        if not root.is_dir():
+            raise
+        raise NoGit from None
 
 
 def git_bytes(root: Path, *args: str, check: bool = False, send: bytes = b"") -> bytes:
@@ -47,7 +84,12 @@ def git_bytes(root: Path, *args: str, check: bool = False, send: bytes = b"") ->
 
     count("git")
     with step("git"):
-        proc = subprocess.run(["git", *args], cwd=root, input=send, capture_output=True)
+        try:
+            proc = subprocess.run(["git", *args], cwd=root, input=send, capture_output=True)
+        except FileNotFoundError:
+            if not root.is_dir():
+                raise
+            raise NoGit from None
     if proc.returncode != 0:
         if check:
             raise RuntimeError(f"git {' '.join(args[:6])} failed: {proc.stderr.decode('utf-8', 'replace').strip()}")
@@ -140,8 +182,8 @@ class Project:
                 for p in self.root.rglob("*")
                 if p.is_file() and CACHE_DIR not in p.parts and ".git" not in p.parts
             )
-        out = run_git(self.root, "ls-files", "--cached", "--others", "--exclude-standard")
-        return sorted({line.strip() for line in out.splitlines() if line.strip()})
+        out = run_git(self.root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")  # -z: names as they are
+        return sorted({name for name in out.split("\0") if name})
 
     def changed_files(self) -> list[str]:
         """Files changed against HEAD, plus new untracked files."""

@@ -78,7 +78,7 @@ def scan_text(source: str, text: str) -> list[Issue]:
 
 
 def validate(chunks: list[Chunk], tracked_files: list[str], core_tokens: int = 0) -> list[Issue]:
-    from .checks import rule_problems
+    from .checks import read_fix, rule_problems
 
     issues: list[Issue] = []
     counts = Counter(c.id for c in chunks)
@@ -98,15 +98,12 @@ def validate(chunks: list[Chunk], tracked_files: list[str], core_tokens: int = 0
         issues += [Issue("warning", c.source, problem) for _name, problem in field_problems(c)]
         if c.enforce:
             issues += [Issue("error", c.source, problem) for problem in rule_problems(c)]
+            if problem := read_fix(c)[1]:
+                issues.append(Issue("warning", c.source, f"enforce.fix is ignored; the check still runs: {problem}"))
         for link in c.links:
             if link not in ids:
                 issues.append(Issue("warning", c.source, f"links to unknown chunk '{link}'"))
-        for pattern in c.paths:
-            if tracked_files and not any_glob_any(tracked_files, pattern):
-                issues.append(Issue("warning", c.source, f"path '{pattern}' matches no files"))
-        for pattern in c.requires if c.kind == "change" else []:
-            if tracked_files and not any_glob_any(tracked_files, pattern):
-                issues.append(Issue("warning", c.source, f"require '{pattern}' matches no files yet"))
+        issues += [Issue("warning", c.source, problem) for problem in path_problems(c, tracked_files)]
         if c.tokens > 400:
             issues.append(Issue("warning", c.source, f"chunk is ~{c.tokens} tokens; split it (aim for 50-300)"))
         if c.id in SAMPLE_IDS:
@@ -170,6 +167,16 @@ def review_date(value: object) -> date | None:
         return date.fromisoformat(value)
     except ValueError:
         return None
+
+
+def path_problems(chunk: Chunk, tracked: list[str]) -> list[str]:
+    """Which of a rule's paths match nothing. In a big project with many rules this is most of a build's work."""
+    if not tracked:
+        return []
+    return [
+        *(f"path '{p}' matches no files" for p in chunk.paths if not any_glob_any(tracked, p)),
+        *(f"require '{p}' matches no files yet" for p in (chunk.requires if chunk.kind == "change" else []) if not any_glob_any(tracked, p)),
+    ]
 
 
 def any_glob_any(files: list[str], pattern: str) -> bool:

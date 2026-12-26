@@ -23,6 +23,7 @@ import subprocess
 from dataclasses import dataclass, field
 from typing import Callable, Iterable
 
+from .project import your_environment
 from .routing import AGENTS, MODEL_TIERS, NEEDS, Limits, Recommendation, recommend
 
 
@@ -325,7 +326,8 @@ def classify(turn: Turn, code: int | None, output: str) -> str:
 def run_check(command: str, cwd: str) -> tuple[int, str]:
     """The user's own check, as they typed it, in the project. Never the agent's or the repository's."""
     try:
-        done = subprocess.run(command, shell=True, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20 * 60)
+        done = subprocess.run(command, shell=True, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20 * 60,
+                              env=your_environment())
     except subprocess.TimeoutExpired:
         return 124, "the check took longer than 20 minutes"
     return done.returncode, (done.stdout + done.stderr)[-4000:]

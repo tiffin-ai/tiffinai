@@ -133,6 +133,7 @@ With `enforce`, a rule is checked by code instead of being sent to agents as tex
 | `kind: change` | When the rule's `paths` change, a file in `require` must change too. Optional `pattern`: only when new lines in those files match it. See [rules about the whole change](#rules-about-the-whole-change) |
 | `message` | What to do about it. Shown at the line |
 | `mode: trial` | Report, block nothing. Default: `block` |
+| `fix` | Optional, for `kind: grep`: what an editor may offer to put there instead. See [a fix for the line](#a-fix-for-the-line) |
 
 The rule's `why` is shown with the problem, so write it for someone who has never seen the project.
 
@@ -177,6 +178,26 @@ Add the migration in the same pull request as the field.
 - `tiffinai replay` judges each past commit as a change of its own. If the other file often comes in a later commit of the same pull request, replay shows more than a pull request check would.
 
 Start without `pattern` and replay it. If it flags commits that were fine, such as model changes that only touched methods, add a pattern for the lines that really need the other file.
+
+### A fix for the line
+
+A `grep` rule can say exactly what to put in place of what it finds:
+
+```yaml
+enforce:
+  kind: grep
+  pattern: '(?<![\w.])datetime\.now\('
+  message: Use clock.now() from app/clock.py.
+  fix: {find: "datetime.now(", replace: "clock.now("}
+```
+
+`find` and `replace` are two texts, taken as written: no regular expression, no line breaks. An empty `replace` takes the text out.
+
+- **It is offered only where it is certain.** The text is on the flagged line exactly once, and the rule no longer flags the line afterwards. Otherwise the finding comes without a fix, and `message` says what to do.
+- **Nobody applies it but you.** The VS Code extension offers it on the finding, and you can undo it there. `tiffinai check`, the hooks, the MCP server and the GitHub Action change no code and don't mention it. `--format json` has it with each finding, as `"fix": {"before": ..., "after": ...}` with the whole line, or `null`.
+- **It changes that text and nothing else.** It adds no import, so `clock.now(` may still need one.
+- **A fix that can't work never costs you the check.** `tiffinai build` warns that it "is ignored; the check still runs" when it isn't two texts, has a line break, replaces a text with itself or with something the rule still flags, or is on a rule of another kind.
+- **Older versions** of Tiffin AI (before 0.15) ignore the field and check the rule as before.
 
 ### Writing a good pattern
 

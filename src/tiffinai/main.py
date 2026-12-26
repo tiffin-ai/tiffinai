@@ -10,6 +10,7 @@ import sys
 from typing import Callable
 
 from .profiling import step
+from .project import trust_only_the_path
 
 
 def _hook(args: list[str]) -> Callable[[], int] | None:
@@ -46,10 +47,16 @@ def _hook(args: list[str]) -> Callable[[], int] | None:
 
 
 def main() -> None:
+    trust_only_the_path()
     with step("import"):
         hook = _hook(sys.argv[1:])
     if hook is not None:
         sys.exit(hook())
+    if sys.argv[1:] == ["labs", "engine"]:  # an editor waits for it, and it needs none of the command line either
+        from .engine import start
+
+        start()
+        return
 
     from .cli import main as command_line
 

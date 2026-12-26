@@ -1321,12 +1321,9 @@ def session_command(
 @labs_app.command("engine")
 def engine_command() -> None:
     """Serve Tiffin AI to an editor over stdin and stdout (JSON-RPC 2.0, one message per line). For the VS Code extension."""
-    from .engine import Engine
+    from .engine import start
 
-    # Protocol messages are UTF-8 whatever the console's code page; one per line, \n only.
-    sys.stdin.reconfigure(encoding="utf-8", errors="replace")
-    sys.stdout.reconfigure(encoding="utf-8", newline="\n")
-    Engine(_project()).serve()
+    start()  # `main` comes here by itself, without loading this file; this is for the help
 
 
 @routing_app.command("show")

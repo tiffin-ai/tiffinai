@@ -161,11 +161,22 @@ Useful options:
 | Option | What it does |
 | --- | --- |
 | `--trial` | Report problems, but always succeed |
-| `--format json` | Machine-readable result: each finding with file, line, message, the rule's `why` and its `owner` |
+| `--format json` | Machine-readable result: the `outcome` in one word (only `passed` is a pass), each finding with file, line, message, the rule's `why`, its `owner` and its `fix` if it has one, and what was not checked |
 | `--format github` | Annotations for GitHub Actions |
 | `--rules-from base` | Use the rules from the base branch, as pull requests do |
 | `--fail-if-empty` | Exit 2 when no rule applied to the change |
 | `--fail-if-unchecked` | Exit 2 when there are no rules, or the rules about the change could not run; a change no rule is about passes |
+
+## In VS Code
+
+[Tiffin AI for VS Code](https://marketplace.visualstudio.com/items?itemName=tiffin-ai.tiffinai) runs the same checks as you save, and needs no coding agent. Search for Tiffin AI in the Extensions view, or run `code --install-extension tiffin-ai.tiffinai`.
+
+- **Findings** in the editor and the Problems panel, with what to do, why the rule exists, and a quick fix where the rule defines one.
+- **Check Changes** looks at everything your branch adds, as `tiffinai check` does, and says what was not checked.
+- **Rules without YAML**: from a selection, a form or a template, tested on an example and on your past commits before you save them.
+- **Set Up This Project** shows every file before anything changes, and a playground tries a rule without touching the project.
+
+It runs the `tiffinai` on your computer and sends nothing anywhere. It does no checking of its own, so it can't disagree with `tiffinai check`. See [its README](https://github.com/tiffin-ai/tiffinai/blob/master/extensions/vscode/README.md).
 
 ## Turn a review comment into a rule
 
@@ -353,7 +364,7 @@ These commands measure usage, cost and results. They can change or go away betwe
 | `tiffinai labs eval` | Replays recent changes with Claude Code, with and without Tiffin AI; `labs eval routing` scores routing against labelled tasks, locally |
 | `tiffinai labs bench` | Runs that eval on other projects, judged by their own tests in Docker |
 
-**VS Code.** An extension in [extensions/vscode](extensions/vscode/README.md) shows findings when you save, lists the rules, makes a rule from a selection, shows what an agent would be sent and which model a task needs, and starts Claude Code with that model. It runs the `tiffinai` on your computer. Install it from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=tiffin-ai.tiffinai): search for Tiffin AI in VS Code's Extensions view, or run `code --install-extension tiffin-ai.tiffinai`. Its agent session view, like `labs session`, is experimental.
+The [VS Code extension](#in-vs-code) has experimental parts too: its agent session, and advice on which model a task needs.
 
 See the [measurement guide](https://github.com/tiffin-ai/tiffinai/blob/master/docs/measuring.md).
 

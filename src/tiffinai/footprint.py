@@ -32,12 +32,47 @@ OUR_COMMANDS = (
 )
 OUR_SERVER = {"command": "tiffinai", "args": ["serve"]}
 GITIGNORE_BLOCK = f"# Tiffin AI local index\n{CACHE_DIR}/\n"
+ADDS = "adds to it; what is there stays"
+# What a new file is for, where the command line only gives its name.
+PURPOSE = {
+    ".gitignore": f"keeps the local index in {CACHE_DIR}/ out of git",
+    ".github/CODEOWNERS": f"asks that person or team to review changes to {CONTEXT_DIR}/",
+    f"{CONTEXT_DIR}/core.md": "a template for what every agent should know; not sent before you fill it in",
+    f"{CONTEXT_DIR}/rules/_example-small-functions.md": "an example of guidance; not in use, as its name starts with _",
+    f"{CONTEXT_DIR}/rules/_example-no-breakpoints.md": "an example of a check; not in use, as its name starts with _",
+    f"{CONTEXT_DIR}/settings.json": "this project's Tiffin AI settings, such as reading your instruction files again when they change",
+}
+
+
+@dataclass(frozen=True)
+class Planned:
+    """One file `init` would write."""
+
+    action: str  # create or change
+    path: str
+    why: str = ""  # as the command line says it; "" where the file's name is enough there
+
+    @property
+    def line(self) -> str:
+        return f"{self.action} {self.path}" + (f": {self.why}" if self.why else "")
+
+    @property
+    def purpose(self) -> str:
+        """Why, for a page with room to say it for every file."""
+        return self.why or PURPOSE.get(self.path, "")
 
 
 def preview_init(
     project: Project, hooks: bool, mcp: bool, codex: bool, auto_import: bool | None, codeowner: str | None,
 ) -> list[str]:
     """What `init` with these options would create or change, as "create X" and "change X: why" lines."""
+    return [p.line for p in planned_init(project, hooks, mcp, codex, auto_import, codeowner)]
+
+
+def planned_init(
+    project: Project, hooks: bool, mcp: bool, codex: bool, auto_import: bool | None, codeowner: str | None,
+) -> list[Planned]:
+    """The files `init` with these options would create or change, and why."""
     names = [*FILES, project_file(project).relative_to(project.root).as_posix()]
     mirror = Path(tempfile.mkdtemp(prefix="tiffinai-preview-")).resolve()
     try:
@@ -57,16 +92,16 @@ def preview_init(
             why[".codex/config.toml"] = "the tiffinai MCP server, appended"
         if codex and hooks and install.install_codex_hooks(copy):
             why[".codex/hooks.json"] = "Codex hooks"
-        lines = []
+        planned = []
         for rel in names:
             before, after = project.root / rel, mirror / rel
             if not after.is_file():
                 continue
             if not before.is_file():
-                lines.append(f"create {rel}" + (f": {why[rel]}" if rel in why else ""))
+                planned.append(Planned("create", rel, why.get(rel, "")))
             elif before.read_bytes() != after.read_bytes():
-                lines.append(f"change {rel}: " + why.get(rel, "adds to it; what is there stays"))
-        return lines
+                planned.append(Planned("change", rel, why.get(rel, ADDS)))
+        return planned
     finally:
         shutil.rmtree(mirror, ignore_errors=True)
 
