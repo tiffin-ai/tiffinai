@@ -12,7 +12,7 @@ const { restricted } = require("./restricted.js");
 
 const AT_ONCE = Number(process.env.AT_ONCE) || 3;
 const wanted = process.argv.slice(2);
-const names = wanted.length ? wanted : Object.keys(SCENARIOS);
+const names = wanted.length ? wanted : Object.keys(SCENARIOS).filter((name) => !SCENARIOS[name].only);
 
 async function one(name, vscodeExecutablePath) {
   if (SCENARIOS[name].old && !older()) return { name, ok: true, skipped: "no TIFFINAI_OLD_EXE" };

@@ -306,7 +306,7 @@ export function healthItem(i: HealthItem, broken: Record<string, string> = {}, c
   if (i.label === "Waiting for you") actions.push(ACT.approve);
   if (i.label === "Checks") actions.push(ACT.createRule, ACT.suggest);
   for (const rule of i.rules.filter((r) => r.source).slice(0, MOST)) actions.push(open(rule.source, `Open ${rule.id || rule.source}`));
-  let hint = i.fix;
+  let hint = i.label === "Waiting for you" ? "Read each command, then decide in a terminal." : i.fix;
   if (i.label === "Could not be read") {
     const files = Object.entries(broken);
     actions.push(...files.slice(0, MOST).map(([source]) => open(source)));

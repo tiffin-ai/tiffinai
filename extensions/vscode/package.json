@@ -1083,9 +1083,10 @@
   "scripts": {
     "compile": "tsc -p . && tsc -p tsconfig.webview.json",
     "test": "npm run compile && node --test \"out/test/*.test.js\"",
-    "package": "npm run compile && vsce package --no-dependencies",
+    "package": "npm run clean && npm run compile && vsce package --no-dependencies",
     "test:integration": "npm run compile && node test/run-integration.js",
-    "screens": "npm run compile && node test/run-screens.js"
+    "screens": "npm run compile && node test/run-screens.js",
+    "clean": "node -e \"require('node:fs').rmSync('out', { recursive: true, force: true })\""
   },
   "devDependencies": {
     "@types/node": "22.20.8",

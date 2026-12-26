@@ -142,4 +142,11 @@ function executable() {
   return own;
 }
 
-/** The older tiffinai to test w
+/** The older tiffinai to test with, or undefined. */
+function older() {
+  const exe = process.env.TIFFINAI_OLD_EXE;
+  if (exe && !fs.existsSync(exe)) throw new Error(`No tiffinai at ${exe} (TIFFINAI_OLD_EXE).`);
+  return exe;
+}
+
+module.exports = { SCENARIOS, older, prepare, clean, executable, repository, write, git, CODE, RULES };

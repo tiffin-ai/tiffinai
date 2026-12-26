@@ -151,7 +151,7 @@ With `mode: trial` nothing blocks. An error can be placed if its line starts wit
 
 **Which files.** `paths` are globs with `**`, `*`, `?` and `{a,b}`. A check without `paths` is about every text file except `.context/` itself.
 
-**Commands need a yes** from each person on their own computer, and from the workflow file in CI. See [the README](../README.md#commands-that-rules-run).
+**Commands need a yes** from each person on their own computer, and from the workflow file in CI. On Windows a command's program is looked for on the PATH only, never in the project's folder, unless the command names a batch file or program at the top of the project, such as `lint.cmd`. See [the README](../README.md#commands-that-rules-run).
 
 ### Rules about the whole change
 
@@ -196,7 +196,7 @@ enforce:
 - **It is offered only where it is certain.** The text is on the flagged line exactly once, and the rule no longer flags the line afterwards. Otherwise the finding comes without a fix, and `message` says what to do.
 - **Nobody applies it but you.** The VS Code extension offers it on the finding, and you can undo it there. `tiffinai check`, the hooks, the MCP server and the GitHub Action change no code and don't mention it. `--format json` has it with each finding, as `"fix": {"before": ..., "after": ...}` with the whole line, or `null`.
 - **It changes that text and nothing else.** It adds no import, so `clock.now(` may still need one.
-- **A fix that can't work never costs you the check.** `tiffinai build` warns that it "is ignored; the check still runs" when it isn't two texts, has a line break, replaces a text with itself or with something the rule still flags, or is on a rule of another kind.
+- **A fix that can't work never costs you the check.** `tiffinai build` warns that it "is ignored; the check still runs" when it isn't two texts, has a line break, replaces a text with itself or, as far as it can tell without trying a slow pattern, with something the rule still flags, or is on a rule of another kind.
 - **Older versions** of Tiffin AI (before 0.15) ignore the field and check the rule as before.
 
 ### Writing a good pattern

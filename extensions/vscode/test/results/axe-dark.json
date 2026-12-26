@@ -1,27 +1,215 @@
-{
-  "violations": [],
-  "passes": [
-    "aria-allowed-attr",
-    "aria-conditional-attr",
-    "aria-deprecated-role",
-    "aria-hidden-body",
-    "aria-prohibited-attr",
-    "aria-required-attr",
-    "aria-roles",
-    "aria-valid-attr-value",
-    "aria-valid-attr",
-    "avoid-inline-spacing",
-    "button-name",
-    "color-contrast",
-    "document-title",
-    "duplicate-id-aria",
-    "form-field-multiple-labels",
-    "html-has-lang",
-    "html-lang-valid",
-    "label",
-    "meta-viewport",
-    "nested-interactive",
-    "target-size"
-  ],
-  "incomplete": []
-}
+[
+  {
+    "page": "New Rule",
+    "overflow": 0,
+    "violations": [],
+    "passes": 26,
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "targets": [
+          "h1"
+        ]
+      }
+    ]
+  },
+  {
+    "page": "Rule Playground",
+    "overflow": 0,
+    "violations": [],
+    "passes": 29,
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "targets": [
+          "h1",
+          "#f15",
+          "#f16"
+        ]
+      }
+    ]
+  },
+  {
+    "page": "Rule Templates",
+    "overflow": 0,
+    "violations": [],
+    "passes": 24,
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "targets": [
+          "h1"
+        ]
+      }
+    ]
+  },
+  {
+    "page": "Suggest Checks",
+    "overflow": 0,
+    "violations": [],
+    "passes": 18,
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "targets": [
+          "h1",
+          ".lead"
+        ]
+      }
+    ]
+  },
+  {
+    "page": "Last Check",
+    "overflow": 0,
+    "violations": [],
+    "passes": 25,
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "targets": [
+          "h1"
+        ]
+      }
+    ]
+  },
+  {
+    "page": "use-clock",
+    "overflow": 0,
+    "violations": [],
+    "passes": 23,
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "targets": [
+          "h1"
+        ]
+      }
+    ]
+  },
+  {
+    "page": "Commands That Rules Run",
+    "overflow": 0,
+    "violations": [],
+    "passes": 23,
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "targets": [
+          "h1"
+        ]
+      }
+    ]
+  },
+  {
+    "page": "Project Health",
+    "overflow": 0,
+    "violations": [],
+    "passes": 21,
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "targets": [
+          "h1"
+        ]
+      }
+    ]
+  },
+  {
+    "page": "Insights",
+    "overflow": 0,
+    "violations": [],
+    "passes": 24,
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "targets": [
+          "h1"
+        ]
+      }
+    ]
+  },
+  {
+    "page": "Context Preview",
+    "overflow": 0,
+    "violations": [],
+    "passes": 24,
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "targets": [
+          "h1"
+        ]
+      }
+    ]
+  },
+  {
+    "page": "Routing Recommendation",
+    "overflow": 0,
+    "violations": [],
+    "passes": 24,
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "targets": [
+          "h1"
+        ]
+      }
+    ]
+  },
+  {
+    "page": "Rules for This File",
+    "overflow": 0,
+    "violations": [],
+    "passes": 25,
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "targets": [
+          "h1"
+        ]
+      }
+    ]
+  },
+  {
+    "page": "use-clock on past commits",
+    "overflow": 0,
+    "violations": [],
+    "passes": 23,
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "targets": [
+          "h1"
+        ]
+      }
+    ]
+  },
+  {
+    "page": "Set Up This Project",
+    "overflow": 0,
+    "violations": [],
+    "passes": 22,
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "targets": [
+          "h1"
+        ]
+      }
+    ]
+  },
+  {
+    "page": "Tiffin AI agent session",
+    "overflow": 0,
+    "violations": [],
+    "passes": 24,
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "targets": [
+          "#prompt"
+        ]
+      }
+    ]
+  }
+]

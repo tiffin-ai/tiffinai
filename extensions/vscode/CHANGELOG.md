@@ -9,6 +9,7 @@ The extension, made new around the everyday loop: see a finding, understand it, 
 - A check that could not run, or ran only in part, no longer looks like a clean one. Every result has one of nine outcomes, and only "Passed" looks like a success.
 - Unsaved, outdated and still running are shown as what they are. Checking a file with unsaved changes asks whether to save it; nothing is saved without asking.
 - Late answers about an older version of a file are dropped, and a file's size is measured in bytes. Files written by other programs, such as a coding agent, are checked again while they are open or have findings.
+- Windows: a `git.exe` or `claude.exe` that lies in a project is never run in place of the real one, also with an older `tiffinai`.
 - The engine starts again when it stopped, later each time, and a check that hangs or is cancelled is ended together with the command it runs.
 
 **New**

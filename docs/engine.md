@@ -5,14 +5,14 @@
 - **Messages.** JSON-RPC 2.0, one message per line, UTF-8, at most 1,000,000 bytes. stdout carries protocol messages only; anything meant for people goes to stderr.
 - **Version.** The protocol is 1.1. The client first calls `initialize` with the version it speaks, such as `{"protocolVersion": "1.1"}`. A client that asks for another major version is refused with code -32003.
 - **What there is.** `initialize` answers with `methods`: every method this engine has. Ask that list, not the version of Tiffin AI, whether something is there. Methods and fields may be added within 1.x, so ignore fields you don't know. Engines of protocol 1.0 (Tiffin AI 0.12 to 0.14) have fewer methods, and send only the older fields of `rules/list`, `rules/draft`, `rules/save` and `check/file`; what they sent is still sent.
-- **Order.** Requests are answered one after the other, in order. Only `session/send` runs alongside, so that `$/cancel` (`{"id": <request id>}`) can stop it.
+- **Order.** Requests are answered one after the other, in order. Only `session/send` and `session/escalate` run alongside, so that `$/cancel` (`{"id": <request id>}`) can stop them.
 - **Slow work.** There is no cancelling a check or a replay inside an engine. A client that wants to stop slow work, or to keep quick answers quick while it runs, starts a second engine for it and ends that process. The VS Code extension does this for `check/changes`, `rules/replay`, `playground/test` and the like. An engine keeps nothing that would be lost, but for its sessions.
 - **Network.** The engine opens no network port. It runs as you, in the project folder it was started in.
 
 ## What it may do
 
 - **Commands.** Only `check/changes` with `runCommands: true` runs the commands of a project's rules, and only those you allowed on this computer with `tiffinai approve`. Change a command, or a file it names, and it doesn't run until you allow it again. No method allows a command: that is for a person in a terminal, who has read it. In CI, where nobody is there to ask, none runs.
-- **Files.** Only `rules/save` and `suggest/add` write in the project: new files in `.context/rules/`, never over one that is there. To change a rule, a client asks `rules/draft` or `rules/mode` for the new text and changes the file itself, so that people can undo it in their editor. `rules/validate`, `context/preview` and `route/recommend` may refresh the index in `.tiffinai/`, which git ignores.
+- **Files.** Only `rules/save` and `suggest/add` write in the project: new files in `.context/rules/`, never over one that is there. To change a rule, a client asks `rules/draft` or `rules/mode` for the new text and changes the file itself, so that people can undo it in their editor. `context/preview`, `insights/get` and `route/recommend` may refresh the index in `.tiffinai/` of a project that has one; before `tiffinai init` they use a temporary folder. `rules/validate` builds that index, as `tiffinai build` does.
 - **Paths.** Files are named from the project's root, with `/`. A client may also send absolute paths. A path outside the project, also through a link, is refused with -32602. Rule files are read only from `.context/`, and never through a link.
 - **Text.** Rules, file names, messages and the output of commands come from the project. Show them as text, never as markup.
 
@@ -77,7 +77,7 @@ Both answer with [a report](#a-report). When there is nothing to compare with (n
 | --- | --- | --- |
 | `session/start` | `auto`, `model`, `effort`, `verify` (your check command), `autoEscalate` | `session` id, `automatic` |
 | `session/send` | `session`, `prompt`, `override` (go on over budget) | the request's result (model asked for and confirmed, cost so far at API prices, refused actions); `session/event` notifications with `text` while it runs |
-| `session/escalate` | `session` | as `session/send`, the last request one tier up |
+| `session/escalate` | `session`, `override` | as `session/send`, the last request one tier up |
 | `session/close` | `session` | `resume`: the Claude Code session id, to go on with `claude --resume` |
 
 ## A rule as a form

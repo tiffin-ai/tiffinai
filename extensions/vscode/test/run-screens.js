@@ -27,7 +27,13 @@ async function connect(target) {
     const message = JSON.parse(event.data);
     if (message.id && pending.has(message.id)) { pending.get(message.id)(message); pending.delete(message.id); }
   };
-  const send = (method, params = {}) => new Promise((resolve) => { const n = ++id; pending.set(n, resolve); ws.send(JSON.stringify({ id: n, method, params })); });
+  // A page in the background may never answer: then the others are still looked at.
+  const send = (method, params = {}) => new Promise((resolve, reject) => {
+    const n = ++id;
+    const timer = setTimeout(() => { pending.delete(n); reject(new Error(`${method} got no answer in 15 s`)); }, 15_000);
+    pending.set(n, (message) => { clearTimeout(timer); resolve(message); });
+    ws.send(JSON.stringify({ id: n, method, params }));
+  });
   return { send, close: () => ws.close() };
 }
 
@@ -68,7 +74,7 @@ async function pagesIn(target) {
 }
 
 async function theme(key, vscodeExecutablePath, port) {
-  const p = prepare("project", executable());
+  const p = prepare("pictures", executable());
   const signals = path.join(p.base, "signals"), folder = path.join(out, key);
   fs.mkdirSync(signals);
   fs.mkdirSync(folder, { recursive: true });
@@ -80,7 +86,7 @@ async function theme(key, vscodeExecutablePath, port) {
     vscodeExecutablePath,
     extensionDevelopmentPath: path.resolve(__dirname, ".."),
     extensionTestsPath: path.resolve(__dirname, "..", "out", "test", "screens.js"),
-    launchArgs: [p.open, `--user-data-dir=${p.profile}`, `--extensions-dir=${path.join(p.base, "x")}`, "--disable-workspace-trust", "--skip-welcome", "--skip-release-notes", `--remote-debugging-port=${port}`],
+    launchArgs: [p.open, `--user-data-dir=${p.profile}`, `--extensions-dir=${path.join(p.base, "x")}`, "--disable-extensions", "--disable-workspace-trust", "--skip-welcome", "--skip-release-notes", `--remote-debugging-port=${port}`],
     extensionTestsEnv: { TIFFINAI_SIGNALS: signals, HOME: p.home, USERPROFILE: p.home },
   }).finally(() => { over = true; });
   const watch = (async () => {
@@ -97,7 +103,9 @@ async function theme(key, vscodeExecutablePath, port) {
         fs.writeFileSync(path.join(folder, `${scene}.png`), Buffer.from(shot.result.data, "base64"));
         main.close();
         results[scene] = [];
-        for (const t of targets.filter((t) => t.url.startsWith("vscode-webview://") && t.type !== "service_worker")) results[scene].push(...(await pagesIn(t)));
+        for (const t of targets.filter((t) => t.url.startsWith("vscode-webview://") && t.type !== "service_worker")) {
+          results[scene].push(...(await pagesIn(t).catch((error) => [{ page: `${scene}: ${t.title || t.type}`, error: String(error.message ?? error) }])));
+        }
       } catch (error) {
         results[scene] = [{ page: scene, error: String(error.message ?? error) }];
       }

@@ -12,6 +12,7 @@ const run_ = (command: string, ...args: unknown[]) => vscode.commands.executeCom
 
 async function shoot(scene: string, settle = 1_200): Promise<void> {
   await sleep(settle);
+  await run_("notifications.clearAll"); // VS Code's own, about the extensions that are off here
   fs.writeFileSync(path.join(signals, `ready-${scene}`), "");
   for (let i = 0; i < 600 && !fs.existsSync(path.join(signals, `shot-${scene}`)); i++) await sleep(100);
 }
@@ -59,6 +60,8 @@ async function show(): Promise<void> {
   doc.selection = new vscode.Selection(doc.document.positionAt(at), doc.document.positionAt(at + 14));
   await run_("tiffinai.ruleFromSelection");
   await shoot("rule-builder", 3_500);
+  await run_("tiffinai.duplicateRule", { folder: project.folder, rule: "use-clock" });
+  await shoot("rule-form", 3_500); // the same form, filled in
   await run_("tiffinai.demo");
   await shoot("playground", 5_000);
   await run_("tiffinai.browseTemplates");

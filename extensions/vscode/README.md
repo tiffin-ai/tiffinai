@@ -18,7 +18,7 @@ It works by itself, on your computer: no account, no API key, no AI subscription
 
 Select something like `datetime.now()`, right-click and choose **Create Rule From Selection**. Say what to do instead and why it matters. You don't have to know YAML or regular expressions.
 
-![The rule form: what to look for, what to do instead, why, and a test with code before and after](media/screenshots/rule-builder-dark.png)
+![The rule form, filled in: what to look for, what to do instead and why, with the rule file it makes](media/screenshots/rule-form-dark.png)
 
 - **Test it before you save it**, on an example and on your last 200 commits: you see what it would have flagged.
 - **New checks start on trial.** They report, and block nothing, until you choose **Make Rule Blocking**.
