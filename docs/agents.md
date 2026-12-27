@@ -45,7 +45,7 @@ The `Stop` hook says each finding once in a turn, and never while Claude is alre
 
 ## The Claude Code plugin
 
-The plugin has the same hooks and MCP server as `tiffinai init` writes, but you install it once for yourself, not in each project. Install the command first, with `uv tool install tiffinboxai`. Then, in Claude Code:
+The plugin has the same hooks and MCP server as `tiffinai init` writes, but you install it once for yourself, not in each project. It needs Tiffin AI 0.16.0 or later: install the command first, with `uv tool install tiffinboxai`. Then, in Claude Code:
 
 ```
 /plugin marketplace add tiffin-ai/tiffinai
@@ -63,7 +63,7 @@ You still need rules. `tiffinai init --no-hooks --no-mcp` adds the `.context/` f
 - **Both is fine.** Claude Code starts a plugin's hooks as well as the project's own, so the plugin's look first: a hook that the project's `.claude/settings.json` or `.claude/settings.local.json`, or your own `~/.claude/settings.json`, already runs is left to it. Of two servers started with the same command, Claude Code connects only the project's.
 - **A project without `.context/`** gets nothing: no rules, no checks, and a server without tools or instructions. The hooks still start and stop again there, which takes a moment on each prompt and file.
 - **Without `tiffinai` on the PATH**, the hooks do nothing and show no error, and `/mcp` lists the server as failed. After you install the command, choose Reconnect there: Claude Code otherwise waits 15 minutes before it tries a failed server again.
-- **With a version older than the plugin**, its hooks do nothing (before 0.8.0, they show an error). Upgrade the command.
+- **With a version before 0.16.0**, the plugin's hooks do nothing (before 0.8.0, they show an error). Upgrade the command.
 - **On Windows**, the hooks need Git Bash, which comes with Git for Windows.
 
 `/plugin uninstall tiffinai@tiffin-ai` takes it out. `tiffinai uninstall` doesn't: it only changes the project.

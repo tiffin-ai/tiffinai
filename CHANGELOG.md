@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.16.0
 
 What the hooks and the MCP server send in a project set up with `tiffinai init` is unchanged.
 

@@ -1,7 +1,7 @@
 {
   "name": "tiffinai",
   "displayName": "Tiffin AI",
-  "version": "0.15.2",
+  "version": "0.16.0",
   "description": "Checks what Claude changes against your project's own rules, and shows it the rules for the files it opens. Runs on your computer; needs the tiffinai command.",
   "author": {
     "name": "Tiffin AI",

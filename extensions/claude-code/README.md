@@ -31,7 +31,7 @@ In a project that has no rules yet, run `tiffinai init --no-hooks --no-mcp`. It 
 
 - In a project without a `.context/` folder, nothing is sent to Claude and nothing is checked.
 - If the project's own settings already run one of these hooks, the plugin's copy does nothing, so no hook does its work twice.
-- Without the `tiffinai` command, the hooks do nothing and show no error, and `/mcp` lists the server as failed. If you install the command later, choose Reconnect there. With a version from before the plugin, the hooks do nothing until you upgrade.
+- Without the `tiffinai` command, the hooks do nothing and show no error, and `/mcp` lists the server as failed. If you install the command later, choose Reconnect there. With a version before 0.16.0, the hooks do nothing until you upgrade.
 - On Windows, the hooks need Git Bash, which comes with [Git for Windows](https://git-scm.com/downloads/win).
 
 ## What stays on your computer
