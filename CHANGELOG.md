@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.3
+
+- **Rules in an `AGENTS.md` that Claude Code skips now reach it.** Claude Code reads no `AGENTS.md`, in any folder, once there is a `CLAUDE.md` at the top of the project. Tiffin AI took an `AGENTS.md` in a subfolder, such as `packages/pay/AGENTS.md`, for one that Claude reads by itself, so its rules came from neither side. Now they are sent when Claude opens a file in that folder. An `AGENTS.md` that the `CLAUDE.md` includes is still not sent twice.
+- A `CLAUDE.md` that git ignores, a `CLAUDE.local.md`, and a `CLAUDE.md` that can't be read as text count too: with one of those, Claude Code doesn't read `AGENTS.md` either. Tiffin AI uses a `CLAUDE.local.md` or an ignored `CLAUDE.md` only to tell what Claude already has, and sends its text to no agent.
+- An `@file` line counts for the file it names, seen from the folder it is in. `@AGENTS.md` in the top `CLAUDE.md` doesn't include the `AGENTS.md` of a subfolder, and `@../AGENTS.md` in `.claude/CLAUDE.md` includes the one at the top.
+
 ## 0.15.2
 
 What the hooks and the MCP server send is unchanged. This release corrects what the README, the docs and the packages on PyPI say.

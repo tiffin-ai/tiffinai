@@ -12,6 +12,7 @@ from tiffinai.importer import (
     find_sources,
     parse_sections,
     plan_import,
+    read_by_itself,
     split_blocks,
 )
 from tiffinai.scaffold import CORE_TEMPLATE
@@ -368,3 +369,18 @@ def test_cli_import_named_file_and_nothing_found(repo, monkeypatch):
     write(repo.root, "docs/ai.md", "## Testing\n\nUse pytest.\n")
     r = runner.invoke(app, ["import", "docs", "--dry-run"])
     assert r.exit_code == 0 and "Sources: docs/ai.md" in r.output
+
+
+@pytest.mark.parametrize("claude, text, read", [
+    ("CLAUDE.md", "@my pay/AGENTS.md", False),  # Claude Code needs the space escaped
+    ("CLAUDE.md", "Notes.\n\n@my\\ pay/AGENTS.md\n", True),
+    ("CLAUDE.md", "@./my\\ pay/../my\\ pay/AGENTS.md", True),
+    ("my pay/CLAUDE.md", "@AGENTS.md", True),
+    ("my pay/CLAUDE.md", "@../AGENTS.md", False),
+    ("my pay/.claude/CLAUDE.md", "@../AGENTS.md", True),
+    ("other/CLAUDE.md", "Notes.", True),  # says nothing about this folder
+])
+def test_which_agents_md_claude_code_reads_by_itself(claude, text, read):
+    rel = "my pay/AGENTS.md"
+    assert read_by_itself("claude", rel, {rel: "Rules.", claude: text}) is read
+    assert not read_by_itself("codex", rel, {rel: "Rules.", claude: text})

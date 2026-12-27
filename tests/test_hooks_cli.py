@@ -495,6 +495,61 @@ def test_a_real_link_to_agents_md_is_read_as_it(repo, monkeypatch):
     assert "integer cents" not in agent_context(repo, "claude") and "CLAUDE.md" not in run(repo, monkeypatch, "build").output
 
 
+def opened(repo, rel, session="s"):
+    """What Claude Code's file hook adds when it reads a file."""
+    event = {"cwd": str(repo.root), "hook_event_name": "PostToolUse", "tool_name": "Read", "session_id": session,
+             "tool_input": {"file_path": str(repo.root / rel)}}
+    done = run_hook(repo, "post-edit", event)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)["hookSpecificOutput"]["additionalContext"] if done.stdout.strip() else ""
+
+
+OWN = "# Notes\n\nUse the staging database for manual tests.\n"
+
+
+@pytest.mark.parametrize("files, sent", [
+    ({}, False),  # with no CLAUDE.md, Claude Code reads it when it opens a file there
+    ({"CLAUDE.md": OWN}, True),  # a CLAUDE.md at the top turns that off, in every folder
+    ({".claude/CLAUDE.md": OWN}, True),
+    ({"CLAUDE.md": "@AGENTS.md\n", "AGENTS.md": OWN}, True),  # includes the one at the top, not this one
+    ({"CLAUDE.md": "AGENTS.md", "AGENTS.md": OWN}, True),  # the same as a link
+    ({"CLAUDE.md": OWN + "\n@packages/pay/AGENTS.md\n"}, False),
+    ({"packages/pay/CLAUDE.md": OWN}, True),
+    ({"CLAUDE.md": OWN, "packages/pay/CLAUDE.md": "@AGENTS.md\n"}, False),
+    ({"CLAUDE.md": OWN, "packages/pay/.claude/CLAUDE.md": "@../../AGENTS.md\n"}, True),  # not this folder's
+    ({"CLAUDE.md": OWN, "packages/pay/.claude/CLAUDE.md": "@../AGENTS.md\n"}, False),
+    ({"packages/CLAUDE.md": OWN}, False),  # neither beside it nor at the top
+])
+def test_agents_md_in_a_folder_is_sent_where_claude_code_does_not_read_it(repo, monkeypatch, files, sent):
+    commit(repo.root, "Add instructions", {**files, "packages/pay/AGENTS.md": RULES, "packages/pay/a.py": "x = 1\n"}, 1_701_000_000)
+    assert run(repo, monkeypatch, "init").exit_code == 0
+    assert ("integer cents" in opened(repo, "packages/pay/a.py")) is sent
+    assert "integer cents" not in opened(repo, "app/auth/login.py", session="elsewhere")
+
+
+@pytest.mark.parametrize("private", ["CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "packages/pay/CLAUDE.local.md"])
+def test_a_claude_md_that_git_ignores_counts_too(repo, monkeypatch, private):
+    """Claude Code reads it, and so not AGENTS.md. Its own text is private: it is never sent on, not even to Codex."""
+    commit(repo.root, "Add instructions", {".gitignore": private + "\n", "packages/pay/AGENTS.md": RULES, "packages/pay/a.py": "x = 1\n"}, 1_701_000_000)
+    assert run(repo, monkeypatch, "init").exit_code == 0
+    assert "integer cents" not in opened(repo, "packages/pay/a.py", session="before")
+    write(repo.root, private, "# Mine\n\nStore every ledger amount on the staging database.\n")
+    assert "integer cents" in opened(repo, "packages/pay/a.py", session="with")
+    assert not any("staging" in agent_context(repo, agent) for agent in ("claude", "codex"))
+    assert "staging" not in run(repo, monkeypatch, "route", "Change how the ledger stores payment amounts", "--no-map").output
+    write(repo.root, private, "@AGENTS.md\n" if private.startswith("packages") else f"@{'../' if '/' in private else ''}packages/pay/AGENTS.md\n")
+    assert "integer cents" not in opened(repo, "packages/pay/a.py", session="included")
+    (repo.root / private).unlink()
+    assert "integer cents" not in opened(repo, "packages/pay/a.py", session="after")
+
+
+def test_a_claude_md_that_cannot_be_read_as_text_still_counts(repo, monkeypatch):
+    commit(repo.root, "Add instructions", {"AGENTS.md": RULES}, 1_701_000_000)
+    (repo.root / "CLAUDE.md").write_bytes("# Notes\n".encode("utf-16"))
+    assert "CLAUDE.md (file is not UTF-8)" in run(repo, monkeypatch, "init").output
+    assert "integer cents" in agent_context(repo, "claude")
+
+
 def test_tools_and_commands_still_see_every_instruction(repo, monkeypatch):
     commit(repo.root, "Add instructions", {"AGENTS.md": RULES}, 1_701_000_000)
     run(repo, monkeypatch, "init")

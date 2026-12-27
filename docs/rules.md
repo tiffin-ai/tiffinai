@@ -378,7 +378,10 @@ Expect a few findings and themes from a thousand comments. Many comments ask for
 
 ## Starting from an existing CLAUDE.md
 
-After `tiffinai init`, hooks and MCP read the project's instruction files themselves and follow their changes. They leave the files alone, skip unsafe ones, and give each agent only what it doesn't read by itself: Claude Code reads `CLAUDE.md`, `.claude/rules/`, and `AGENTS.md` where no `CLAUDE.md` is beside it or the `CLAUDE.md` includes it (`@AGENTS.md`, or a link). Codex reads the `AGENTS.md` at the top of the project. MCP tools and the commands see all of it. Use `tiffinai init --no-auto-import` to turn this off.
+After `tiffinai init`, hooks and MCP read the project's instruction files themselves and follow their changes. They leave the files alone, skip unsafe ones, and give each agent only what it doesn't read by itself. MCP tools and the commands see all of it. Use `tiffinai init --no-auto-import` to turn this off.
+
+- Claude Code reads `CLAUDE.md` and `.claude/rules/`. It [reads an `AGENTS.md`](https://code.claude.com/docs/en/memory#agents-md) only if there is no `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` beside it or at the top of the project, or if one of those includes it (`@AGENTS.md`, or a link). So with a `CLAUDE.md` at the top, it skips `packages/pay/AGENTS.md`, and Tiffin AI sends those rules when Claude opens a file in `packages/pay/`. This goes by Claude Code's default: if you set its "Project instructions" to read both kinds of file, it gets such rules twice.
+- Codex reads the `AGENTS.md` at the top of the project.
 
 To create editable `.context/` drafts, use the explicit import commands:
 

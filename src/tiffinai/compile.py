@@ -348,6 +348,7 @@ class _Inputs:
     tracked: list[str] | None = None  # the project's files, when they had to be listed
     listed: str = ""  # a fingerprint of that list
     links: dict[str, str] = field(default_factory=dict)  # instruction files that are links to others in the project
+    private: set[str] = field(default_factory=set)  # sources that only tell what Claude Code reads: their text goes nowhere
 
     def digest(self) -> str:
         if not self.sources and not self.links:
@@ -402,22 +403,25 @@ def _inputs(project: Project, index: Index | None = None, remember: bool = True)
         return inputs
     stamp = _listing_stamp(project) if index is not None else None
     saved = json.loads(index.get_meta(LISTING) or "{}") if stamp else {}
-    if stamp and saved.get("stamp") == stamp:
-        names, inputs.listed = saved["sources"], saved["listed"]
+    if stamp and saved.get("stamp") == stamp and "beside" in saved:
+        names, inputs.listed, beside = saved["sources"], saved["listed"], saved["beside"]
     else:
-        from .importer import find_sources
+        from .importer import claude_files_for, find_sources
         from .profiling import count, step
 
         count("instruction files listed")
         with step("list instruction files"):
             inputs.tracked = project.tracked_files()
             names, inputs.listed = find_sources(project, inputs.tracked), provenance.digest("\n".join(inputs.tracked))
+        beside = sorted({f for rel in names if PurePosixPath(rel).name == "AGENTS.md" for f in claude_files_for(rel)}.difference(names))
         if stamp and remember:
             try:
-                index.set_meta(LISTING, json.dumps({"stamp": stamp, "sources": names, "listed": inputs.listed}))
+                index.set_meta(LISTING, json.dumps({"stamp": stamp, "sources": names, "listed": inputs.listed, "beside": beside}))
             except sqlite3.Error:
                 pass  # it is only to save time
-    for rel in names:
+    # Git may not list a CLAUDE.md, and CLAUDE.local.md is personal. Claude Code reads them, and then not AGENTS.md.
+    inputs.private = {rel for rel in beside if os.path.lexists(project.root / rel)}
+    for rel in [*names, *sorted(inputs.private)]:
         path = project.root / rel
         try:
             if (target := _link_in(project, path)) is not None:
@@ -472,7 +476,8 @@ def _gather(project: Project, inputs: _Inputs, tracked: list[str] | None = None)
     texts: dict[str, str] = {}  # every instruction file there is, to know what each agent reads by itself
     sources: dict[str, str] = {}  # those to take rules from
     for rel, raw in inputs.sources.items():
-        mine = rel not in result.imports  # an explicit import owns its source
+        mine = rel not in result.imports and rel not in inputs.private  # an explicit import owns its source, a private one is only yours
+        texts[rel] = ""  # one that can't be read is there all the same
         if raw is None:
             if mine:
                 warn(rel, "cannot read a regular file here")
@@ -497,7 +502,8 @@ def _gather(project: Project, inputs: _Inputs, tracked: list[str] | None = None)
             inputs.links[rel] = named
             sources.pop(rel, None)
     for rel, target in inputs.links.items():
-        texts[rel] = "@" + posixpath.relpath(target, posixpath.dirname(rel) or ".")  # as if it included its target
+        # as if it included its target
+        texts[rel] = "@" + posixpath.relpath(target, posixpath.dirname(rel) or ".").replace(" ", "\\ ")
     if not sources:
         return result
     if inputs.tracked is None:

@@ -133,8 +133,18 @@ CLAUDE_MD = """# Notes for Claude Code
 
 - Use the staging database for manual tests. Ask before running a migration.
 """
-# What Claude Code itself reads besides: the same AGENTS.md through CLAUDE.md, or a CLAUDE.md of its own
-INSTRUCTIONS = {"CLAUDE.md that includes AGENTS.md": "@AGENTS.md\n", "CLAUDE.md and AGENTS.md apart": CLAUDE_MD}
+PAYMENTS_MD = """# Payments
+
+- Amounts sent to the provider are in the order's currency, never converted.
+- Write what the provider answered to the payment log before acting on it.
+"""
+# What Claude Code itself reads besides: the same AGENTS.md through CLAUDE.md, or a CLAUDE.md of its own, which
+# also keeps it from reading an AGENTS.md in a folder
+INSTRUCTIONS = {
+    "CLAUDE.md that includes AGENTS.md": {"AGENTS.md": AGENTS_MD, "CLAUDE.md": "@AGENTS.md\n"},
+    "CLAUDE.md and AGENTS.md apart": {"AGENTS.md": AGENTS_MD, "CLAUDE.md": CLAUDE_MD},
+    "CLAUDE.md, AGENTS.md in a folder": {"shop/payments/AGENTS.md": PAYMENTS_MD, "CLAUDE.md": CLAUDE_MD},
+}
 
 
 def make_shop(root: Path) -> None:
@@ -332,11 +342,11 @@ def main() -> None:
         subjects = git(own, "log", "--no-merges", "-n", "10", "--format=%s", FIXED_REV).splitlines()
         results["this repository, ten requests"] = play(version, own, "own", [("prompt", s) for s in subjects])
 
-        for n, (name, claude_md) in enumerate(INSTRUCTIONS.items()):
+        for n, (name, files) in enumerate(INSTRUCTIONS.items()):
             shop = work / f"shop-{n}"
             make_shop(shop)
-            write(shop / "AGENTS.md", AGENTS_MD)
-            write(shop / "CLAUDE.md", claude_md)
+            for rel, text in files.items():
+                write(shop / rel, text)
             git(shop, "add", "-A")
             git(shop, "commit", "-q", "-m", "Add instructions")
             set_up(version, shop)
