@@ -1,0 +1,15 @@
+{
+  "name": "tiffinai",
+  "displayName": "Tiffin AI",
+  "version": "1.1.0",
+  "description": "Turn the rules you wrote for Claude into checks, and check changes against them when you ask. Skills for the tiffinai program, which you install yourself and which runs on your computer.",
+  "author": {
+    "name": "Tiffin AI",
+    "url": "https://tiffinai.dev"
+  },
+  "homepage": "https://tiffinai.dev",
+  "repository": "https://github.com/tiffin-ai/tiffinai",
+  "license": "Apache-2.0",
+  "icon": "./.claude-plugin/icon.png",
+  "keywords": ["project-rules", "code-review", "contributing", "lint", "claude-md", "agents-md"]
+}

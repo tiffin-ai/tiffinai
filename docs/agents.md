@@ -43,6 +43,33 @@ After an edit, the same idea applies to lines: a finding blocks only on a line t
 
 The `Stop` hook says each finding once in a turn, and never while Claude is already going on because of a stop hook, so an agent that can't put it right can still stop. Everyone with the project's `.claude/settings.json` needs Tiffin AI 0.7.0 or later: older versions don't have this hook, and Claude Code would show their error. From 0.8.0, a hook that a newer version added does nothing in an older one, so later hooks won't need everyone to upgrade first.
 
+## The Claude Code plugin
+
+The plugin has the same hooks and MCP server as `tiffinai init` writes, but you install it once for yourself, not in each project. It needs Tiffin AI 0.16.0 or later: install the command first, with `uv tool install tiffinboxai`. Then, in Claude Code:
+
+```
+/plugin marketplace add tiffin-ai/tiffinai
+/plugin install tiffinai@tiffin-ai
+```
+
+| | `tiffinai init` | The plugin |
+| --- | --- | --- |
+| Where the hooks are | In the project's `.claude/settings.json`, shared through git | In your own Claude Code |
+| Who gets them | Everyone who works on the project and has `tiffinai` | Only you |
+| Which projects | The one you run it in | Every project with a `.context/` folder |
+
+You still need rules. `tiffinai init --no-hooks --no-mcp` adds the `.context/` folder and leaves the hooks and the server to the plugin.
+
+- **Both is fine.** Claude Code starts a plugin's hooks as well as the project's own, so the plugin's look first: a hook that the project's `.claude/settings.json` or `.claude/settings.local.json`, or your own `~/.claude/settings.json`, already runs is left to it. Of two servers started with the same command, Claude Code connects only the project's.
+- **A project without `.context/`** gets nothing: no rules, no checks, and a server without tools or instructions. The hooks still start and stop again there, which takes a moment on each prompt and file.
+- **Without `tiffinai` on the PATH**, the hooks do nothing and show no error, and `/mcp` lists the server as failed. After you install the command, choose Reconnect there: Claude Code otherwise waits 15 minutes before it tries a failed server again.
+- **With a version before 0.16.0**, the plugin's hooks do nothing (before 0.8.0, they show an error). Upgrade the command.
+- **On Windows**, the hooks need Git Bash, which comes with Git for Windows.
+
+`/plugin uninstall tiffinai@tiffin-ai` takes it out. `tiffinai uninstall` doesn't: it only changes the project.
+
+There is also a smaller plugin, in [`extensions/claude-code-skills/`](../extensions/claude-code-skills/README.md). It has three skills and no hooks or server: `/tiffinai:setup` adds the `.context/` folder once you agree (`tiffinai init --no-hooks --no-mcp`), `/tiffinai:draft-checks` turns your written rules into checks, and `/tiffinai:check` checks the current changes when you ask. It is meant for Anthropic's plugin directory, which takes hooks and local servers only from Verified organizations. If you have the plugin above, you don't need it.
+
 ## Taking it out
 
 `tiffinai uninstall` takes out what `init` added for agents: the hook commands in `.claude/settings.json` and `.codex/hooks.json`, and the `tiffinai` MCP server in `.mcp.json` and `.codex/config.toml`, as `init` wrote them. Other hooks, other servers and an entry you changed by hand stay, and it says which. A file left empty is deleted. `--dry-run` shows it first. Your rules in `.context/` stay, and so does the index in `.tiffinai/` unless you add `--index`. It is safe to run again.
@@ -57,7 +84,7 @@ By hand: delete the entries whose command starts with `tiffinai hook` from `.cla
 
 `tiffinai doctor` says it again at any time, with what needs fixing:
 
-- Claude Code and Codex hooks, and the MCP servers, as the project's settings have them: missing, set up by an older version, or there twice.
+- Claude Code and Codex hooks, and the MCP servers, as the project's settings have them: missing, set up by an older version, or there twice. For Claude Code, also whether the [plugin](#the-claude-code-plugin) runs them.
 - Whether `tiffinai` is on the PATH, where agents look for it.
 - Rules waiting for you to allow their commands (`tiffinai approve`), drafts not in use, and rule files that can't be read.
 - Rules whose `review_by` date has passed, with their `owner`, oldest first: each wants someone to keep it with a later date, change it or delete it. `--format json` lists them under the "Review overdue" item's `rules`. An `owner` or `review_by` that can't be used, such as `2027-02-30`, is listed under "Owner or review date ignored". See [who owns a rule](rules.md#who-owns-a-rule).

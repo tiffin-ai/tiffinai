@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "tiffinai": {
+      "command": "tiffinai",
+      "args": ["serve"]
+    }
+  }
+}

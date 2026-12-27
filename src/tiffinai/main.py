@@ -39,6 +39,11 @@ def _hook(args: list[str]) -> Callable[[], int] | None:
         from .hooks import codex_stop_hook
 
         return codex_stop_hook
+    if len(args) == 2 and args[0] == "hook" and args[1].startswith("plugin-"):
+        from .plugin import EVENTS, PREFIX, plugin_hook
+
+        if (name := args[1].removeprefix(PREFIX)) in EVENTS:
+            return lambda: plugin_hook(name)
     if len(args) == 2 and args[0] == "hook" and not args[1].startswith("-"):
         # A hook from a newer version, committed by a teammate who upgraded first. An error here would
         # reach the agent, and exit 2 would block it: a hook this version doesn't know does nothing.

@@ -1,0 +1,50 @@
+{
+  "description": "The hooks `tiffinai init` sets up, for every project with a .context/ folder. Without the tiffinai command they do nothing.",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v tiffinai >/dev/null 2>&1 || exit 0; tiffinai hook plugin-prompt",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Read|Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v tiffinai >/dev/null 2>&1 || exit 0; tiffinai hook plugin-post-edit",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v tiffinai >/dev/null 2>&1 || exit 0; tiffinai hook plugin-subagent-start",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v tiffinai >/dev/null 2>&1 || exit 0; tiffinai hook plugin-stop",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

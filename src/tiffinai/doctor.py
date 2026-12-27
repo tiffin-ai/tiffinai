@@ -131,14 +131,19 @@ def _commands(hooks: dict, event: str) -> list[str]:
     ]
 
 
-def _hooks(section: Section, label: str, project: Project, rel: str, wanted: dict[str, str], runtime: str) -> bool:
-    """Check one agent's hook file for Tiffin AI's hooks. Returns whether any of ours are there."""
+def _hooks(
+    section: Section, label: str, project: Project, rel: str, wanted: dict[str, str], runtime: str, plugin: bool = False,
+) -> bool:
+    """Check one agent's hook file for Tiffin AI's hooks. Returns whether any of ours are there, or in the ``plugin``."""
     data, problem = _read_json(project.root / rel)
     if data is None:
         section.add(label, ERROR, f"{rel} {problem}", f"Fix {rel}; then run `tiffinai init` again.")
         return False
     hooks = data.get("hooks") or {}
     found = {event: _commands(hooks, event).count(command) for event, command in wanted.items()}
+    if plugin and not all(found.values()):
+        section.add(label, OK, f"run by the Claude Code plugin{', with those in ' + rel if any(found.values()) else ''}")
+        return True
     if not any(found.values()):
         section.add(label, NOTE, f"not set up in {rel}", "`tiffinai init` sets them up.")
         return False
@@ -180,10 +185,12 @@ def integrations(project: Project) -> Section:
         CODEX_PROMPT_COMMAND, CODEX_STOP_COMMAND, HELPER_COMMAND, OLD_FILE_TOOLS, POST_EDIT_COMMAND, PROMPT_COMMAND,
         STOP_COMMAND,
     )
+    from .plugin import enabled
 
     section = Section("Agents")
     claude = {"UserPromptSubmit": PROMPT_COMMAND, "PostToolUse": POST_EDIT_COMMAND, "SubagentStart": HELPER_COMMAND, "Stop": STOP_COMMAND}
-    any_hooks = _hooks(section, "Claude Code hooks", project, ".claude/settings.json", claude, "Claude Code asks you to trust them")
+    plugin = enabled(project.root)
+    any_hooks = _hooks(section, "Claude Code hooks", project, ".claude/settings.json", claude, "Claude Code asks you to trust them", plugin)
     settings, _ = _read_json(project.root / ".claude/settings.json")
     for entry in ((settings or {}).get("hooks") or {}).get("PostToolUse", []) if isinstance(settings, dict) else []:
         if isinstance(entry, dict) and entry.get("matcher") == OLD_FILE_TOOLS and POST_EDIT_COMMAND in _commands({"x": [entry]}, "x"):
@@ -196,6 +203,8 @@ def integrations(project: Project) -> Section:
         section.add("MCP server (Claude Code)", ERROR, f".mcp.json {problem}", "Fix .mcp.json; then run `tiffinai init` again.")
     elif "tiffinai" in (mcp.get("mcpServers") or {}):
         section.add("MCP server (Claude Code)", OK, "registered in .mcp.json; Claude Code asks you to approve it")
+    elif plugin:
+        section.add("MCP server (Claude Code)", OK, "started by the Claude Code plugin")
     else:
         section.add("MCP server (Claude Code)", NOTE, "not registered in .mcp.json", "`tiffinai init` registers it.")
     codex_mcp, problem = _codex_server(project)
