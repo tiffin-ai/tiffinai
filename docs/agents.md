@@ -68,6 +68,8 @@ You still need rules. `tiffinai init --no-hooks --no-mcp` adds the `.context/` f
 
 `/plugin uninstall tiffinai@tiffin-ai` takes it out. `tiffinai uninstall` doesn't: it only changes the project.
 
+There is also a smaller plugin, in [`extensions/claude-code-skills/`](../extensions/claude-code-skills/README.md). It has three skills and no hooks or server: `/tiffinai:setup` runs `tiffinai init` once you agree, `/tiffinai:draft-checks` turns your written rules into checks, and `/tiffinai:check` checks the current changes. It is meant for Anthropic's plugin directory, which takes hooks and local servers only from Verified organizations. If you have the plugin above, you don't need it.
+
 ## Taking it out
 
 `tiffinai uninstall` takes out what `init` added for agents: the hook commands in `.claude/settings.json` and `.codex/hooks.json`, and the `tiffinai` MCP server in `.mcp.json` and `.codex/config.toml`, as `init` wrote them. Other hooks, other servers and an entry you changed by hand stay, and it says which. A file left empty is deleted. `--dry-run` shows it first. Your rules in `.context/` stay, and so does the index in `.tiffinai/` unless you add `--index`. It is safe to run again.

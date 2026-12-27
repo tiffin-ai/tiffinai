@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A second, smaller Claude Code plugin, in `extensions/claude-code-skills/`, for Anthropic's plugin directory. It has skills only: set up Tiffin AI, draft checks from the rules you already wrote, and check the current changes. It works with the released `tiffinai` command. See [the docs](docs/agents.md#the-claude-code-plugin).
+
 ## 0.16.0
 
 What the hooks and the MCP server send in a project set up with `tiffinai init` is unchanged.
