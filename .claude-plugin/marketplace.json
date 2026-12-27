@@ -1,0 +1,16 @@
+{
+  "name": "tiffin-ai",
+  "owner": {
+    "name": "Tiffin AI",
+    "url": "https://tiffinai.dev"
+  },
+  "description": "Tiffin AI for Claude Code.",
+  "plugins": [
+    {
+      "name": "tiffinai",
+      "source": "./extensions/claude-code",
+      "description": "Checks what Claude changes against your project's own rules, and shows it the rules for the files it opens.",
+      "category": "development"
+    }
+  ]
+}

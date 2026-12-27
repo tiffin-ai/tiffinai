@@ -98,7 +98,9 @@ uv tool install tiffinai
 tiffinai --version
 ```
 
-The command is **tiffinai**. On PyPI the project is published as [**tiffinboxai**](https://pypi.org/project/tiffinboxai/), and [**tiffinai**](https://pypi.org/project/tiffinai/) installs it, so either name works. To pin a version, use `uv tool install tiffinboxai==0.15.2`. With pipx, use `pipx install tiffinboxai`, so `pipx upgrade` updates it. For a one-off check, `uvx tiffinai check`. From 0.15.1, `tiffinboxai` runs the same command, so `uvx tiffinboxai check` works too. Tiffin AI has nothing to do with TIFIN, a finance company, or with food delivery: [what each name is](https://tiffinai.dev/about).
+The command is **tiffinai**. On PyPI the project is published as [**tiffinboxai**](https://pypi.org/project/tiffinboxai/), and [**tiffinai**](https://pypi.org/project/tiffinai/) installs it, so either name works. To pin a version, use `uv tool install tiffinboxai==0.16.0`. With pipx, use `pipx install tiffinboxai`, so `pipx upgrade` updates it. For a one-off check, `uvx tiffinai check`. From 0.15.1, `tiffinboxai` runs the same command, so `uvx tiffinboxai check` works too. Tiffin AI has nothing to do with TIFIN, a finance company, or with food delivery: [what each name is](https://tiffinai.dev/about).
+
+**As a Claude Code plugin.** With the command installed, run `/plugin marketplace add tiffin-ai/tiffinai` and `/plugin install tiffinai@tiffin-ai` in Claude Code. The hooks and the MCP server then work in every project of yours that has a `.context/` folder, without `tiffinai init` adding them to each. In other projects they send and check nothing. [More about the plugin](https://github.com/tiffin-ai/tiffinai/blob/master/docs/agents.md#the-claude-code-plugin).
 
 **Upgrading.** Run `uv tool upgrade` with the name you installed it by, `tiffinai` or `tiffinboxai`: the other one fails. `uv tool list` shows it. On Windows, close Claude Code and Codex first. While an agent is open, its hooks or MCP server keep `tiffinai.exe` in use, and the upgrade fails with "file in use" or "access denied". Close them, upgrade, then open the agent again.
 
@@ -278,7 +280,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: tiffin-ai/tiffinai@v0.15.2
+      - uses: tiffin-ai/tiffinai@v0.16.0
         with:
           trial: "true"
 ```
@@ -303,7 +305,7 @@ Run `tiffinai init` once in the project. It sets up Claude Code and Codex, index
 
 | Agent | Available integration |
 | --- | --- |
-| Claude Code | `tiffinai init` configures project hooks and MCP. Hooks deliver rules, give feedback on supported edits, and check the rules about the whole change before Claude stops. |
+| Claude Code | `tiffinai init` configures project hooks and MCP, or you install the [plugin](https://github.com/tiffin-ai/tiffinai/blob/master/docs/agents.md#the-claude-code-plugin). Hooks deliver rules, give feedback on supported edits, and check the rules about the whole change before Claude stops. |
 | Cursor | Export native rules with `tiffinai export -t cursor`. Configure the stdio MCP server separately to let Cursor call its tools. |
 | Codex | `tiffinai init` configures project hooks and MCP. Hooks supply context with prompts and show you rule findings at the end of a turn. Codex asks you to review the hooks once with `/hooks`. |
 | Other agents | Any agent with shell access can run `tiffinai check`. MCP clients that support local stdio can call the server if configured. |

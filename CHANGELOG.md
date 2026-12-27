@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.0
+
+What the hooks and the MCP server send in a project set up with `tiffinai init` is unchanged.
+
+- **A Claude Code plugin.** `/plugin marketplace add tiffin-ai/tiffinai`, then `/plugin install tiffinai@tiffin-ai`: the hooks and the MCP server that `tiffinai init` writes, in every project of yours with a `.context/` folder. A hook that the project already runs doesn't run twice, other projects get nothing, and without the `tiffinai` command the hooks do nothing and show no error. See [the docs](docs/agents.md#the-claude-code-plugin).
+- `tiffinai doctor` says when the plugin runs the Claude Code hooks and the MCP server.
+
 ## 0.15.2
 
 What the hooks and the MCP server send is unchanged. This release corrects what the README, the docs and the packages on PyPI say.
