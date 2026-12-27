@@ -228,19 +228,19 @@ def integrations(project: Project) -> Section:
 
 def _index_state(project: Project) -> tuple[str, str]:
     """Whether the index says what the rule files say now. Opened read-only: looking must not change it."""
-    from .compile import RULE_DIGEST, _inputs
+    from .compile import _inputs, built_from
 
     if not project.db_path.exists():
         return NOTE, "not built yet; the first prompt builds it, or `tiffinai build`"
     try:
         db = sqlite3.connect(f"{project.db_path.as_uri()}?mode=ro", uri=True)
         try:
-            row = db.execute("SELECT value FROM meta WHERE key = ?", (RULE_DIGEST,)).fetchone()
+            built = built_from(db)
         finally:
             db.close()
     except sqlite3.Error as error:
         return WARN, f"can't be read ({error}); `tiffinai build` makes it again"
-    if row and row[0] == _inputs(project, remember=False).digest():
+    if built == _inputs(project, remember=False).digest():
         return OK, "up to date with the rule files"
     return NOTE, "older than the rule files; the next prompt or `tiffinai build` catches it up"
 

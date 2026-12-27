@@ -544,6 +544,7 @@ def test_agents_md_in_a_folder_is_sent_where_claude_code_does_not_read_it(repo, 
 
 
 PAY, SHIP = "packages/pay/AGENTS.md", "packages/ship/AGENTS.md"
+ONE = "- Store every amount as integer cents in the ledger.\n"  # a file in .claude/rules/ is one rule as a whole
 
 
 @pytest.mark.parametrize("files, sent", [
@@ -559,6 +560,10 @@ PAY, SHIP = "packages/pay/AGENTS.md", "packages/ship/AGENTS.md"
     # What a file includes comes with that file, wherever it is itself
     ({"CLAUDE.md": OWN + "\n@packages/pay/AGENTS.md\n", PAY: RULES, SHIP: RULES}, set()),
     ({"CLAUDE.md": OWN, PAY: RULES, SHIP: RULES, "packages/ship/CLAUDE.md": "@../pay/AGENTS.md\n"}, {"pay"}),
+    # A rule file with paths is read only for those, and one in a folder sees them from there
+    ({"CLAUDE.md": OWN, ".claude/rules/m.md": '---\npaths: ["packages/pay/**"]\n---\n' + ONE, PAY: ONE, SHIP: ONE}, {"ship"}),
+    ({"CLAUDE.md": OWN, "packages/pay/.claude/rules/m.md": '---\npaths: ["**"]\n---\n' + ONE, PAY: ONE, SHIP: ONE}, {"ship"}),
+    ({"CLAUDE.md": OWN, ".claude/rules/m.md": ONE, PAY: ONE, SHIP: ONE}, set()),
 ])
 def test_the_same_rule_in_two_folders_is_sent_in_each_that_needs_it(repo, monkeypatch, files, sent):
     commit(repo.root, "Add instructions", {**files, "packages/pay/a.py": "x = 1\n", "packages/ship/a.py": "x = 1\n"}, 1_701_000_000)
@@ -567,6 +572,33 @@ def test_the_same_rule_in_two_folders_is_sent_in_each_that_needs_it(repo, monkey
     assert "integer cents" not in opened(repo, "app/auth/login.py", session="elsewhere")
     if sent == {"pay", "ship"}:
         assert "integer cents" in opened(repo, "packages/pay/a.py") and "integer cents" not in opened(repo, "packages/ship/a.py")  # once a session
+
+
+@pytest.mark.parametrize("pay, ship", [("getUser", "GetUser"), ("user-id", "user_id"), ("> 5 ms", "< 5 ms"), ("==", "===")])
+def test_rules_that_differ_only_in_case_or_symbols_are_not_the_same(repo, monkeypatch, pay, ship):
+    """Sending one folder the other's rule would tell it the opposite."""
+    text = "# Rules\n\n- In this package, always write `{}` and nothing else.\n"
+    files = {"CLAUDE.md": OWN, PAY: text.format(pay), SHIP: text.format(ship), "packages/pay/a.py": "x = 1\n", "packages/ship/a.py": "x = 1\n"}
+    commit(repo.root, "Add instructions", files, 1_701_000_000)
+    assert run(repo, monkeypatch, "init").exit_code == 0
+    for at, own, other in (("pay", pay, ship), ("ship", ship, pay)):
+        sent = opened(repo, f"packages/{at}/a.py", session=at)
+        assert f"write `{own}` and" in sent and f"write `{other}` and" not in sent
+
+
+@pytest.mark.parametrize("paths, times", [
+    ("packages/pay/**", 1),  # it is for another folder
+    ("packages/ship/*.sql", 0),  # you made it narrower for this one
+    ("packages/**", 1),  # the rule file itself
+    ("**/*.sql", 0),
+])
+def test_a_rule_file_for_another_folder_does_not_stand_in_for_this_one(repo, monkeypatch, paths, times):
+    rule = f"---\nid: cents\ntype: rule\npaths: ['{paths}']\n---\nAlways store ledger amounts as integer cents, never as floats.\n"
+    body = "- Always store ledger amounts as integer cents, never as floats.\n"
+    commit(repo.root, "Add instructions", {"CLAUDE.md": OWN, SHIP: body, "packages/ship/a.py": "x = 1\n"}, 1_701_000_000)
+    assert run(repo, monkeypatch, "init").exit_code == 0
+    write(repo.root, ".context/rules/cents.md", rule)
+    assert opened(repo, "packages/ship/a.py").count("integer cents") == times
 
 
 def test_a_folder_that_keeps_a_rule_from_claude_does_not_keep_it_from_others(repo, monkeypatch):
@@ -582,6 +614,17 @@ def test_a_folder_that_keeps_a_rule_from_claude_does_not_keep_it_from_others(rep
         rule = next(c for c in index.all_chunks() if "integer cents" in c.body)
         paths = {agent: c.paths for agent in ("claude", "codex", None) for c in chunks_for([rule], agent)}
     assert paths["claude"] == ["packages/pay/**"] and set(paths["codex"]) == set(paths[None]) == {"packages/pay/**", "packages/ship/**"}
+    edited = {"cwd": str(repo.root), "hook_event_name": "PostToolUse", "tool_name": "Edit", "session_id": "edit",
+              "tool_input": {"file_path": str(repo.root / "packages/ship/a.py"), "old_string": "x = 1", "new_string": "x = 2"}}
+    assert run_hook(repo, "post-edit", edited).returncode == 0
+    after = run_hook(repo, "prompt", {"cwd": str(repo.root), "prompt": "Tidy up the names in there", "session_id": "edit"})
+    assert after.returncode == 0 and "integer cents" not in after.stdout  # nor does the prompt after an edit in ship/
+
+
+def test_the_commands_bring_a_rule_of_the_top_file_for_a_folder_that_repeats_it(repo, monkeypatch):
+    commit(repo.root, "Add instructions", {"CLAUDE.md": OWN, "AGENTS.md": RULES, SHIP: RULES, "packages/ship/a.py": "x = 1\n"}, 1_701_000_000)
+    assert run(repo, monkeypatch, "init").exit_code == 0
+    assert "integer cents" in run(repo, monkeypatch, "route", "Tidy up", "--file", "packages/ship/a.py", "--no-map").output
 
 
 def test_a_claude_md_ignored_later_stops_going_to_codex(repo, monkeypatch):
@@ -650,6 +693,24 @@ def test_an_index_from_before_repeats_counted_is_built_again(repo, monkeypatch):
             index.db.execute("UPDATE chunks SET data = ? WHERE id = ?", (json.dumps(chunk), id_))
         index.db.execute("UPDATE meta SET key = 'rule_files_v7' WHERE key = ?", (RULE_DIGEST,))
     assert "integer cents" in opened(repo, "packages/ship/a.py")
+
+
+def test_an_older_version_that_still_runs_does_not_pass_its_index_off_as_ours(repo, monkeypatch):
+    """An MCP server keeps running the version it was started with. After an upgrade, 0.16.0 puts its rules in the index
+    under a key of its own, and leaves ours."""
+    from tiffinai.compile import RULE_DIGEST
+
+    commit(repo.root, "Add instructions", {"CLAUDE.md": OWN, PAY: RULES, SHIP: RULES, "packages/ship/a.py": "x = 1\n"}, 1_701_000_000)
+    assert run(repo, monkeypatch, "init").exit_code == 0
+    with Index(repo.db_path) as index:
+        with index.db:
+            index.db.execute("DELETE FROM chunks")
+        index.set_meta("rule_files_v6", index.get_meta(RULE_DIGEST))
+    assert "older than the rule files" in run(repo, monkeypatch, "doctor").output
+    assert "integer cents" in opened(repo, "packages/ship/a.py")
+    with Index(repo.db_path) as index:  # so that the older one sees that it has to build again too
+        assert index.get_meta("rule_files_v6") is None
+    assert "up to date with the rule files" in run(repo, monkeypatch, "doctor").output
 
 
 def test_tools_and_commands_still_see_every_instruction(repo, monkeypatch):

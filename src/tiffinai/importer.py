@@ -11,7 +11,7 @@ from __future__ import annotations
 import posixpath
 import re
 from collections import Counter, defaultdict
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path, PurePosixPath
@@ -162,17 +162,24 @@ def read_by_itself(agent: str, rel: str, texts: dict[str, str]) -> bool:
 
 def known_rules(project: Project, agent: str, read: Collection[str], texts: dict[str, str]) -> dict[str, set[str]]:
     """The rules an agent has from the files it reads by itself, and in which folders it has each of them. A file at the
-    top of the project ("") is read when a session starts, one in a folder only for work in there, and what a file
-    includes comes with it."""
+    top of the project ("") is read when a session starts, one in a folder only for work in there, a rule file with
+    paths only for those, and what a file includes comes with it."""
     units: dict[str, list[str]] = {}
     known: dict[str, set[str]] = defaultdict(set)
     for rel in read:
+        src = load_source(project, rel, texts[rel])
+        where = _folders(src.paths) if src.is_rule_file and src.paths else {src.folder}
         for file in _with_includes({rel}, texts) if agent == "claude" else {rel}:
             if file not in units:
-                units[file] = [_norm(unit.body) for unit in source_units(load_source(project, file, texts[file]))]
+                units[file] = [_same(extract_why(unit.body)[0]) for unit in source_units(load_source(project, file, texts[file]))]
             for key in units[file]:
-                known[key].add(_load_folder(PurePosixPath(rel)))
+                known[key] |= where
     return known
+
+
+def _folders(paths: Iterable[str]) -> set[str]:
+    """``paths`` with those for a whole folder as the folder, as ``_inside`` takes them."""
+    return {path.removesuffix("/**") for path in paths}
 
 
 def _inside(path: str, folders: Collection[str]) -> bool:
@@ -240,8 +247,10 @@ def load_source(project: Project, rel: str, text: str | None = None) -> Source:
             meta = {}
         src.paths = _as_list(meta.get("globs")) + _as_list(meta.get("paths"))
         src.always = meta.get("alwaysApply") is True
-        # Claude Code loads a rule of its own without paths at the start of every session.
         at = _rules_dir_at(p.parts)
+        if src.folder and p.parts[at] == ".claude":  # Claude Code sees them from the folder that holds .claude
+            src.paths = [f"{src.folder}/{path.removeprefix('./')}" for path in src.paths]
+        # Claude Code loads a rule of its own without paths at the start of every session.
         src.always = src.always or (at == 0 and p.parts[0] == ".claude" and not src.paths)
         src.description = str(meta.get("description") or "").strip()
     if src.folder and not src.paths:
@@ -757,6 +766,13 @@ def _norm(text: str) -> str:
     return re.sub(r"[\W_]+", " ", text.lower()).strip()
 
 
+def _same(text: str) -> str:
+    """What two files must share to have the same rule: all of its text but list marks, backticks, line breaks and a
+    final full stop. Case and symbols count: `getUser` is not `GetUser`, and "> 5" is not "< 5"."""
+    text = re.sub(r"(?m)^\s*(?:[-*+]|\d+[.)])\s+", "", text).replace("`", "")
+    return re.sub(r"\s+", " ", text).strip().removesuffix(".")
+
+
 def import_folder(rel: str) -> str:
     """Where chunks from one source go: .context/imported/<source>/."""
     p = PurePosixPath(rel)
@@ -783,31 +799,18 @@ def _render_core(units: list[Unit]) -> str:
     return "\n\n".join(parts) + "\n"
 
 
-def _recorded_sources(project: Project, rel: str) -> set[str]:
-    """The files an imported rule file says it is from."""
-    try:
-        return set(provenance.unpack((project.root / rel).read_text(encoding="utf-8", errors="replace"))[1])
-    except OSError:
-        return set()
+def _elsewhere(chunk: Chunk, folder: str) -> bool:
+    """Whether a rule file is only for other folders than this one, by the part of its paths before any wildcard."""
+    fixed = [path if (head := re.split(r"[*?[{]", path)[0]) == path else head.rpartition("/")[0] for path in chunk.paths]
+    return bool(fixed) and chunk.scope != "global" and not any(_inside(at, {folder}) or _inside(folder, {at}) for at in fixed)
 
 
-def _add_repeat(draft: Draft, rel: str, src: Source, paths: list[str]) -> None:
+def _add_repeat(draft: Draft, paths: list[str]) -> None:
     """Another file has this rule too: it applies where either of them does."""
-    draft.source_hashes.setdefault(rel, src.checksum)
     if draft.chunk.scope == "global":
         return
-    # A rule from the top of the project has no paths, and in a rule file any path would narrow it to that one.
     into = draft.chunk.paths or draft.repeated_in
     into += [path for path in paths if path not in into]
-
-
-def _with_shared(project: Project, rels: list[str], recorded: Collection[set[str]]) -> list[str]:
-    """These sources, and after them the others that a rule file with a rule of theirs names."""
-    out = list(rels)
-    for rel in out:  # it grows
-        shared = {other for sources in recorded if rel in sources for other in sources}
-        out += sorted(other for other in shared.difference(out) if (project.root / other).is_file())
-    return out
 
 
 def plan_import(
@@ -815,8 +818,12 @@ def plan_import(
     source_texts: dict[str, str] | None = None, tracked: list[str] | None = None,
     existing: list[Chunk] | None = None, core_now: str | None = None, known: Mapping[str, Collection[str]] | None = None,
 ) -> ImportPlan:
-    """Work out every chunk an import would write, without writing anything. ``known``: rules to leave out, each only
-    in the folders it is known in (see ``known_rules``)."""
+    """Work out every chunk an import would write, without writing anything.
+
+    With ``source_texts`` it is for the hooks, which send each rule wherever a file has it: a rule in several folders
+    gets the paths of all of them, and a rule file for other folders doesn't count as having it. An import writes a
+    rule once, for the first file that has it. ``known``: rules to leave out, each only in the folders it is
+    known in (see ``known_rules``)."""
     rels = find_sources(project, tracked) if sources is None else sources
     plan = ImportPlan(sources=rels)
     paths = PathIndex(project.tracked_files() if tracked is None else tracked)
@@ -826,49 +833,49 @@ def plan_import(
     if core_now is None:
         core_now = project.core_text()
     core_body, prior_sources, core_hash = provenance.unpack(core_now)
-    asked = set(rels)
-    replace_core = force and bool(prior_sources) and prior_sources.keys() <= asked and provenance.digest(core_body) == core_hash
+    replace_core = force and bool(prior_sources) and prior_sources.keys() <= set(rels) and provenance.digest(core_body) == core_hash
     core_writable = not project.core_file.exists() or core_now.strip() == CORE_TEMPLATE.strip() or replace_core
     core_key = "" if core_writable else _norm(core_body)
     core_units: list[Unit] = []
     core_used = 0
     seen: dict[str, str] = {}
     drafts: dict[str, Draft] = {}
-    repeats: dict[str, list[tuple[str, Source, list[str]]]] = defaultdict(list)
+    repeats: dict[str, list[list[str]]] = defaultdict(list)
     used_ids: set[str] = set()
-    # A rule that several files have is in one rule file: to write that again, the others are read too.
-    recorded = {c.source: _recorded_sources(project, c.source) for c in existing} if force else {}
-    rels = _with_shared(project, rels, recorded.values())
+    everywhere = source_texts is not None
 
     for rel in rels:
         src = load_source(project, rel, None if source_texts is None else source_texts[rel])
         folder = import_folder(rel)
         # Chunks this source wrote last time are not duplicates; their files are checked below.
-        others = {_norm(c.body): c.source for c in existing if not c.source.startswith(folder + "/")}
+        others: dict[str, list[Chunk]] = defaultdict(list)
+        for chunk in existing:
+            if not chunk.source.startswith(folder + "/"):
+                others[_same(chunk.body)].append(chunk)
         for unit in source_units(src):
-            key = _norm(unit.body)
             origin = f"{rel}, {unit.origin}" if unit.origin != rel else rel
-            if not key:
+            if not _norm(unit.body):
                 continue
             if not src.is_rule_file and is_pointer(unit.body):
-                if rel in asked:
-                    plan.pointers.append(origin)
+                plan.pointers.append(origin)
                 continue
             body, why = extract_why(unit.body)
+            key = _same(body)
             applies, mentions = (list(src.paths), []) if src.paths or src.always else _applies_to(paths, unit, body, src.folder)
-            here = known.get(key, ()) if known else ()
+            here = set(known.get(key, ())) if known else set()
+            copies = [c for c in others.get(key, ()) if not (everywhere and src.folder and _elsewhere(c, src.folder))]
             needed = [path for path in applies if not _inside(path, here)]
             if _inside(src.folder, here) or (applies and not needed):
                 continue
-            dup = seen.get(key) or others.get(key) or ("core.md" if core_key and key in core_key else "")
+            dup = seen.get(key) or (copies[-1].source if copies else "") or ("core.md" if core_key and _norm(unit.body) in core_key else "")
             if dup:
-                if rel in asked:
-                    plan.duplicates.append(f"{origin} (same as {dup})")
-                repeats[key].append((rel, src, needed))
+                plan.duplicates.append(f"{origin} (same as {dup})")
+                if everywhere:
+                    repeats[key].append(needed)
                 continue
             seen[key] = origin
             cost = estimate_tokens(unit.body) + 2
-            if unit.core and core_writable and rel in asked and not src.is_rule_file and not src.folder and core_used + cost <= CORE_BUDGET:
+            if unit.core and core_writable and not src.is_rule_file and not src.folder and core_used + cost <= CORE_BUDGET:
                 core_units.append(unit)
                 plan.core_sources[rel] = src.checksum
                 plan.core_from.append(origin)
@@ -898,10 +905,8 @@ def plan_import(
             plan.drafts.append(drafts[key])
 
     for key, draft in drafts.items():
-        for repeat in repeats[key]:
-            _add_repeat(draft, *repeat)
-    # Of the files that were only read too, nothing but the rules they share is written.
-    plan.drafts = [d for d in plan.drafts if asked & (d.source_hashes.keys() | recorded.get(d.chunk.source, set()))]
+        for paths_there in repeats[key]:
+            _add_repeat(draft, paths_there)
     if core_units:
         plan.core = _render_core(core_units)
     elif replace_core:

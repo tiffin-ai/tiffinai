@@ -553,7 +553,15 @@ def _gather(project: Project, inputs: _Inputs, tracked: list[str] | None = None)
     return result
 
 
+def built_from(db: sqlite3.Connection) -> str | None:
+    """The fingerprint of the files the index was built from. None if another version built it since: that one writes a
+    key of its own and leaves ours, over its rules. An MCP server keeps running the version it was started with."""
+    rows = db.execute("SELECT key, value FROM meta WHERE key GLOB 'rule_files_v*'").fetchall()
+    return rows[0][1] if len(rows) == 1 and rows[0][0] == RULE_DIGEST else None
+
+
 def _write_rules(index: Index, digest: str, result: BuildResult) -> None:
+    index.db.execute("DELETE FROM meta WHERE key GLOB 'rule_files_v*'")
     index.replace_chunks(result.chunks, {
         RULE_DIGEST: digest,
         RULE_CORE: result.core,
@@ -569,14 +577,14 @@ def _write_rules(index: Index, digest: str, result: BuildResult) -> None:
 
 def refresh_rules(project: Project, index: Index) -> None:
     """Rebuild from the live files only when their names or bytes change."""
-    if index.get_meta(RULE_DIGEST) == _inputs(project, index).digest():
+    if built_from(index.db) == _inputs(project, index).digest():
         return
     with index.db:
         index.db.execute("BEGIN IMMEDIATE")
         # Another hook may have indexed this edit while we waited for the writer.
         inputs = _inputs(project, index, remember=False)  # writing now would end this transaction
         digest = inputs.digest()
-        if index.get_meta(RULE_DIGEST) != digest:
+        if built_from(index.db) != digest:
             _write_rules(index, digest, _inspect_inputs(project, inputs))
 
 
