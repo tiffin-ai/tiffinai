@@ -24,7 +24,7 @@ from .text import any_glob, estimate_tokens
 
 CORE_TOKEN_CAP = 400
 CORE = f"{CONTEXT_DIR}/{CORE_FILE}"
-RULE_DIGEST = "rule_files_v6"  # v6: rules keep their owner and review_by
+RULE_DIGEST = "rule_files_v7"  # v7: an AGENTS.md in a folder goes to Claude Code where a CLAUDE.md keeps it from reading it
 RULE_CORE = "rule_core"
 RULE_AGENT_CORES = "rule_agent_cores"
 LISTING = "auto_import_listing"
@@ -485,6 +485,7 @@ def _gather(project: Project, inputs: _Inputs, tracked: list[str] | None = None)
         try:
             text = raw.decode("utf-8-sig").replace("\r\n", "\n")
         except UnicodeDecodeError:
+            texts[rel] = raw.decode("utf-8", errors="replace")  # what it includes can still be told
             if mine:
                 warn(rel, "file is not UTF-8")
             continue

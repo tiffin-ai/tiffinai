@@ -519,6 +519,14 @@ OWN = "# Notes\n\nUse the staging database for manual tests.\n"
     ({"CLAUDE.md": OWN, "packages/pay/.claude/CLAUDE.md": "@../../AGENTS.md\n"}, True),  # not this folder's
     ({"CLAUDE.md": OWN, "packages/pay/.claude/CLAUDE.md": "@../AGENTS.md\n"}, False),
     ({"packages/CLAUDE.md": OWN}, False),  # neither beside it nor at the top
+    # An include can be anywhere in the text, and an included file can include others
+    ({"CLAUDE.md": OWN + "\n- payments @packages/pay/AGENTS.md\n"}, False),
+    ({"CLAUDE.md": OWN + "\nSee @AGENTS.md first, and @packages/pay/AGENTS.md for payments.\n", "AGENTS.md": "# Notes\n\nBe kind.\n"}, False),
+    ({"CLAUDE.md": "@AGENTS.md\n", "AGENTS.md": OWN + "\n@packages/pay/AGENTS.md\n"}, False),
+    ({"CLAUDE.md": OWN, "packages/CLAUDE.md": "@pay/AGENTS.md\n"}, False),  # Claude Code reads that one on the way
+    # In code it is only text
+    ({"CLAUDE.md": OWN + "\n```text\n@packages/pay/AGENTS.md\n```\n"}, True),
+    ({"CLAUDE.md": OWN + "\nWrite `see @packages/pay/AGENTS.md here` to include it.\n"}, True),
 ])
 def test_agents_md_in_a_folder_is_sent_where_claude_code_does_not_read_it(repo, monkeypatch, files, sent):
     commit(repo.root, "Add instructions", {**files, "packages/pay/AGENTS.md": RULES, "packages/pay/a.py": "x = 1\n"}, 1_701_000_000)
@@ -543,11 +551,31 @@ def test_a_claude_md_that_git_ignores_counts_too(repo, monkeypatch, private):
     assert "integer cents" not in opened(repo, "packages/pay/a.py", session="after")
 
 
-def test_a_claude_md_that_cannot_be_read_as_text_still_counts(repo, monkeypatch):
+@pytest.mark.parametrize("raw, sent", [
+    ("# Notes\n".encode("utf-16"), True),
+    ("# Café\n\n@AGENTS.md\n".encode("cp1252"), False),  # its include is plain ASCII
+])
+def test_a_claude_md_that_cannot_be_read_as_text_still_counts(repo, monkeypatch, raw, sent):
     commit(repo.root, "Add instructions", {"AGENTS.md": RULES}, 1_701_000_000)
-    (repo.root / "CLAUDE.md").write_bytes("# Notes\n".encode("utf-16"))
+    (repo.root / "CLAUDE.md").write_bytes(raw)
     assert "CLAUDE.md (file is not UTF-8)" in run(repo, monkeypatch, "init").output
-    assert "integer cents" in agent_context(repo, "claude")
+    assert ("integer cents" in agent_context(repo, "claude")) is sent
+
+
+def test_an_index_from_an_older_version_does_not_keep_the_rules_from_claude(repo, monkeypatch):
+    """0.16.0 stored who gets each rule. The files are the same after an upgrade, so only the new key makes it build again."""
+    from tiffinai.compile import RULE_DIGEST
+
+    commit(repo.root, "Add instructions", {"CLAUDE.md": OWN, "packages/pay/AGENTS.md": RULES, "packages/pay/a.py": "x = 1\n"}, 1_701_000_000)
+    assert run(repo, monkeypatch, "init").exit_code == 0
+    with Index(repo.db_path) as index, index.db:
+        for id_, data in index.db.execute("SELECT id, data FROM chunks").fetchall():
+            chunk = json.loads(data)
+            if "claude" in (chunk.get("agents") or []):
+                chunk["agents"].remove("claude")
+                index.db.execute("UPDATE chunks SET data = ? WHERE id = ?", (json.dumps(chunk), id_))
+        index.db.execute("UPDATE meta SET key = 'rule_files_v6' WHERE key = ?", (RULE_DIGEST,))
+    assert "integer cents" in opened(repo, "packages/pay/a.py")
 
 
 def test_tools_and_commands_still_see_every_instruction(repo, monkeypatch):

@@ -101,7 +101,9 @@ def is_importable(rel: str) -> bool:
 
 
 CLAUDE_FILES = ("CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md")
-INCLUDED = re.compile(r"(?m)^\s*@((?:\\ |\S)+)\s*$")  # the file an `@file` line names, with any space in it escaped
+INCLUDED = re.compile(r"(?<!\S)@((?:\\ |\S)+)")  # the file an `@file` names, anywhere in a line, with any space in it escaped
+INCLUDE_HOPS = 4  # an included file can include others, this many deep
+CODE = re.compile(r"(?<!`)(`+)(?!`).+?(?<!`)\1(?!`)")  # a code span: an `@file` in one is only text
 
 
 def claude_files_for(rel: str) -> list[str]:
@@ -110,10 +112,31 @@ def claude_files_for(rel: str) -> list[str]:
     return list(dict.fromkeys(posixpath.join(at, name) for at in (_load_folder(PurePosixPath(rel)), "") for name in CLAUDE_FILES))
 
 
-def _includes(rel: str, text: str, target: str) -> bool:
-    """Whether an instruction file has an `@file` line for ``target``. Such a line names it from the file's own folder."""
-    named = (name.replace("\\ ", " ") for name in INCLUDED.findall(text))
-    return any(posixpath.normpath(posixpath.join(posixpath.dirname(rel), name)) == target for name in named)
+def _includes(rel: str, text: str) -> set[str]:
+    """The files an instruction file names with `@file`, each seen from the file's own folder. Not those in code."""
+    lines, prose, i = text.split("\n"), [], 0
+    while i < len(lines):
+        if FENCE.match(lines[i]):
+            i = _fence_end(lines, i)
+        else:
+            prose.append(CODE.sub("`", lines[i]))
+        i += 1
+    named = (name.replace("\\ ", " ") for name in INCLUDED.findall("\n".join(prose)))
+    return {posixpath.normpath(posixpath.join(posixpath.dirname(rel), name)) for name in named}
+
+
+def _included(rel: str, texts: dict[str, str]) -> bool:
+    """Whether Claude Code gets this file through an include in a CLAUDE.md that it reads: one at the top of the
+    project, or in a folder on the way to the file. Includes in files that are not instruction files aren't followed."""
+    folder = PurePosixPath(_load_folder(PurePosixPath(rel)))
+    level = {posixpath.join(at.as_posix(), name).removeprefix("./") for at in (folder, *folder.parents) for name in CLAUDE_FILES} & texts.keys()
+    seen = set(level)
+    for _ in range(INCLUDE_HOPS):
+        level = {name for file in level for name in _includes(file, texts[file])} & (texts.keys() - seen)
+        if rel in level:
+            return True
+        seen |= level
+    return False
 
 
 def read_by_itself(agent: str, rel: str, texts: dict[str, str]) -> bool:
@@ -128,8 +151,7 @@ def read_by_itself(agent: str, rel: str, texts: dict[str, str]) -> bool:
         if p.name in ("CLAUDE.md", "CLAUDE.local.md") or (at >= 0 and p.parts[at] == ".claude"):
             return True
         if p.name == "AGENTS.md":
-            claude = [f for f in claude_files_for(rel) if f in texts]
-            return not claude or any(_includes(f, texts[f], rel) for f in claude)
+            return not any(f in texts for f in claude_files_for(rel)) or _included(rel, texts)
         return False
     return agent == "codex" and rel == "AGENTS.md"
 
