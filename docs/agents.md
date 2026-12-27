@@ -68,7 +68,7 @@ You still need rules. `tiffinai init --no-hooks --no-mcp` adds the `.context/` f
 
 `/plugin uninstall tiffinai@tiffin-ai` takes it out. `tiffinai uninstall` doesn't: it only changes the project.
 
-There is also a smaller plugin, in [`extensions/claude-code-skills/`](../extensions/claude-code-skills/README.md). It has three skills and no hooks or server: `/tiffinai:setup` runs `tiffinai init` once you agree, `/tiffinai:draft-checks` turns your written rules into checks, and `/tiffinai:check` checks the current changes. It is meant for Anthropic's plugin directory, which takes hooks and local servers only from Verified organizations. If you have the plugin above, you don't need it.
+There is also a smaller plugin, in [`extensions/claude-code-skills/`](../extensions/claude-code-skills/README.md). It has three skills and no hooks or server: `/tiffinai:setup` adds the `.context/` folder once you agree (`tiffinai init --no-hooks --no-mcp`), `/tiffinai:draft-checks` turns your written rules into checks, and `/tiffinai:check` checks the current changes when you ask. It is meant for Anthropic's plugin directory, which takes hooks and local servers only from Verified organizations. If you have the plugin above, you don't need it.
 
 ## Taking it out
 
