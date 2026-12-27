@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.15.2
+
+What the hooks and the MCP server send is unchanged. This release corrects what the README, the docs and the packages on PyPI say.
+
+- The README and the docs suggested that every rule is checked before Claude Code stops. Only the rules about the whole change (`change` rules) are. Lines it writes through shell commands are caught by `tiffinai check` and on pull requests.
+- The descriptions on PyPI said that every agent edit is checked. That goes for Claude Code's editing tools; in Codex, you see the findings at the end of each turn.
+- The examples for the GitHub Action pinned v0.12.0, which passes a file it can't read, such as a UTF-16 one. They now pin this version. If you copied one, change the version in your workflow.
+- `tiffinai uninstall` ends with how to remove the program under either name. uv knows it only by the name you installed it by, `tiffinai` or `tiffinboxai`, and `uv tool list` shows it. The same goes for `uv tool upgrade`.
+- "What stays on your computer" names `labs launch`, `labs session` and the VS Code extension's Agent Session: they start a coding agent, which sends your request to its provider.
+- Every link in the README works from PyPI too.
+- The README says what Tiffin AI runs on. The install check of the published package now runs on macOS too.
+
 ## 0.15.1
 
 What the hooks, `tiffinai check` and the MCP server do is unchanged. This release is about finding and starting Tiffin AI.

@@ -2,13 +2,13 @@
 # Installs Tiffin AI. The project itself is published as "tiffinboxai";
 # this package only lets `pip install tiffinai` and `uv tool install tiffinai` work too.
 name = "tiffinai"
-version = "0.15.1"
-description = "Tiffin AI: your project's rules, checked on every agent edit, before you push and on pull requests. Installs tiffinboxai."
+version = "0.15.2"
+description = "Tiffin AI: your project's rules, checked as your coding agent works, before you push and on pull requests. Installs tiffinboxai."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.10"
-dependencies = ["tiffinboxai>=0.15.1"]
+dependencies = ["tiffinboxai>=0.15.2"]
 keywords = ["tiffin-ai", "tiffinboxai", "code-review", "project-rules", "coding-agents", "claude-code", "claude-md", "codex", "agents-md", "mcp"]
 classifiers = [
     "Development Status :: 2 - Pre-Alpha",

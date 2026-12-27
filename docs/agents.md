@@ -47,7 +47,7 @@ The `Stop` hook says each finding once in a turn, and never while Claude is alre
 
 `tiffinai uninstall` takes out what `init` added for agents: the hook commands in `.claude/settings.json` and `.codex/hooks.json`, and the `tiffinai` MCP server in `.mcp.json` and `.codex/config.toml`, as `init` wrote them. Other hooks, other servers and an entry you changed by hand stay, and it says which. A file left empty is deleted. `--dry-run` shows it first. Your rules in `.context/` stay, and so does the index in `.tiffinai/` unless you add `--index`. It is safe to run again.
 
-It doesn't remove the program: `uv tool uninstall tiffinai` (or `pipx uninstall tiffinboxai`) does. Allowed commands are kept in your home folder until `tiffinai approve --revoke`.
+It doesn't remove the program: `uv tool uninstall tiffinai` (or `pipx uninstall tiffinboxai`) does. With uv, use the name you installed it by, `tiffinai` or `tiffinboxai`: `uv tool list` shows it. Allowed commands are kept in your home folder until `tiffinai approve --revoke`.
 
 By hand: delete the entries whose command starts with `tiffinai hook` from `.claude/settings.json` and `.codex/hooks.json`, the `tiffinai` server from `.mcp.json` and the `[mcp_servers.tiffinai]` table from `.codex/config.toml`, then `.tiffinai/`.
 

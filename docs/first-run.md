@@ -46,7 +46,7 @@ You see the rule file before it is saved. It starts on trial: it reports and blo
 
 ## 5. Claude Code
 
-After `init`, open Claude Code in the project and approve the project's hooks and MCP server when it asks (`/hooks` and `/mcp` show them). From then on, Claude gets the rules for each file it opens, a finding right after an edit that breaks a check, and a check of the whole change before it stops. `tiffinai doctor` says whether it is set up. See [with coding agents](agents.md).
+After `init`, open Claude Code in the project and approve the project's hooks and MCP server when it asks (`/hooks` and `/mcp` show them). From then on, Claude gets the rules for each file it opens, a finding right after an edit that breaks a check, and before it stops a check of the rules about the whole change, such as "a new model field needs a migration". `tiffinai doctor` says whether it is set up. See [with coding agents](agents.md).
 
 ## 6. Codex
 
@@ -73,7 +73,7 @@ It reads your pull requests' review comments through `gh` (so it needs GitHub an
 - `tiffinai replay <id>` shows which of your last 200 commits the rule would have flagged. It is optional, and it shows matches, not mistakes: look at each one.
 - Keep `mode: trial` until the findings are right; then take the line out, and the rule blocks.
 - Give it an `owner` and a `review_by` date, so someone looks after it.
-- To take Tiffin AI out: `tiffinai uninstall --dry-run`, then `tiffinai uninstall`. Your rules stay. `uv tool uninstall tiffinai` removes the program.
+- To take Tiffin AI out: `tiffinai uninstall --dry-run`, then `tiffinai uninstall`. Your rules stay. `uv tool uninstall tiffinai` removes the program; use the name you installed it by, which `uv tool list` shows.
 
 ## When something doesn't work
 

@@ -284,7 +284,8 @@ def uninstall(
     if index and (project.root / CACHE_DIR).exists():
         typer.secho(f"Some of {CACHE_DIR}/ is in use and was not deleted: close your agents and delete it.", fg="yellow")
     typer.echo("Done. Commands you allowed for this project are kept in your home folder: `tiffinai approve --revoke` takes them back.")
-    typer.echo("To remove the program itself: uv tool uninstall tiffinai (or pipx uninstall tiffinboxai).")
+    typer.echo("To remove the program itself, use the name you installed it by: uv tool uninstall tiffinai, or uv tool uninstall tiffinboxai "
+               "(`uv tool list` shows it). With pipx: pipx uninstall tiffinboxai.")
 
 
 @app.command()

@@ -8,12 +8,12 @@
     "url": "https://github.com/tiffin-ai/tiffinai",
     "source": "github"
   },
-  "version": "0.15.1",
+  "version": "0.15.2",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "tiffinboxai",
-      "version": "0.15.1",
+      "version": "0.15.2",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"
