@@ -563,7 +563,14 @@ ONE = "- Store every amount as integer cents in the ledger.\n"  # a file in .cla
     # A rule file with paths is read only for those, and one in a folder sees them from there
     ({"CLAUDE.md": OWN, ".claude/rules/m.md": '---\npaths: ["packages/pay/**"]\n---\n' + ONE, PAY: ONE, SHIP: ONE}, {"ship"}),
     ({"CLAUDE.md": OWN, "packages/pay/.claude/rules/m.md": '---\npaths: ["**"]\n---\n' + ONE, PAY: ONE, SHIP: ONE}, {"ship"}),
+    ({"CLAUDE.md": OWN, ".claude/rules/m.md": '---\npaths: ["packages/pay/**/*"]\n---\n' + ONE, PAY: ONE, SHIP: ONE}, {"ship"}),
+    ({"CLAUDE.md": OWN, ".claude/rules/m.md": '---\npaths: ["**/*"]\n---\n' + ONE, PAY: ONE, SHIP: ONE}, set()),
     ({"CLAUDE.md": OWN, ".claude/rules/m.md": ONE, PAY: ONE, SHIP: ONE}, set()),
+    # Bullets, bold and heading levels don't make it another rule
+    ({"CLAUDE.md": RULES.replace("- Store", "* **Store**"), PAY: RULES}, set()),
+    ({"CLAUDE.md": "# Notes\n\n## Money\n\nBe exact.\n\n### Units\n\n" + ONE, PAY: "# Pay\n\n## Money\n\nBe exact.\n\n#### Units\n\n" + ONE}, set()),
+    # You keep it yourself for one of the folders
+    ({"CLAUDE.md": OWN, ".context/rules/cents.md": "---\nid: cents\ntype: rule\npaths: [./packages/pay/*.sql]\n---\n" + ONE[2:], PAY: ONE, SHIP: ONE}, {"ship"}),
 ])
 def test_the_same_rule_in_two_folders_is_sent_in_each_that_needs_it(repo, monkeypatch, files, sent):
     commit(repo.root, "Add instructions", {**files, "packages/pay/a.py": "x = 1\n", "packages/ship/a.py": "x = 1\n"}, 1_701_000_000)
@@ -574,16 +581,33 @@ def test_the_same_rule_in_two_folders_is_sent_in_each_that_needs_it(repo, monkey
         assert "integer cents" in opened(repo, "packages/pay/a.py") and "integer cents" not in opened(repo, "packages/ship/a.py")  # once a session
 
 
-@pytest.mark.parametrize("pay, ship", [("getUser", "GetUser"), ("user-id", "user_id"), ("> 5 ms", "< 5 ms"), ("==", "===")])
-def test_rules_that_differ_only_in_case_or_symbols_are_not_the_same(repo, monkeypatch, pay, ship):
-    """Sending one folder the other's rule would tell it the opposite."""
-    text = "# Rules\n\n- In this package, always write `{}` and nothing else.\n"
-    files = {"CLAUDE.md": OWN, PAY: text.format(pay), SHIP: text.format(ship), "packages/pay/a.py": "x = 1\n", "packages/ship/a.py": "x = 1\n"}
-    commit(repo.root, "Add instructions", files, 1_701_000_000)
+@pytest.mark.parametrize("text, pay, ship", [
+    ("- Always write `{}` here.\n", "getUser", "GetUser"),
+    ("- Always write `{}` here.\n", "user-id", "user_id"),
+    ("- Fail if it takes {} ms.\n", "> 5", "< 5"),
+    ("- Raise it with 10{}6 in mind.\n", "**", "*"),
+    ("- Never retry a failed request more often than\n  {}. After that, stop.\n", "3", "10"),  # no list mark
+    ("- Retry only once.\n  Why: {}\n", "the bank locks accounts.", "couriers were booked twice."),
+    ("- Before a release, run:\n\n  ```bash\n  {}make clean\n  ```\n", "", "# "),
+])
+def test_rules_that_differ_in_what_they_say_are_not_the_same(repo, monkeypatch, text, pay, ship):
+    """Sending one folder the other's rule would tell it something else, or the opposite."""
+    files = {"CLAUDE.md": OWN, "packages/pay/a.py": "x = 1\n", "packages/ship/a.py": "x = 1\n"}
+    commit(repo.root, "Add instructions", {**files, PAY: text.format(pay), SHIP: text.format(ship)}, 1_701_000_000)
     assert run(repo, monkeypatch, "init").exit_code == 0
-    for at, own, other in (("pay", pay, ship), ("ship", ship, pay)):
-        sent = opened(repo, f"packages/{at}/a.py", session=at)
-        assert f"write `{own}` and" in sent and f"write `{other}` and" not in sent
+    index = Index(repo.db_path)
+    with index:
+        by_path = {c.paths[0]: f"{c.body}\n{c.why}" for c in index.all_chunks() if c.paths and c.source in (PAY, SHIP)}
+    assert set(by_path) == {"packages/pay/**", "packages/ship/**"} and len(set(by_path.values())) == 2
+    said = [opened(repo, f"packages/{at}/a.py", session=at) for at in ("pay", "ship")]
+    assert all(said) and said[0].split("\n", 3)[3:] != said[1].split("\n", 3)[3:]
+
+
+def test_a_rule_in_core_md_does_not_hide_one_that_differs_in_case(repo, monkeypatch):
+    commit(repo.root, "Add instructions", {"CLAUDE.md": OWN, SHIP: "- Name the lookup `GetUser`.\n", "packages/ship/a.py": "x = 1\n"}, 1_701_000_000)
+    assert run(repo, monkeypatch, "init").exit_code == 0
+    write(repo.root, ".context/core.md", "# Project core\n\n- Name the lookup `getUser`.\n")
+    assert "GetUser" in opened(repo, "packages/ship/a.py")
 
 
 @pytest.mark.parametrize("paths, times", [
@@ -711,6 +735,28 @@ def test_an_older_version_that_still_runs_does_not_pass_its_index_off_as_ours(re
     with Index(repo.db_path) as index:  # so that the older one sees that it has to build again too
         assert index.get_meta("rule_files_v6") is None
     assert "up to date with the rule files" in run(repo, monkeypatch, "doctor").output
+
+
+def test_an_older_version_may_build_the_index_while_a_hook_reads_the_files(repo, monkeypatch):
+    from tiffinai import compile as rules
+
+    commit(repo.root, "Add instructions", {"CLAUDE.md": OWN, SHIP: RULES}, 1_701_000_000)
+    assert run(repo, monkeypatch, "init").exit_code == 0
+    read, calls = rules._inputs, []
+
+    def slowly(project, index=None, remember=True):
+        inputs = read(project, index, remember)
+        if not calls:
+            with Index(repo.db_path) as other, other.db:
+                other.db.execute("DELETE FROM chunks")
+                other.db.execute("INSERT INTO meta VALUES ('rule_files_v6', ?)", (inputs.digest(),))
+        calls.append(1)
+        return inputs
+
+    monkeypatch.setattr(rules, "_inputs", slowly)
+    with Index(repo.db_path) as index:
+        rules.refresh_rules(repo, index)
+        assert any("integer cents" in c.body for c in index.all_chunks())
 
 
 def test_tools_and_commands_still_see_every_instruction(repo, monkeypatch):

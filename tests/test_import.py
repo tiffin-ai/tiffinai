@@ -332,12 +332,10 @@ def test_importing_one_file_again_leaves_the_other_files_rules_alone(repo):
     assert f"tiffinai import --force -- {both[0]}`" in notice
 
 
-def test_import_keeps_rules_apart_that_differ_in_symbols(repo):
-    write(repo.root, "app/auth/AGENTS.md", "- Name it `getUser`.\n")
-    write(repo.root, "app/billing/AGENTS.md", "- Name it `GetUser`.\n")
-    write(repo.root, "app/api/AGENTS.md", "Name it getUser\n")  # the same as the first, but for its layout
-    plan = plan_import(repo)
-    assert sorted(d.chunk.body for d in plan.drafts) == ["Name it `GetUser`.", "Name it getUser"] and len(plan.duplicates) == 1
+def test_paths_of_a_claude_rule_in_a_folder_start_there(repo):
+    write(repo.root, "app/billing/.claude/rules/money.md", "---\npaths: ['./*.py', 'tax/**']\n---\nStore money as integer cents.\n")
+    [draft] = plan_import(repo).drafts
+    assert draft.chunk.paths == ["app/billing/*.py", "app/billing/tax/**"]
 
 
 def test_rerun_leaves_reviewed_files_alone(repo):

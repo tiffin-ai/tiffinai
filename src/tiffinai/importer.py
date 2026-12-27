@@ -171,15 +171,15 @@ def known_rules(project: Project, agent: str, read: Collection[str], texts: dict
         where = _folders(src.paths) if src.is_rule_file and src.paths else {src.folder}
         for file in _with_includes({rel}, texts) if agent == "claude" else {rel}:
             if file not in units:
-                units[file] = [_same(extract_why(unit.body)[0]) for unit in source_units(load_source(project, file, texts[file]))]
+                units[file] = [_rule_key(*extract_why(unit.body)) for unit in source_units(load_source(project, file, texts[file]))]
             for key in units[file]:
                 known[key] |= where
     return known
 
 
 def _folders(paths: Iterable[str]) -> set[str]:
-    """``paths`` with those for a whole folder as the folder, as ``_inside`` takes them."""
-    return {path.removesuffix("/**") for path in paths}
+    """``paths`` with those for a whole folder (`src/**`, `src/**/*`) as the folder, as ``_inside`` takes them."""
+    return {re.sub(r"(?:^|/)\*\*(?:/\*)?$", "", path.removeprefix("./")) for path in paths}
 
 
 def _inside(path: str, folders: Collection[str]) -> bool:
@@ -766,11 +766,26 @@ def _norm(text: str) -> str:
     return re.sub(r"[\W_]+", " ", text.lower()).strip()
 
 
+LAYOUT = re.compile(r"^\s*(?:[-*+]|#{1,6})\s+")
+BOLD = re.compile(r"(?<![\w/`])\*\*(?=\S)([^*]+?)(?<=\S)\*\*(?!\w)")
+
+
 def _same(text: str) -> str:
-    """What two files must share to have the same rule: all of its text but list marks, backticks, line breaks and a
-    final full stop. Case and symbols count: `getUser` is not `GetUser`, and "> 5" is not "< 5"."""
-    text = re.sub(r"(?m)^\s*(?:[-*+]|\d+[.)])\s+", "", text).replace("`", "")
-    return re.sub(r"\s+", " ", text).strip().removesuffix(".")
+    """The text without what doesn't change its meaning: bullets, heading levels, bold, backticks, line breaks and a
+    final full stop. Case, numbers and symbols stay: `getUser` is not `GetUser`, and "> 5" is not "< 5"."""
+    lines, i = text.split("\n"), 0
+    while i < len(lines):
+        if FENCE.match(lines[i]):  # in code, a # or a - is part of it
+            i = _fence_end(lines, i)
+        else:
+            lines[i] = BOLD.sub(r"\1", LAYOUT.sub("", lines[i]))
+        i += 1
+    return re.sub(r"\s+", " ", "\n".join(lines).replace("`", "")).strip().removesuffix(".")
+
+
+def _rule_key(body: str, why: str) -> str:
+    """What two files must share to have the same rule. The reason counts: each folder gets its own."""
+    return f"{_same(body)}\n{_same(why)}"
 
 
 def import_folder(rel: str) -> str:
@@ -801,7 +816,8 @@ def _render_core(units: list[Unit]) -> str:
 
 def _elsewhere(chunk: Chunk, folder: str) -> bool:
     """Whether a rule file is only for other folders than this one, by the part of its paths before any wildcard."""
-    fixed = [path if (head := re.split(r"[*?[{]", path)[0]) == path else head.rpartition("/")[0] for path in chunk.paths]
+    paths = [path.removeprefix("./") for path in chunk.paths]
+    fixed = [path if (head := re.split(r"[*?[{]", path)[0]) == path else head.rpartition("/")[0] for path in paths]
     return bool(fixed) and chunk.scope != "global" and not any(_inside(at, {folder}) or _inside(folder, {at}) for at in fixed)
 
 
@@ -821,9 +837,9 @@ def plan_import(
     """Work out every chunk an import would write, without writing anything.
 
     With ``source_texts`` it is for the hooks, which send each rule wherever a file has it: a rule in several folders
-    gets the paths of all of them, and a rule file for other folders doesn't count as having it. An import writes a
-    rule once, for the first file that has it. ``known``: rules to leave out, each only in the folders it is
-    known in (see ``known_rules``)."""
+    gets the paths of all of them, and a rule file for other folders doesn't count as having it. ``known``: rules to
+    leave out, each only in the folders it is known in (see ``known_rules``). An import writes a rule once, for the
+    first file that has it, and takes rules with the same words for the same."""
     rels = find_sources(project, tracked) if sources is None else sources
     plan = ImportPlan(sources=rels)
     paths = PathIndex(project.tracked_files() if tracked is None else tracked)
@@ -835,14 +851,14 @@ def plan_import(
     core_body, prior_sources, core_hash = provenance.unpack(core_now)
     replace_core = force and bool(prior_sources) and prior_sources.keys() <= set(rels) and provenance.digest(core_body) == core_hash
     core_writable = not project.core_file.exists() or core_now.strip() == CORE_TEMPLATE.strip() or replace_core
-    core_key = "" if core_writable else _norm(core_body)
+    everywhere = source_texts is not None
+    core_key = "" if core_writable else (_same if everywhere else _norm)(core_body)
     core_units: list[Unit] = []
     core_used = 0
     seen: dict[str, str] = {}
     drafts: dict[str, Draft] = {}
     repeats: dict[str, list[list[str]]] = defaultdict(list)
     used_ids: set[str] = set()
-    everywhere = source_texts is not None
 
     for rel in rels:
         src = load_source(project, rel, None if source_texts is None else source_texts[rel])
@@ -851,26 +867,28 @@ def plan_import(
         others: dict[str, list[Chunk]] = defaultdict(list)
         for chunk in existing:
             if not chunk.source.startswith(folder + "/"):
-                others[_same(chunk.body)].append(chunk)
+                others[_rule_key(chunk.body, chunk.why) if everywhere else _norm(chunk.body)].append(chunk)
         for unit in source_units(src):
             origin = f"{rel}, {unit.origin}" if unit.origin != rel else rel
-            if not _norm(unit.body):
+            words = _norm(unit.body)
+            if not words:
                 continue
             if not src.is_rule_file and is_pointer(unit.body):
                 plan.pointers.append(origin)
                 continue
             body, why = extract_why(unit.body)
-            key = _same(body)
+            key = _rule_key(body, why) if everywhere else words
             applies, mentions = (list(src.paths), []) if src.paths or src.always else _applies_to(paths, unit, body, src.folder)
             here = set(known.get(key, ())) if known else set()
             copies = [c for c in others.get(key, ()) if not (everywhere and src.folder and _elsewhere(c, src.folder))]
             needed = [path for path in applies if not _inside(path, here)]
             if _inside(src.folder, here) or (applies and not needed):
                 continue
-            dup = seen.get(key) or (copies[-1].source if copies else "") or ("core.md" if core_key and _norm(unit.body) in core_key else "")
+            dup = seen.get(key) or (copies[-1].source if copies else "") or (
+                "core.md" if core_key and (_same(unit.body) if everywhere else words) in core_key else "")
             if dup:
                 plan.duplicates.append(f"{origin} (same as {dup})")
-                if everywhere:
+                if not copies:  # a rule file of yours for this folder says where the rule applies in there
                     repeats[key].append(needed)
                 continue
             seen[key] = origin
@@ -904,7 +922,7 @@ def plan_import(
             drafts[key] = Draft(chunk, origin, status, mentions, {rel: src.checksum}, key)
             plan.drafts.append(drafts[key])
 
-    for key, draft in drafts.items():
+    for key, draft in drafts.items() if everywhere else ():
         for paths_there in repeats[key]:
             _add_repeat(draft, paths_there)
     if core_units:

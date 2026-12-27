@@ -577,7 +577,8 @@ def _write_rules(index: Index, digest: str, result: BuildResult) -> None:
 
 def refresh_rules(project: Project, index: Index) -> None:
     """Rebuild from the live files only when their names or bytes change."""
-    if built_from(index.db) == _inputs(project, index).digest():
+    digest = _inputs(project, index).digest()  # it takes a while: an older version may build the index in the meantime
+    if built_from(index.db) == digest:
         return
     with index.db:
         index.db.execute("BEGIN IMMEDIATE")
