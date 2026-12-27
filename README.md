@@ -326,7 +326,7 @@ What each integration does, in detail. *Automatic* means it happens without anyo
 
 Tiffin AI can't make an agent follow a rule. It sends the rules and reports what breaks them; with Claude Code, the agent is asked to fix what its own edits broke.
 
-**Automatic refresh.** Hooks and MCP also read the project's own instruction files, such as `CLAUDE.md`, `AGENTS.md` and Cursor rules, and follow their changes, branch switches included. Each agent gets only what it doesn't read itself: Codex gets `CLAUDE.md`, Claude Code an `AGENTS.md` that its `CLAUDE.md` doesn't include, and both get Cursor's rules. The files themselves and anything you imported by hand stay as they are. See [agent setup](https://github.com/tiffin-ai/tiffinai/blob/master/docs/agents.md) for setup options and scope.
+**Automatic refresh.** Hooks and MCP also read the project's own instruction files, such as `CLAUDE.md`, `AGENTS.md` and Cursor rules, and follow their changes, branch switches included. Each agent gets only what it doesn't read itself: Codex gets `CLAUDE.md`, Claude Code every `AGENTS.md` it skips because there is a `CLAUDE.md` (in subfolders too), and both get Cursor's rules. The files themselves and anything you imported by hand stay as they are. See [agent setup](https://github.com/tiffin-ai/tiffinai/blob/master/docs/agents.md) for setup options and scope.
 
 Imported instructions guide agents; they do not become executable checks by themselves. To report or block a violation, add a rule with a supported `enforce` check, or ask your agent to run `tiffinai suggest`, which drafts them. Use linters, Semgrep and tests for checks that need syntax, data flow or runtime behavior, and keep human review for judgment calls.
 

@@ -8,6 +8,7 @@ written as plain files for a person to review before `tiffinai build`.
 
 from __future__ import annotations
 
+import posixpath
 import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
@@ -99,24 +100,58 @@ def is_importable(rel: str) -> bool:
     return _rules_dir_at(p.parts) >= 0 and p.suffix in (".md", ".mdc")
 
 
-CLAUDE_FILES = ("CLAUDE.md", "CLAUDE.local.md")
-INCLUDES_AGENTS = re.compile(r"(?m)^\s*@(?:\./)?AGENTS\.md\s*$")
+CLAUDE_FILES = ("CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md")
+INCLUDED = re.compile(r"(?<!\S)@((?:\\ |\S)+)")  # the file an `@file` names, anywhere in a line, with any space in it escaped
+INCLUDE_HOPS = 4  # an included file can include others, this many deep
+CODE = re.compile(r"(?<!`)(`+)(?!`).+?(?<!`)\1(?!`)")  # a code span: an `@file` in one is only text
+
+
+def claude_files_for(rel: str) -> list[str]:
+    """Where a file of Claude Code's own keeps it from reading this AGENTS.md: beside it, or at the top of the
+    project, where a session usually starts."""
+    return list(dict.fromkeys(posixpath.join(at, name) for at in (_load_folder(PurePosixPath(rel)), "") for name in CLAUDE_FILES))
+
+
+def _includes(rel: str, text: str) -> set[str]:
+    """The files an instruction file names with `@file`, each seen from the file's own folder. Not those in code."""
+    lines, prose, i = text.split("\n"), [], 0
+    while i < len(lines):
+        if FENCE.match(lines[i]):
+            i = _fence_end(lines, i)
+        else:
+            prose.append(CODE.sub("`", lines[i]))
+        i += 1
+    named = (name.replace("\\ ", " ") for name in INCLUDED.findall("\n".join(prose)))
+    return {posixpath.normpath(posixpath.join(posixpath.dirname(rel), name)) for name in named}
+
+
+def _included(rel: str, texts: dict[str, str]) -> bool:
+    """Whether Claude Code gets this file through an include in a CLAUDE.md that it reads: one at the top of the
+    project, or in a folder on the way to the file. Includes in files that are not instruction files aren't followed."""
+    folder = PurePosixPath(_load_folder(PurePosixPath(rel)))
+    level = {posixpath.join(at.as_posix(), name).removeprefix("./") for at in (folder, *folder.parents) for name in CLAUDE_FILES} & texts.keys()
+    seen = set(level)
+    for _ in range(INCLUDE_HOPS):
+        level = {name for file in level for name in _includes(file, texts[file])} & (texts.keys() - seen)
+        if rel in level:
+            return True
+        seen |= level
+    return False
 
 
 def read_by_itself(agent: str, rel: str, texts: dict[str, str]) -> bool:
     """Whether an agent loads this instruction file without Tiffin AI. ``texts``: the project's instruction files.
 
-    Claude Code reads CLAUDE.md and .claude/rules/, and AGENTS.md where no CLAUDE.md is beside it, or one that
-    includes it. Codex reads the AGENTS.md at the top of the project. Neither reads Cursor's rules."""
+    Claude Code reads CLAUDE.md and .claude/rules/. It reads an AGENTS.md only if no CLAUDE.md is beside it or at the
+    top of the project, or if one of those includes it (https://code.claude.com/docs/en/memory#agents-md). Codex reads
+    the AGENTS.md at the top of the project. Neither reads Cursor's rules."""
     p = PurePosixPath(rel)
     at = _rules_dir_at(p.parts)
     if agent == "claude":
-        if p.name in CLAUDE_FILES or (at >= 0 and p.parts[at] == ".claude"):
+        if p.name in ("CLAUDE.md", "CLAUDE.local.md") or (at >= 0 and p.parts[at] == ".claude"):
             return True
         if p.name == "AGENTS.md":
-            beside = [str(p.parent / ".claude" / "CLAUDE.md"), *(str(p.parent / n) for n in CLAUDE_FILES)]
-            claude = [texts[f] for f in (PurePosixPath(b).as_posix().removeprefix("./") for b in beside) if f in texts]
-            return not claude or any(INCLUDES_AGENTS.search(text) for text in claude)
+            return not any(f in texts for f in claude_files_for(rel)) or _included(rel, texts)
         return False
     return agent == "codex" and rel == "AGENTS.md"
 
