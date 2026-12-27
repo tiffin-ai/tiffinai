@@ -1,8 +1,8 @@
 # Tiffin AI
 
-**Your project's rules, checked on every agent edit.**
+**Your project's rules, checked as your coding agent works, before you push and on pull requests.**
 
-[Tiffin AI](https://tiffinai.dev) is a free, open source command-line tool. You write each project rule once, in a Markdown file in your Git repository. Tiffin AI gives Claude Code and Codex the rules for the files they work on, and checks the lines each change adds: after an agent's edit, before you push, and on pull requests. The checks need no model, API key or account.
+[Tiffin AI](https://tiffinai.dev) is a free, open source command-line tool. You write each project rule once, in a Markdown file in your Git repository. Tiffin AI gives Claude Code and Codex the rules, and checks the lines each change adds: after each edit Claude Code makes with its editing tools, at the end of each Codex turn, before you push, and on pull requests. The checks need no model, API key or account.
 
 This package installs it. The code is published as [`tiffinboxai`](https://pypi.org/project/tiffinboxai/), and this one only depends on it, so either name works:
 

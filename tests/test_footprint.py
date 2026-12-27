@@ -65,6 +65,8 @@ def test_uninstall_takes_out_only_ours_and_can_run_twice(repo, monkeypatch):
     assert (repo.root / ".context/rules/mine.md").is_file() and (repo.root / ".tiffinai").is_dir()
     assert ".tiffinai/" in (repo.root / ".gitignore").read_text(encoding="utf-8")  # the index is still there
     assert "kept: .context/" in result.output and "uv tool uninstall tiffinai" in result.output
+    # uv knows the tool only by the name it was installed by
+    assert "uv tool uninstall tiffinboxai" in result.output and "`uv tool list` shows it" in result.output
 
     assert "nothing to take out" in run(repo, monkeypatch, "uninstall").output
     result = run(repo, monkeypatch, "uninstall", "--index")
