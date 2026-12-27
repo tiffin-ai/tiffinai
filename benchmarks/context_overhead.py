@@ -144,6 +144,10 @@ INSTRUCTIONS = {
     "CLAUDE.md that includes AGENTS.md": {"AGENTS.md": AGENTS_MD, "CLAUDE.md": "@AGENTS.md\n"},
     "CLAUDE.md and AGENTS.md apart": {"AGENTS.md": AGENTS_MD, "CLAUDE.md": CLAUDE_MD},
     "CLAUDE.md, AGENTS.md in a folder": {"shop/payments/AGENTS.md": PAYMENTS_MD, "CLAUDE.md": CLAUDE_MD},
+    # The session opens files in shop/payments/, and none in shop/cart/
+    "The same AGENTS.md in two folders": {"shop/cart/AGENTS.md": PAYMENTS_MD, "shop/payments/AGENTS.md": PAYMENTS_MD, "CLAUDE.md": CLAUDE_MD},
+    # What git writes for a link to AGENTS.md where it can't make links
+    "CLAUDE.md, a link as text": {"AGENTS.md": AGENTS_MD, "CLAUDE.md": "AGENTS.md"},
 }
 
 

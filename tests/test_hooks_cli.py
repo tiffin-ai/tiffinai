@@ -473,15 +473,22 @@ def test_each_agent_gets_only_the_instructions_it_does_not_read_itself(repo, mon
         assert ("integer cents" in said) is gets, (agent, said)
 
 
-def test_a_claude_md_that_links_to_agents_md_is_read_as_it(repo, monkeypatch):
-    """Git writes a link as a file holding the target's name where it can't make links, as on most Windows checkouts."""
-    commit(repo.root, "Add instructions", {"AGENTS.md": RULES, "CLAUDE.md": "AGENTS.md"}, 1_701_000_000)
-    run(repo, monkeypatch, "init")
-    assert not any("integer cents" in agent_context(repo, agent) for agent in ("claude", "codex"))
-    nested = {"app/AGENTS.md": RULES, "app/CLAUDE.md": "AGENTS.md"}  # a link in a folder names its target from there
-    commit(repo.root, "Nested", {**nested, "AGENTS.md": "x\n", "CLAUDE.md": "@AGENTS.md\n"}, 1_701_000_100)
-    run(repo, monkeypatch, "build")
-    assert "integer cents" not in agent_context(repo, "claude")
+@pytest.mark.parametrize("files", [
+    {"CLAUDE.md": "AGENTS.md", "AGENTS.md": RULES},
+    {".claude/CLAUDE.md": "../AGENTS.md", "AGENTS.md": RULES},
+    {"CLAUDE.md": "@AGENTS.md\n", "AGENTS.md": "# Notes\n\nBe kind.\n", "app/CLAUDE.md": "AGENTS.md", "app/AGENTS.md": RULES},
+])
+def test_a_link_that_git_wrote_as_text_is_no_link(repo, monkeypatch, files):
+    """Where git can't make links, as on most Windows checkouts, it writes a file that holds the target's name. Claude
+    Code sees only that line, so the rules have to be sent. The line itself is no rule for anyone."""
+    from tiffinai.compile import RULE_AGENT_CORES, RULE_CORE
+
+    commit(repo.root, "Add instructions", files, 1_701_000_000)
+    assert run(repo, monkeypatch, "init").exit_code == 0
+    assert "integer cents" in agent_context(repo, "claude") + opened(repo, "app/auth/login.py")
+    with Index(repo.db_path) as index:
+        assert {c.source for c in index.all_chunks()} <= {"AGENTS.md", "app/AGENTS.md"}
+        assert not any("AGENTS.md" in index.get_meta(core) for core in (RULE_CORE, RULE_AGENT_CORES))
 
 
 def test_a_real_link_to_agents_md_is_read_as_it(repo, monkeypatch):
@@ -512,7 +519,8 @@ OWN = "# Notes\n\nUse the staging database for manual tests.\n"
     ({"CLAUDE.md": OWN}, True),  # a CLAUDE.md at the top turns that off, in every folder
     ({".claude/CLAUDE.md": OWN}, True),
     ({"CLAUDE.md": "@AGENTS.md\n", "AGENTS.md": OWN}, True),  # includes the one at the top, not this one
-    ({"CLAUDE.md": "AGENTS.md", "AGENTS.md": OWN}, True),  # the same as a link
+    ({"CLAUDE.md": "AGENTS.md", "AGENTS.md": OWN}, True),  # a link that git wrote as text: Claude Code sees only that line
+    ({"CLAUDE.md": OWN, "packages/pay/CLAUDE.md": "AGENTS.md"}, True),
     ({"CLAUDE.md": OWN + "\n@packages/pay/AGENTS.md\n"}, False),
     ({"packages/pay/CLAUDE.md": OWN}, True),
     ({"CLAUDE.md": OWN, "packages/pay/CLAUDE.md": "@AGENTS.md\n"}, False),
@@ -533,6 +541,58 @@ def test_agents_md_in_a_folder_is_sent_where_claude_code_does_not_read_it(repo, 
     assert run(repo, monkeypatch, "init").exit_code == 0
     assert ("integer cents" in opened(repo, "packages/pay/a.py")) is sent
     assert "integer cents" not in opened(repo, "app/auth/login.py", session="elsewhere")
+
+
+PAY, SHIP = "packages/pay/AGENTS.md", "packages/ship/AGENTS.md"
+
+
+@pytest.mark.parametrize("files, sent", [
+    ({"CLAUDE.md": OWN, PAY: RULES, SHIP: RULES}, {"pay", "ship"}),
+    ({"CLAUDE.md": OWN, "AGENTS.md": RULES, SHIP: RULES}, {"ship"}),  # the one at the top comes with prompts about it
+    ({"CLAUDE.md": OWN, "AGENTS.md": RULES, PAY: RULES, SHIP: RULES}, {"pay", "ship"}),
+    # What Claude Code reads in a folder, it has there and below, and nowhere else
+    ({"CLAUDE.md": OWN, PAY: RULES, "packages/ship/CLAUDE.md": RULES}, {"pay"}),
+    ({"CLAUDE.md": OWN, PAY: RULES, SHIP: RULES, "packages/ship/CLAUDE.md": RULES}, {"pay"}),
+    ({PAY: RULES, SHIP: RULES, "packages/ship/CLAUDE.md": OWN}, {"ship"}),  # it reads the first by itself
+    ({"CLAUDE.md": OWN, PAY: RULES, SHIP: RULES, "packages/CLAUDE.md": RULES}, set()),
+    ({"CLAUDE.md": RULES, PAY: RULES, SHIP: RULES}, set()),
+    # What a file includes comes with that file, wherever it is itself
+    ({"CLAUDE.md": OWN + "\n@packages/pay/AGENTS.md\n", PAY: RULES, SHIP: RULES}, set()),
+    ({"CLAUDE.md": OWN, PAY: RULES, SHIP: RULES, "packages/ship/CLAUDE.md": "@../pay/AGENTS.md\n"}, {"pay"}),
+])
+def test_the_same_rule_in_two_folders_is_sent_in_each_that_needs_it(repo, monkeypatch, files, sent):
+    commit(repo.root, "Add instructions", {**files, "packages/pay/a.py": "x = 1\n", "packages/ship/a.py": "x = 1\n"}, 1_701_000_000)
+    assert run(repo, monkeypatch, "init").exit_code == 0
+    assert {at for at in ("pay", "ship") if "integer cents" in opened(repo, f"packages/{at}/a.py", session=at)} == sent
+    assert "integer cents" not in opened(repo, "app/auth/login.py", session="elsewhere")
+    if sent == {"pay", "ship"}:
+        assert "integer cents" in opened(repo, "packages/pay/a.py") and "integer cents" not in opened(repo, "packages/ship/a.py")  # once a session
+
+
+def test_a_folder_that_keeps_a_rule_from_claude_does_not_keep_it_from_others(repo, monkeypatch):
+    """Claude Code has the rule in ship/ by itself. Codex and the commands don't."""
+    from tiffinai.chunk import chunks_for
+
+    files = {"CLAUDE.md": OWN, PAY: RULES, "packages/ship/CLAUDE.md": RULES, "packages/pay/a.py": "x = 1\n", "packages/ship/a.py": "x = 1\n"}
+    commit(repo.root, "Add instructions", files, 1_701_000_000)
+    assert run(repo, monkeypatch, "init").exit_code == 0
+    for at in ("pay", "ship"):
+        assert "integer cents" in run(repo, monkeypatch, "route", "Tidy up", "--file", f"packages/{at}/a.py", "--no-map").output
+    with Index(repo.db_path) as index:
+        rule = next(c for c in index.all_chunks() if "integer cents" in c.body)
+        paths = {agent: c.paths for agent in ("claude", "codex", None) for c in chunks_for([rule], agent)}
+    assert paths["claude"] == ["packages/pay/**"] and set(paths["codex"]) == set(paths[None]) == {"packages/pay/**", "packages/ship/**"}
+
+
+def test_a_claude_md_ignored_later_stops_going_to_codex(repo, monkeypatch):
+    commit(repo.root, "Ignore something", {".gitignore": "*.log\n"}, 1_701_000_000)
+    write(repo.root, "CLAUDE.md", RULES)  # new, and not committed
+    assert run(repo, monkeypatch, "init").exit_code == 0
+    assert "integer cents" in agent_context(repo, "codex")
+    with (repo.root / ".gitignore").open("a", encoding="utf-8") as file:  # neither git's index nor the folder changes
+        file.write("CLAUDE.md\n")
+    event = {"cwd": str(repo.root), "prompt": "Change how the ledger stores payment amounts", "session_id": "later"}
+    assert "integer cents" not in run_hook(repo, "codex-prompt", event).stdout
 
 
 @pytest.mark.parametrize("private", ["CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "packages/pay/CLAUDE.local.md"])
@@ -576,6 +636,20 @@ def test_an_index_from_an_older_version_does_not_keep_the_rules_from_claude(repo
                 index.db.execute("UPDATE chunks SET data = ? WHERE id = ?", (json.dumps(chunk), id_))
         index.db.execute("UPDATE meta SET key = 'rule_files_v6' WHERE key = ?", (RULE_DIGEST,))
     assert "integer cents" in opened(repo, "packages/pay/a.py")
+
+
+def test_an_index_from_before_repeats_counted_is_built_again(repo, monkeypatch):
+    """The same for the code between 0.16.0 and the release after it, which stored only the first folder of a rule."""
+    from tiffinai.compile import RULE_DIGEST
+
+    commit(repo.root, "Add instructions", {"CLAUDE.md": OWN, PAY: RULES, SHIP: RULES, "packages/ship/a.py": "x = 1\n"}, 1_701_000_000)
+    assert run(repo, monkeypatch, "init").exit_code == 0
+    with Index(repo.db_path) as index, index.db:
+        for id_, data in index.db.execute("SELECT id, data FROM chunks").fetchall():
+            chunk = {**json.loads(data), "paths": ["packages/pay/**"]}
+            index.db.execute("UPDATE chunks SET data = ? WHERE id = ?", (json.dumps(chunk), id_))
+        index.db.execute("UPDATE meta SET key = 'rule_files_v7' WHERE key = ?", (RULE_DIGEST,))
+    assert "integer cents" in opened(repo, "packages/ship/a.py")
 
 
 def test_tools_and_commands_still_see_every_instruction(repo, monkeypatch):

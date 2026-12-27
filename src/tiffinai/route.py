@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from .chunk import PRIORITY_RANK, Chunk
+from .chunk import PRIORITY_RANK, Chunk, chunks_for
 from .index import Index
 from .project import Project
 from .text import any_glob, estimate_tokens, shares_enough
@@ -206,7 +206,7 @@ def build_context(
         if not with_map and not delivery.hold_map_share:
             map_tokens = 0
     rule_budget = max(0, budget - estimate_tokens(core) - map_tokens)
-    chunks = _wanted([c for c in index.all_chunks() if c.for_agent(agent)], delivery or LEGACY)
+    chunks = _wanted(chunks_for(index.all_chunks(), agent), delivery or LEGACY)
     picked, overflow = select_rules(chunks, index, task, files, rule_budget, likely, told)
     return Context(task, "" if told("core", core) else core, entries, picked, overflow, budget)
 

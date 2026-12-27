@@ -3,7 +3,7 @@ from typer.testing import CliRunner
 
 from tiffinai.chunk import load_chunks
 from tiffinai.cli import app
-from tiffinai.compile import validate
+from tiffinai.compile import import_notices, inspect_rules, rule_files, validate
 from tiffinai.export import export
 from tiffinai.importer import (
     PathIndex,
@@ -312,6 +312,64 @@ def test_skips_exported_files_and_duplicates(repo):
     assert all(d.origin.startswith("CLAUDE.md") for d in plan.drafts)
     assert len(plan.duplicates) == 5 and all("same as CLAUDE.md" in d for d in plan.duplicates)
     assert not any("Own rule" in d.chunk.body for d in plan.drafts)  # the exported section was dropped
+
+
+def test_a_rule_in_two_folders_is_imported_once_for_both(repo):
+    rule = "- Invoices are immutable once sent.\n"
+    write(repo.root, "app/auth/AGENTS.md", rule)
+    write(repo.root, "app/billing/AGENTS.md", rule)
+    plan = plan_import(repo)
+    [draft] = plan.drafts
+    assert draft.chunk.paths == ["app/auth/**", "app/billing/**"] and len(plan.duplicates) == 1
+    [path] = apply_import(repo, plan)
+    result = inspect_rules(rule_files(repo))
+    assert result.chunks[0].paths == draft.chunk.paths and set(result.imports) == {"app/auth/AGENTS.md", "app/billing/AGENTS.md"}
+    assert import_notices(repo, result.imports) == []
+    write(repo.root, "app/billing/AGENTS.md", "- Invoices can change.\n")  # the second file is followed as the first is
+    [notice] = import_notices(repo, result.imports)
+    assert "app/billing/AGENTS.md" in notice
+
+
+@pytest.mark.parametrize("again", ["app/auth/AGENTS.md", "app/billing/AGENTS.md"])
+def test_importing_one_of_two_files_again_keeps_the_rule_they_share_for_both(repo, again):
+    """It is the command the notice about a changed source gives. What is only from the other file stays as it was edited."""
+    shared, both = "- Invoices are immutable once sent.\n", ["app/auth/AGENTS.md", "app/billing/AGENTS.md"]
+    for rel, own in zip(both, ("- Sessions end after an hour.\n", "- Totals are in cents.\n")):
+        write(repo.root, rel, shared + own)
+    apply_import(repo, plan_import(repo))
+    other = next(rel for rel in both if rel != again)
+    edited = next(d for d in plan_import(repo).drafts if set(d.source_hashes) == {other}).chunk.source
+    write(repo.root, edited, (repo.root / edited).read_text(encoding="utf-8").replace("priority: should", "priority: info"))
+    write(repo.root, again, (repo.root / again).read_text(encoding="utf-8") + "- Dates are in UTC.\n")
+    [notice] = import_notices(repo, inspect_rules(rule_files(repo)).imports)
+    assert f"tiffinai import --force -- {again}`" in notice
+
+    plan = plan_import(repo, [again], force=True)
+    assert plan.sources == [again] and all(again in line.split(",")[0] for line in plan.duplicates)
+    apply_import(repo, plan)
+    result = inspect_rules(rule_files(repo))
+    assert import_notices(repo, result.imports) == [] and not result.errors
+    assert [c.paths for c in result.chunks if "immutable" in c.body] == [["app/auth/**", "app/billing/**"]]
+    assert "priority: info" in (repo.root / edited).read_text(encoding="utf-8")
+
+    for order in (both, both[::-1]):
+        [draft] = [d for d in plan_import(repo, order, force=True).drafts if "immutable" in d.chunk.body]
+        assert sorted(draft.chunk.paths) == ["app/auth/**", "app/billing/**"] and set(draft.source_hashes) == set(both)
+
+    write(repo.root, again, "- Dates are in UTC.\n")  # no longer in this one
+    apply_import(repo, plan_import(repo, [again], force=True))
+    if again == both[1]:  # its rule file is the first one's; what a file no longer has stays until you delete it
+        assert [c.paths for c in inspect_rules(rule_files(repo)).chunks if "immutable" in c.body] == [["app/auth/**"]]
+
+
+def test_a_repeat_in_a_folder_does_not_narrow_a_rule_without_paths(repo):
+    """Written into a file, paths are where a rule applies: a rule from the top of the project keeps having none."""
+    rule = "- Use four spaces.\n"
+    write(repo.root, "CLAUDE.md", rule)
+    write(repo.root, "app/billing/AGENTS.md", rule)
+    [draft] = plan_import(repo).drafts
+    assert draft.chunk.paths == [] and draft.repeated_in == ["app/billing/**"]
+    assert set(draft.source_hashes) == {"CLAUDE.md", "app/billing/AGENTS.md"}
 
 
 def test_rerun_leaves_reviewed_files_alone(repo):

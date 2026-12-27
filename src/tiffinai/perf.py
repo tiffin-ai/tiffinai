@@ -171,12 +171,13 @@ def _covers(chunk, rel: str) -> bool:
 
 
 def profile_hooks(project: Project, runs: int = 10, prompt: str = DEFAULT_PROMPT, rel: str | None = None, python: str = sys.executable) -> Profile:
+    from .chunk import chunks_for
     from .compile import SEEN_NOTICES, refresh_rules
     from .index import Index
 
     with Index(project.db_path) as index:
         refresh_rules(project, index)
-        chunks = [c for c in index.all_chunks() if c.for_agent("claude")]
+        chunks = chunks_for(index.all_chunks(), "claude")
         seen = index.get_meta(SEEN_NOTICES)
     rel = rel if rel is not None else pick_file(project, chunks)
     hooks = {name: HookTimes(name) for name in HOOKS}
