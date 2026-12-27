@@ -117,4 +117,8 @@ def create_server(project: Project) -> FastMCP:
 
 
 def serve(project: Project) -> None:
-    create_server(project).run()  # stdio transport
+    from .plugin import in_use, started_by_plugin
+
+    # The plugin starts this in every project. In one that doesn't use Tiffin AI, no tools and no instructions are sent.
+    idle = started_by_plugin() and not in_use(project.root)
+    (FastMCP("tiffinai") if idle else create_server(project)).run()  # stdio transport

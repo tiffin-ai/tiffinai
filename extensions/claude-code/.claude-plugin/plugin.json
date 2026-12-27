@@ -1,0 +1,15 @@
+{
+  "name": "tiffinai",
+  "displayName": "Tiffin AI",
+  "version": "0.15.2",
+  "description": "Checks what Claude changes against your project's own rules, and shows it the rules for the files it opens. Runs on your computer; needs the tiffinai command.",
+  "author": {
+    "name": "Tiffin AI",
+    "url": "https://tiffinai.dev"
+  },
+  "homepage": "https://tiffinai.dev",
+  "repository": "https://github.com/tiffin-ai/tiffinai",
+  "license": "Apache-2.0",
+  "icon": "./.claude-plugin/icon.png",
+  "keywords": ["project-rules", "code-review", "contributing", "lint", "claude-md", "agents-md"]
+}
