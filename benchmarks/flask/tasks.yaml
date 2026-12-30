@@ -1,0 +1,20 @@
+# Written by `tiffinai labs bench verify`. Each task's tests fail before the commit and pass after it,
+# in this folder's Docker image, every time. passing: how many of them pass before and after it.
+# all_tests: the project's whole suite passes after it too. Remove a task by deleting its lines.
+# prompt, written by hand: what the agent is asked instead of the commit's message, restated from issue.
+tasks:
+  - commit: 89992954ec71b594b1b911f98977cdc8ad46a057  # add app.query route decorator
+    passing: [133, 134]
+    all_tests: true
+    issue: "https://github.com/pallets/flask/pull/6133"
+    prompt: "Add a route shortcut for the HTTP QUERY method.\n\nCommon methods have one, such as `app.get` and `app.post`. Add `query` in the same way, on the app and on blueprints."
+  - commit: 7203feabf723edae0286ae5dc64fec8ac4c91735  # Fix IPv6 server name parsing
+    passing: [132, 133]
+    all_tests: true
+    issue: "https://github.com/pallets/flask/issues/6093"
+    prompt: "`app.run()` breaks when `SERVER_NAME` is an IPv6 address with a port.\n\nWith `SERVER_NAME` set to `[::1]:8080` and no host or port given, the server should start on host `::1` and port `8080`."
+  - commit: de8429ffda8cfb54db175529e2bae72a24e1fa7e  # Fix IPv6 session transactions
+    passing: [25, 26]
+    all_tests: true
+    issue: "https://github.com/pallets/flask/issues/6093"
+    prompt: "Values set in the test client's `session_transaction()` are lost when the base URL is an IPv6 address.\n\nWith `base_url=\"http://[::1]:8000/\"`, a value stored in a session transaction should be there in the next request to that base URL, as it is with `localhost`."

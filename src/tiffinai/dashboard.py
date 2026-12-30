@@ -322,7 +322,7 @@ class Observatory:
         project = Project.find(self._root_entry(str(data.get("project"))).root)
         opts, n = self._options(data)
         plan = outcome.plan_outcome(project, list(opts.conditions), n=n, repeats=opts.repeats)
-        typical = outcome.typical_cost(project)
+        typical = outcome.typical_cost(project, opts.model)
         return {
             "tasks": [{"hash": t.hash[:7], "subject": t.subject, "files": t.files} for t in plan.tasks],
             "runs": plan.runs, "warnings": plan.warnings, "cost_per_run": typical,

@@ -247,7 +247,7 @@ def test_a_usage_limit_shows_as_stopped(repo, home, monkeypatch):
     page.start({**CONFIG, "project": project_id(repo.root)})
     page.job.thread.join(60)
     assert "usage limit" in page.job.log[-1] and page.job.finished_runs == 1
-    assert page.experiments()[0]["runs_left"] == 3
+    assert page.experiments()[0]["runs_left"] == 4  # the repeat it cut off is done again in both conditions
 
 
 @pytest.mark.parametrize("change, message", [

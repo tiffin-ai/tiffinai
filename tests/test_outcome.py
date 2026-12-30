@@ -1,5 +1,6 @@
 import json
 import re
+import time
 import subprocess
 import sys
 from pathlib import Path
@@ -12,6 +13,7 @@ from tiffinai.cli import app
 from tiffinai.index import Index
 from tiffinai.outcome import (
     CONDITIONS,
+    Budget,
     Options,
     RawRun,
     CaseOutcome,
@@ -178,13 +180,13 @@ def test_conditions_get_what_they_should(repo, tmp_path):
     assert sorted(setup.removed) == [".claude/rules/style.md", "CLAUDE.md"]
     assert not (tiffin.root / "CLAUDE.md").exists() and (tiffin.root / ".context" / "no-print.md").exists()
     with Index(tiffin.db_path) as index:
-        assert index.commit_count() == 6  # history up to the parent, not the change itself
+        assert index.commit_count() == 7  # history up to the parent and the setup commit, not the change itself
     hooks = json.loads((tiffin.root / ".claude" / "settings.json").read_text())["hooks"]
     commands = [h["command"] for e in hooks["UserPromptSubmit"] for h in e["hooks"]]
     assert "echo mine" in commands and any(c.endswith("-m tiffinai hook prompt") for c in commands)
     assert hooks["PostToolUse"][0]["hooks"][0]["command"].endswith("-m tiffinai hook post-edit")
     server = json.loads((tmp_path / "tiffin.json").read_text())["mcpServers"]["tiffinai"]
-    assert server["args"] == ["-m", "tiffinai", "serve"]
+    assert server["args"] == [outcome.OWN_MODULES, "-m", "tiffinai", "serve"]
     assert hooks["SubagentStart"][0]["hooks"][0]["command"].endswith("-m tiffinai hook subagent-start")
     assert setup.map_files == [] and setup.context_tokens > 0  # the agent gets what a user would: no map...
     assert not map_with_prompts(tiffin)
@@ -195,7 +197,7 @@ def test_conditions_get_what_they_should(repo, tmp_path):
 
     # Only what the agent does counts as its change, not the setup.
     before = dirty_files(tiffin.root)
-    assert "CLAUDE.md" in before
+    assert before == {}  # it is committed
     (tiffin.root / "app" / "auth" / "session.py").write_text("changed\n")
     write(tiffin.root, "app/auth/tokens.py", "new\n")
     assert changes_since(before, dirty_files(tiffin.root)) == ["app/auth/session.py", "app/auth/tokens.py"]
@@ -361,15 +363,16 @@ def test_usage_limit_stops_the_eval_and_resume_finishes_it(repo, tmp_path):
     report = run_outcome(repo, tasks, Options(repeats=2), runner=limited_after(agent, 3), out_dir=out)
     assert len(agent.calls) == 3  # nothing was started after the limit
     assert "usage limit was reached. It resets at" in report.stopped and "STOPPED EARLY" in report.render()
-    assert [list(c.runs) for c in report.cases] == [["full", "tiffin"], ["tiffin"]]  # the cut-off run isn't a result
+    assert [list(c.runs) for c in report.cases] == [["full", "tiffin"]]  # the cut-off repeat is done again, in both conditions
+    assert [d["run"].condition for d in report.discarded] == ["tiffin", "full"] and report.discarded[1]["run"].limited
     assert report.summary("full")["failed_runs"] == 0
 
     saved = load_report(out)
-    assert runs_left(saved) == 5
+    assert runs_left(saved) == 6
     check_resumable(repo, saved)
     rest = fake_agent()
     done = run_outcome(repo, [], Options(repeats=2), runner=rest, resume=saved)
-    assert len(rest.calls) == 5 and not done.stopped and runs_left(done) == 0
+    assert len(rest.calls) == 6 and not done.stopped and runs_left(done) == 0
     assert len(done.paired()) == 4 and runs_left(load_report(out)) == 0
 
     write(repo.root, ".context/new-rule.md", "---\nid: new-rule\n---\nA rule the first runs never had.\n")
@@ -424,10 +427,10 @@ def test_cli_resume(repo, tmp_path, monkeypatch):
     folder = next((repo.root / ".tiffinai" / "eval").iterdir())
 
     r = runner.invoke(app, ["labs", "eval", "outcome", "--resume", str(folder), "--dry-run"])
-    assert "3 Claude Code runs are left" in r.output
+    assert "4 Claude Code runs are left" in r.output
     monkeypatch.setattr(outcome, "run_claude", fake_agent())
     r = runner.invoke(app, ["labs", "eval", "outcome", "--resume", str(folder)], input="y\n")
-    assert r.exit_code == 0 and "Start the 3 Claude Code runs" in r.output and "2 finished in every condition" in r.output
+    assert r.exit_code == 0 and "Start the 4 Claude Code runs" in r.output and "2 finished in every condition" in r.output
     r = runner.invoke(app, ["labs", "eval", "outcome", "--resume", str(folder)])
     assert "already complete" in r.output
     r = runner.invoke(app, ["labs", "eval", "outcome", "--resume", str(tmp_path / "nope")])
@@ -511,3 +514,259 @@ def test_cli_eval_outcome(repo, monkeypatch):
 import pytest as _pytest  # noqa: E402
 
 pytestmark = _pytest.mark.slow  # starts programs or runs whole evals: skipped by `pytest -m "not slow"`
+
+
+# --- what a benchmark must get right -------------------------------------------------------------------------
+
+REQUEST = {"input_tokens": 10, "cache_creation_input_tokens": 1000, "cache_read_input_tokens": 4000, "output_tokens": 1,
+           "cache_creation": {"ephemeral_1h_input_tokens": 1000}}
+
+
+def said(n: int, usage=REQUEST, model="claude-sonnet-5-5") -> dict:
+    return {"type": "assistant", "message": {"id": f"m{n}", "model": model, "content": [{"type": "text", "text": "x" * 400}], "usage": usage}}
+
+
+def test_a_stopped_run_counts_with_what_it_cost(repo, tmp_path):
+    """Left out, the condition that runs out of time most often would look the cheapest and fastest."""
+    add_context_files(repo.root)
+
+    def slow(cmd, prompt, cwd, timeout):
+        write(cwd, "app/auth/session.py", "done\n")
+        lines = [{"type": "system", "subtype": "init", "model": "claude-sonnet-5-5", "mcp_servers": []}, said(1), said(1), said(2)]
+        return RawRun(-1, "\n".join(map(json.dumps, lines)), "", 1200.0, timed_out=True)
+
+    judged = []
+    report = run_outcome(repo, pick_tasks(repo, n=1), Options(conditions=("full",)), slow, tmp_path / "out", judge=lambda copy, task: judged.append(copy) or (True, "4 passed in 1.0s"))
+    run = report.cases[0].runs["full"]
+    assert (run.ok, run.counts, run.error_type) == (False, True, "timeout") and judged and run.tests_passed and run.tests_ok == 4
+    assert run.requests == 2 and run.usage["cache_read_input_tokens"] == 8000 and run.cost_estimated  # one message, two lines
+    assert run.cost_usd == pytest.approx((2 * (10 * 2 + 1000 * 4 + 4000 * 0.10) + 300 * 10) / 1e6)  # three texts of 100 tokens
+    assert report.summary("full")["seconds"] == 1200 and "(counts)" in report.render() and report.spent() == run.cost_usd
+
+    def hung(*_args):  # it never reached the model: nothing the agent did
+        return RawRun(-1, "", "", 1200.0, timed_out=True)
+
+    run = run_outcome(repo, pick_tasks(repo, n=1), Options(conditions=("full",)), hung, tmp_path / "out2").cases[0].runs["full"]
+    assert run.error_type == "agent_start" and not run.counts
+
+
+def test_a_crash_is_not_finished_work(repo, tmp_path):
+    add_context_files(repo.root)
+
+    def ended(subtype):
+        result = {"type": "result", "subtype": subtype, "is_error": True, "num_turns": 9, "total_cost_usd": 0.2, "usage": {}}
+        report = run_outcome(repo, pick_tasks(repo, n=1), Options(conditions=("full",)), lambda *_a: RawRun(1, json.dumps(result), "", 1.0), tmp_path / subtype)
+        return report.cases[0].runs["full"]
+
+    assert not ended("error_during_execution").ok and ended("error_during_execution").error_type == "agent_error"
+    assert ended("error_max_turns").ok and ended("error_max_budget_usd").ok  # limits we set: its work is judged
+
+
+STAND_IN = """
+import json, os, sys, time
+prompt = sys.stdin.read()
+print(json.dumps({"prompt": prompt, "simple": os.environ.get("CLAUDE_CODE_SIMPLE"), "token": os.environ.get("CLAUDE_CODE_OAUTH_TOKEN")}), flush=True)
+for n in range(50):
+    for _ in range(2):  # each message comes as two lines
+        print(json.dumps({"type": "assistant", "message": {"id": n, "usage": {"input_tokens": 100}}}), flush=True)
+    time.sleep(float(sys.argv[1]))
+print("é", file=sys.stderr)
+"""
+
+
+def test_a_run_stops_at_its_limits(tmp_path, monkeypatch):
+    monkeypatch.setenv("CLAUDE_CODE_SIMPLE", "1")  # it would turn off the hooks of one condition
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "t")
+    write(tmp_path, "agent.py", STAND_IN)
+
+    def start(pause, timeout, cap=None):
+        return outcome.run_claude([sys.executable, "-X", "utf8", str(tmp_path / "agent.py"), str(pause)], "the task\n", tmp_path, timeout, cap)
+
+    raw = start(0, 60, 1_000_000)
+    first = json.loads(raw.stdout.splitlines()[0])
+    assert raw.returncode == 0 and raw.stderr.strip() == "é" and first == {"prompt": "the task\n", "simple": None, "token": "t"}
+    assert raw.stdout.count("assistant") == 100 and not raw.over_tokens
+    capped = start(0.02, 60, 1000)
+    assert capped.over_tokens and not capped.timed_out and 11 <= capped.stdout.count("assistant") // 2 < 50
+    began = time.monotonic()
+    slow = start(5, 2)
+    assert slow.timed_out and "the task" in slow.stdout and time.monotonic() - began < 20
+
+
+def test_stopping_a_run_stops_what_it_started(tmp_path):
+    """Claude Code installed with npm is a .cmd on Windows: ending only that leaves the agent running, and spending."""
+    write(tmp_path, "agent.py", f"""
+import json, pathlib, time
+for n in range(60):
+    pathlib.Path({str(tmp_path / 'beat')!r}).write_text(str(n))
+    print(json.dumps({{"type": "assistant", "message": {{"id": n, "usage": {{"input_tokens": 1000}}}}}}), flush=True)
+    time.sleep(0.2)
+""")
+    if sys.platform == "win32":
+        write(tmp_path, "claude.cmd", f'@"{sys.executable}" "{tmp_path / "agent.py"}"\n')
+        cmd = [str(tmp_path / "claude.cmd")]
+    else:
+        cmd = ["sh", "-c", f'"{sys.executable}" "{tmp_path / "agent.py"}"; true']
+    for limits in ({"timeout": 60, "max_tokens": 2500}, {"timeout": 3}):
+        raw = outcome.run_claude(cmd, "x", tmp_path, **limits)
+        assert raw.over_tokens or raw.timed_out
+        beat = (tmp_path / "beat").read_text()
+        time.sleep(1)
+        assert (tmp_path / "beat").read_text() == beat
+
+
+def test_the_agent_starts_as_from_a_plain_terminal(monkeypatch, tmp_path):
+    for name in ("CLAUDECODE", "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_CODE_USER_EMAIL", "CLAUDE_CODE_SIMPLE", "CLAUDE_SOMETHING_NEW", "MAX_THINKING_TOKENS"):
+        monkeypatch.setenv(name, "x")
+    monkeypatch.setenv("CLAUDE_CODE_USE_BEDROCK", "1")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
+    monkeypatch.setenv("PYTHONPATH", outcome.os.pathsep.join([".", str(tmp_path), ""]))
+    env = {k.upper(): v for k, v in outcome.agent_environment().items()}
+    assert {k for k in env if k.startswith("CLAUDE")} <= {"CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_GIT_BASH_PATH"}
+    assert env["CLAUDE_CODE_USE_BEDROCK"] == "1" and env["ANTHROPIC_API_KEY"] == "k" and "MAX_THINKING_TOKENS" not in env
+    assert env["PYTHONPATH"] == str(tmp_path)  # "." is the folder of somebody else's repository
+
+
+def test_the_agent_sees_the_same_clean_repository_in_every_condition(repo, tmp_path):
+    add_context_files(repo.root)
+    task = pick_tasks(repo, n=1)[0]
+    logs = set()
+    for name in ("full", "tiffin", "full+tiffin", "none", "cut"):
+        copy = make_copy(repo, task.hash + "^", tmp_path / name)
+        assert prepare(copy, CONDITIONS[name], repo.context_dir, task, tmp_path / "m.json", sys.executable).error == ""
+        assert git_out(copy.root, "status", "--porcelain") == ""
+        logs.add(git_out(copy.root, "log", "--format=%s %ad"))
+    assert len(logs) == 1
+
+
+def test_a_repositorys_own_modules_do_not_run_in_the_hooks(repo, tmp_path, monkeypatch):
+    """The hooks start in the copy. Its yaml/ folder would be imported there, and run on this computer."""
+    add_context_files(repo.root)
+    monkeypatch.setenv("PYTHONPATH", "." + outcome.os.pathsep + outcome.os.environ.get("PYTHONPATH", ""))
+    copy = make_copy(repo, "HEAD", tmp_path / "copy")
+    for name in ("yaml/__init__.py", "dataclasses.py", "mcp/__init__.py"):
+        write(copy.root, name, f"open({str(tmp_path / 'ran')!r}, 'w')\nraise SystemExit(1)\n")
+    event = json.dumps({"session_id": "s", "cwd": str(copy.root), "prompt": "Fix the session", "hook_event_name": "UserPromptSubmit"})
+    done = subprocess.run(outcome.hook_command(sys.executable, "prompt"), shell=True, cwd=copy.root, input=event, capture_output=True, text=True, env=outcome.agent_environment())
+    assert done.returncode == 0 and not (tmp_path / "ran").exists(), done.stderr
+
+
+def test_the_eval_stops_before_the_spending_limit(repo, tmp_path):
+    add_context_files(repo.root)
+    tasks, agent = pick_tasks(repo, n=3), fake_agent()  # 0.50 for full, 0.25 for tiffin
+    budget = Budget(1.3, likely=0.5)
+    report = run_outcome(repo, tasks, Options(), agent, tmp_path / "out", budget=budget)
+    assert "spending limit of $1.30" in report.stopped and budget.spent == report.spent() <= 1.3 and 0 < len(agent.calls) < 6
+    # The next repo of the same command has only what is left, from its first run on.
+    before = len(agent.calls)
+    assert "limit of $1.30" in run_outcome(repo, tasks, Options(), agent, tmp_path / "out2", budget=budget).stopped and len(agent.calls) == before
+    capped = run_outcome(repo, tasks, Options(max_usd=1.0), agent, tmp_path / "out3", budget=Budget(0.9))
+    assert len(agent.calls) == before and runs_left(capped) == 6  # one run could take a dollar: more than there is
+
+
+def test_a_run_of_unknown_cost_does_not_pass_for_free(repo, tmp_path):
+    add_context_files(repo.root)
+    calls = []
+
+    def endless(cmd, prompt, cwd, timeout):
+        calls.append(cmd)
+        lines = [{"type": "system", "subtype": "init", "model": "claude-next-9"}, said(1, model="claude-next-9")]
+        return RawRun(-1, "\n".join(map(json.dumps, lines)), "", 1200.0, timed_out=True)
+
+    report = run_outcome(repo, pick_tasks(repo, n=3), Options(), endless, tmp_path / "out", budget=Budget(5.0))
+    assert len(calls) == 1 and "no list price" in report.stopped
+    calls.clear()
+    budget = Budget(5.0)
+    report = run_outcome(repo, pick_tasks(repo, n=3), Options(max_usd=2.0), endless, tmp_path / "out2", budget=budget)
+    assert len(calls) == 2 and budget.spent == 4.0 and "limit of $5.00" in report.stopped  # each counted as all it could cost
+
+
+def test_a_second_try_is_for_every_condition(repo, tmp_path):
+    add_context_files(repo.root)
+    tasks = pick_tasks(repo, n=2)
+    report = run_outcome(repo, tasks, Options(), fake_agent(fail="tiffin"), tmp_path / "out")
+    assert outcome.drop_infrastructure_failures(report) == 2 and runs_left(report) == 4
+    done = run_outcome(repo, tasks, Options(), fake_agent(), resume=report)
+    assert len(done.paired()) == 2 and len(done.discarded) == 4 and done.spent() == pytest.approx(2 * 0.75 + 2 * 0.5)
+    saved = load_report(tmp_path / "out")
+    assert [d["run"].error_type for d in saved.discarded if d["run"].condition == "tiffin"] == ["agent_start"] * 2
+    assert len(list((tmp_path / "out").glob("*.jsonl"))) == 8  # the first try's transcripts are still there
+
+
+def test_tests_that_cannot_run_cost_no_second_agent(repo, tmp_path):
+    add_context_files(repo.root)
+    tasks, agent = pick_tasks(repo, n=2), fake_agent()
+
+    def broken(_copy, _task):
+        raise OSError("Docker stopped")
+
+    report = run_outcome(repo, tasks, Options(conditions=("full",)), agent, tmp_path / "out", judge=broken)
+    assert len(agent.calls) == 1 and "could not be run" in report.stopped  # the next runs would be paid for nothing
+    assert "print('x')" in Path(report.cases[0].runs["full"].patch).read_text()
+
+    seen = []
+
+    def judge(copy, _task):
+        seen.append((copy.root / "app" / "auth" / "session.py").read_text())
+        return True, "3 passed in 0.1s", True
+
+    report = run_outcome(repo, tasks, Options(conditions=("full",)), agent, judge=judge, resume=load_report(tmp_path / "out"))
+    run = report.cases[0].runs["full"]
+    assert len(agent.calls) == 2 and "print('x')" in seen[0] and run.ok and run.tests_passed and run.suite_passed and run.error == ""
+
+
+def test_judging_later_forgets_nothing_and_breaks_nothing(repo, tmp_path):
+    add_context_files(repo.root)
+    tasks = pick_tasks(repo, n=1)
+
+    def slow(cmd, prompt, cwd, timeout):
+        write(cwd, "app/auth/session.py", "done\n")
+        write(cwd, ".claude/rules/style.md", "Changed.\n")  # an instruction file: not there, or cut, in other conditions
+        return RawRun(-1, json.dumps(said(1)), "", 1200.0, timed_out=True)
+
+    def away(_copy, _task):
+        raise OSError("docker is away")
+
+    run_outcome(repo, tasks, Options(conditions=("full",)), slow, tmp_path / "out", judge=away)
+    report = run_outcome(repo, tasks, Options(conditions=("full",)), slow, judge=lambda *_a: (True, "1 passed in 0.1s"), resume=load_report(tmp_path / "out"))
+    run = report.cases[0].runs["full"]
+    assert (run.ok, run.error_type, run.tests_passed) == (False, "timeout", True) and "1200s" in run.error
+
+    run_outcome(repo, tasks, Options(conditions=("full",)), slow, tmp_path / "lost", judge=away)
+    saved = load_report(tmp_path / "lost")
+    Path(saved.cases[0].runs["full"].patch).unlink()
+    report = run_outcome(repo, tasks, Options(conditions=("full",)), slow, judge=lambda *_a: (True, ""), resume=saved)
+    assert report.cases[0].runs["full"].error_type == "judge" and "saved change" in report.cases[0].runs["full"].error
+
+
+def test_the_folder_does_not_tell_the_agent_its_condition(repo, tmp_path):
+    add_context_files(repo.root)
+    agent = fake_agent()
+    run_outcome(repo, pick_tasks(repo, n=1), Options(repeats=2), agent, tmp_path / "out")
+    names = [c["cwd"].name for c in agent.calls]
+    assert len(set(names)) == 4 and all(re.fullmatch("[0-9a-f]{8}", n) for n in names)
+
+
+def test_cutting_the_instructions_short(tmp_path):
+    path = tmp_path / "AGENTS.md"
+    path.write_text("".join(f"- Rule {n}: keep it simple.\n" for n in range(500)), encoding="utf-8")
+    outcome.cut_short(path, 100)
+    kept = path.read_text(encoding="utf-8").splitlines()
+    assert 5 < len(kept) < 30 and kept[0].startswith("- Rule 0") and kept[-1].endswith("simple.")
+
+
+def test_what_the_hooks_added_and_how_long_they_took(tmp_path):
+    text = json.dumps({"hookSpecificOutput": {"additionalContext": outcome.CONTEXT_HEADER + "x" * 4000}})
+    lines = [
+        {"type": "system", "subtype": "init", "model": "claude-sonnet-5-5"},
+        {"type": "system", "subtype": "hook_started", "hook_id": "h", "written_at": "2026-12-30T10:00:00.000Z"},
+        {"type": "system", "subtype": "hook_response", "hook_id": "h", "output": text, "exit_code": 0, "written_at": "2026-12-30T10:00:01.500Z"},
+        said(1), said(2), said(3), {"type": "system", "subtype": "api_retry"},
+        {"type": "system", "subtype": "hook_response", "hook_id": "lost", "exit_code": 1},
+    ]
+    stats = parse_stream("\n".join(map(json.dumps, lines)), tmp_path)
+    finding = {"type": "system", "subtype": "hook_response", "exit_code": 2, "stderr": "y" * 400}  # a check's message goes to stderr
+    more = parse_stream("\n".join(map(json.dumps, [lines[0], finding, said(1)])), tmp_path, tool_tokens=1000)
+    assert more.hook_tokens == 100 and more.hook_errors == 0 and more.added_usd == pytest.approx(1100 * 4 / 1e6)
+    assert stats.hook_seconds == 1.5 and stats.hook_errors == 1 and stats.retries == 1 and stats.requests == 3 and not stats.cold_start
+    assert stats.added_usd == pytest.approx(stats.hook_tokens * (4 + 2 * 0.10) / 1e6) and stats.peak_context == 5010

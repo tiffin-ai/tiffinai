@@ -1,0 +1,8 @@
+# Written by `tiffinai labs bench verify`. Each task's tests fail before the commit and pass after it,
+# in this folder's Docker image, every time. passing: how many of them pass before and after it.
+# all_tests: the project's whole suite passes after it too. Remove a task by deleting its lines.
+# prompt, written by hand: what the agent is asked instead of the commit's message, restated from issue.
+tasks:
+  - {commit: e331b2191eda6a72425775513faaad971d92d7fb, passing: [11, 13]}  # 🐛 Fix PEP 695 dependency aliases wrapped in `Annotated` (#17068)
+  - {commit: 64c323f690f712f97f8d1093e0bd740b1cea0364, passing: [16, 19]}  # 🐛 Fix `Annotated` return types for streaming endpoints (#17065)
+  - {commit: 80d259ce2917b4ec185d5c79476f09afb68c4108, passing: [6, 10]}  # 🐛 Fix bare `collections.abc` return annotations for streaming endpoints (#17058)

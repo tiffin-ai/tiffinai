@@ -1,13 +1,15 @@
 # Written by `tiffinai labs bench verify`. Each task's tests fail before the commit and pass after it,
-# in this folder's Docker image. Remove a task by deleting its line.
+# in this folder's Docker image, every time. passing: how many of them pass before and after it.
+# all_tests: the project's whole suite passes after it too. Remove a task by deleting its lines.
+# prompt, written by hand: what the agent is asked instead of the commit's message, restated from issue.
 tasks:
-  - {commit: a3e61542c6beb9b425059a61b754037c82db048a}  # Fix OrderingFilter labels for annotations with ordering_fields='__all__' (#10073)
-  - {commit: 27f065027364f8ad751af7c67c21aa4686bdc272}  # Copy `parser_context` in `clone_request()` instead of sharing the dict (#10117)
-  - {commit: fc140ed6a95d3233b336595733901c123e1c1a52}  # Return a 400 for JSON nested past the recursion limit (#10114)
-  - {commit: 7db99000c115e5b3d0a72c6c9bfec249d39c4476}  # Do not treat missing non-form data as empty dict (#7199)
-  - {commit: 59de1477fbbc59f364ec4bcb7a02662265f36b69}  # Preserve custom ChoiceField mappings for model choices (#10072)
-  - {commit: 3f21f79707acbc11556d6389159f908d6cd51ef9}  # Fix `TypeError` in `RelatedField.get_choices()` when `to_representation` returns unhashabl
-  - {commit: c3e3a3c83070edc3d13cbd8b2a458826917c99b1}  # Propagate model field defaults to ModelSerializer fields (#9997)
-  - {commit: 5b2871f8cc4ff08679aed830852ba4c28fecd801}  # Fix that PrimaryKeyRelatedField and SlugRelatedField with int values crash on too big floa
-  - {commit: 9e3f0f995d408b3d1b631a345b9b4363d3b96910}  # Accept zero with a positive exponent in DecimalField (#10103)
-  - {commit: 9aba6856f6d2174098d5adcf52d0e20a9a16bf56}  # Make model fields with a `db_default` optional in `ModelSerializer` (#10086)
+  - {commit: a3e61542c6beb9b425059a61b754037c82db048a, passing: [45, 46], all_tests: true}  # Fix OrderingFilter labels for annotations with ordering_fields='__all__' (#10073)
+  - {commit: 27f065027364f8ad751af7c67c21aa4686bdc272, passing: [36, 38], all_tests: true}  # Copy `parser_context` in `clone_request()` instead of sharing the dict (#10117)
+  - {commit: fc140ed6a95d3233b336595733901c123e1c1a52, passing: [360, 362], all_tests: true}  # Return a 400 for JSON nested past the recursion limit (#10114)
+  - {commit: 7db99000c115e5b3d0a72c6c9bfec249d39c4476, passing: [59, 63], all_tests: true}  # Do not treat missing non-form data as empty dict (#7199)
+  - {commit: 59de1477fbbc59f364ec4bcb7a02662265f36b69, passing: [74, 75], all_tests: true}  # Preserve custom ChoiceField mappings for model choices (#10072)
+  - {commit: 3f21f79707acbc11556d6389159f908d6cd51ef9, passing: [55, 56], all_tests: true}  # Fix `TypeError` in `RelatedField.get_choices()` when `to_representation` returns unhashabl
+  - {commit: c3e3a3c83070edc3d13cbd8b2a458826917c99b1, passing: [143, 151], all_tests: true}  # Propagate model field defaults to ModelSerializer fields (#9997)
+  - {commit: 5b2871f8cc4ff08679aed830852ba4c28fecd801, passing: [52, 55], all_tests: true}  # Fix that PrimaryKeyRelatedField and SlugRelatedField with int values crash on too big floa
+  - {commit: 9e3f0f995d408b3d1b631a345b9b4363d3b96910, passing: [338, 339], all_tests: true}  # Accept zero with a positive exponent in DecimalField (#10103)
+  - {commit: 9aba6856f6d2174098d5adcf52d0e20a9a16bf56, passing: [63, 66], all_tests: true}  # Make model fields with a `db_default` optional in `ModelSerializer` (#10086)

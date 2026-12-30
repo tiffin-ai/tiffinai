@@ -32,18 +32,20 @@ FILE_TOOLS = ("Read", "Edit", "Write", "MultiEdit")
 
 
 def events_of(transcript: Path) -> tuple[str, list[tuple[str, str, int]]]:
-    """The run's prompt, and (tool, file as the agent named it, model turn) for each file it read or changed."""
-    prompt, events, turn = "", [], 0
+    """The run's prompt, and (tool, file as the agent named it, request) for each file it read or changed. One request
+    to the model comes as several assistant lines with the same message id: what is read again is read once per request."""
+    prompt, events, requests = "", [], []
     for line in transcript.read_text(encoding="utf-8").splitlines():
         message = json.loads(line)
         if message.get("type") == "user" and not prompt:
             content = message["message"]["content"]
             prompt = content if isinstance(content, str) else next((c.get("text", "") for c in content if isinstance(c, dict) and c.get("type") == "text"), "")
         if message.get("type") == "assistant":
-            turn += 1
+            if message["message"].get("id") not in requests:
+                requests.append(message["message"].get("id"))
             for c in message["message"].get("content", []):
                 if c.get("type") == "tool_use" and c.get("name") in FILE_TOOLS and (path := (c.get("input") or {}).get("file_path")):
-                    events.append((c["name"], path, turn))
+                    events.append((c["name"], path, len(requests)))
     return prompt, events
 
 

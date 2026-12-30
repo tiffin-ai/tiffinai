@@ -14,7 +14,7 @@ from typing import List, Optional
 
 import typer
 
-from . import __version__, bench, contribution, outcome, rework, savings
+from . import __version__, bench, contribution, outcome, rework, savings, study
 from .approval import Approvals, named_files, visible
 from .chunk import Chunk, load_chunks
 from .codex_usage import read_codex_ledger
@@ -1631,20 +1631,24 @@ def bench_list(suite: Path = SUITE_OPTION) -> None:
 @_bench_errors
 def bench_verify(
     repos: List[str] = typer.Argument(..., help="Repos of the suite."),
-    n: int = typer.Option(10, "-n", min=1, help="How many good tasks to find."),
+    n: int = typer.Option(10, "-n", min=1, help="How many good tasks to find, newest first. They replace the ones there are."),
+    commit: List[str] = typer.Option([], "--commit", help="Verify this commit instead, and add it to the tasks there are. Repeatable; with one repo."),
     suite: Path = SUITE_OPTION,
 ) -> None:
     """Find tasks whose tests fail before the real change and pass after it. Uses Docker, not Claude."""
     chosen = _bench_repos(suite, repos)
+    if commit and len(chosen) != 1:
+        raise bench.BenchError("--commit goes with one repo.")
     bench.check_docker()
     for repo in chosen:
         typer.echo(f"{repo.name}: downloading the history and building the test image, if needed ...")
         project = bench.clone(repo)
         image = bench.build_image(repo, project)
-        good = [v.task for v in bench.verify(repo, project, image, n, typer.echo) if v.ok]
+        picked = bench.chosen_tasks(repo, project, commit) if commit else None
+        good = [v for v in bench.verify(repo, project, image, len(picked or []) or n, typer.echo, picked) if v.ok]
         if not good:
             raise bench.BenchError(f"{repo.name}: no commit made a usable task.")
-        bench.save_tasks(repo, good)
+        bench.save_tasks(repo, good, add=bool(commit))
         typer.secho(f"{repo.name}: {len(good)} tasks saved to {repo.tasks_file}", fg="green")
 
 
@@ -1675,68 +1679,125 @@ def bench_run(
     repos: List[str] = typer.Argument(..., help="Repos of the suite."),
     n: int = typer.Option(5, "-n", min=1, help="Tasks per repo."),
     repeat: int = typer.Option(3, "--repeat", "-r", min=1, help="Run each task this many times per condition."),
-    condition: List[str] = typer.Option(list(outcome.DEFAULT_CONDITIONS), "--condition", "-c", help="Repeatable: full, tiffin, full+tiffin, none."),
+    condition: List[str] = typer.Option(
+        [], "--condition", "-c",
+        help=f"Repeatable; the first is the baseline. Default: full, and full+checks where every repo has rules to check, or else full+map. All: {', '.join(outcome.CONDITIONS)}.",
+    ),
     model: Optional[str] = typer.Option(None, help="Full model name. Required for a new run, so results can be compared."),
-    max_turns: int = typer.Option(40, help="Stop a run after this many model turns."),
+    effort: Optional[str] = typer.Option(None, help="Claude Code's effort level, the same for every run: low, medium, high, xhigh or max. Default: the model's own."),
+    max_turns: int = typer.Option(40, help="Stop a run after this many turns."),
     timeout: int = typer.Option(20, help="Stop a run after this many minutes."),
-    resume: bool = typer.Option(False, "--resume", help="Finish each repo's newest unfinished benchmark instead."),
+    max_usd_per_run: Optional[float] = typer.Option(None, min=0.01, help="Stop a run after the request that takes it past this many dollars."),
+    max_tokens_per_run: Optional[int] = typer.Option(None, min=1000, help="The same for tokens, those read from the cache included."),
+    max_spend: Optional[float] = typer.Option(None, min=0.01, help="Start no run that is likely to take all of them together past this many dollars, going by earlier runs; with --max-usd-per-run, none that could. Required with --yes."),
+    seed: int = typer.Option(0, help="Draws which condition goes first on each task."),
+    resume: bool = typer.Option(False, "--resume", help="Finish each repo's newest unfinished benchmark instead, with its own settings. Give --max-spend again: it is for one command."),
+    redo_failed: bool = typer.Option(False, "--redo-failed", help="With --resume: also do again, in every condition, the tasks where a run failed through no doing of the agent."),
     with_map: bool = typer.Option(False, "--map/--no-map", help="Let Tiffin AI send its map with the prompt. It is off unless a project turns it on."),
+    overhead: bool = typer.Option(False, "--overhead", help="Allow a condition in which Tiffin AI has nothing to send or check: it measures only what its hooks and tools cost."),
     claude: str = typer.Option("claude", help="The Claude Code command, if it is not on PATH as `claude`."),
-    dry_run: bool = typer.Option(False, "--dry-run", help="Show what would run, and run nothing."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Show what would run and what it would cost, and run nothing."),
     yes: bool = typer.Option(False, "--yes", "-y", help="Start without asking first."),
     suite: Path = SUITE_OPTION,
 ) -> None:
     """Run Claude Code on the verified tasks, with and without Tiffin AI, and test its work in Docker."""
     chosen = _bench_repos(suite, repos)
-    names = list(dict.fromkeys(condition))
+    names = list(dict.fromkeys(condition)) or bench.default_conditions(chosen)
     unknown = [c for c in names if c not in outcome.CONDITIONS]
     if unknown:
         raise bench.BenchError(f"Unknown condition(s): {', '.join(unknown)}. Use: {', '.join(outcome.CONDITIONS)}.")
     if not resume and not model:
         raise bench.BenchError("Pass --model with a full model name, such as claude-sonnet-5-5. A benchmark must say what it measured.")
+    if yes and not dry_run and max_spend is None:
+        raise bench.BenchError("Pass --max-spend with --yes: nobody is asked, so say how many dollars the runs may cost in all.")
+    if redo_failed and not resume:
+        raise bench.BenchError("--redo-failed goes with --resume.")
     if not dry_run:
         bench.check_docker()
     plans = []
     for repo in chosen:
         project = bench.clone(repo)
-        saved = bench.latest(project, unfinished=True) if resume else None
+        saved = bench.latest(project, unfinished=True, failed=redo_failed) if resume else None
         if resume:
             if not saved:
                 typer.echo(f"{repo.name}: nothing to resume.")
                 continue
             outcome.check_resumable(project, saved)
+            again = outcome.drop_infrastructure_failures(saved) if redo_failed else 0
             opts, tasks, runs = outcome.options_of(saved), saved.tasks, outcome.runs_left(saved)
-            if opts.image != bench.image_name(repo):
-                raise bench.BenchError(f"{repo.name}: its Dockerfile or pinned commit changed since that benchmark started. Start a new one.")
+            if opts.image != bench.image_name(repo) or opts.protocol != bench.fingerprint(repo, tasks):
+                raise bench.BenchError(f"{repo.name}: its Dockerfile, pinned commit, tests or rules changed since that benchmark started. Start a new one.")
+            if again:
+                typer.echo(f"{repo.name}: {again} tasks had a run that failed through no doing of the agent. All their runs are done again; the old ones stay in the results.")
         else:
             tasks = bench.verified_tasks(repo, project, n)
+            bench.needs_checks(repo, names)
             opts = outcome.Options(
                 conditions=tuple(names), repeats=repeat, max_turns=max_turns, model=model, timeout_s=timeout * 60,
                 external=True, image=bench.image_name(repo), map=with_map,
-                checks=bench.live_checks(repo),
+                checks=bench.live_checks(repo), effort=effort, max_usd=max_usd_per_run, max_tokens=max_tokens_per_run, seed=seed,
+                protocol=bench.fingerprint(repo, tasks),
             )
             runs = len(tasks) * len(names) * repeat
         plans.append((repo, project, tasks, opts, saved, runs))
-        typer.echo(f"{repo.name}: {len(tasks)} tasks x {len(opts.conditions)} conditions x {opts.repeats} repeats, {runs} runs to do, {opts.model}")
-        if not bench.has_instructions(repo, project):
-            gives = "the map but no rules" if opts.map else "only its MCP tools. Add --map to test the map"
-            typer.echo(f"  It has no CLAUDE.md or AGENTS.md: `full` adds nothing here, and `tiffin` gives {gives}.")
+        typer.echo(f"{repo.name}: {len(tasks)} tasks x {len(opts.conditions)} conditions ({', '.join(opts.conditions)}) x {opts.repeats} repeats, {runs} runs to do, {opts.model}")
+        idle = []
+        for name in [c for c in opts.conditions if outcome.CONDITIONS[c].tiffin and runs]:
+            kind = outcome.CONDITIONS[name]
+            checks = len(opts.checks) if kind.enforce else 0
+            maps = opts.map if kind.map is None else kind.map
+            sent = 0 if kind.delivery == "enforcement-only" else bench.sent_tokens(project, tasks[0], name, opts)
+            idle += [] if sent or checks or maps else [name]
+            gets = [f"about {sent:,} tokens of guidance on the first task"] if sent else []
+            gets += ["the starting map"] if maps else []
+            gets += [f"{checks} rules checked as it works"] if checks else []
+            typer.echo(f"  {name}: the agent gets {' and '.join(gets) or 'nothing from Tiffin AI but its tools, and waits for its hooks'}.")
+        if idle and not (overhead or dry_run or saved):
+            raise bench.BenchError(
+                f"{repo.name}: in {', '.join(idle)}, Tiffin AI has nothing to send or check, so its runs would be the baseline under another name. "
+                "Use full+checks where there are rules to check, or full+map; or pass --overhead to measure just what its hooks and tools cost."
+            )
+        if dry_run:
+            for t in tasks:
+                typer.echo(f"  {t.hash[:9]}  {' '.join(t.subject.split())[:80]}" + (f"  ({t.issue})" if t.issue else ""))
     total = sum(p[-1] for p in plans)
-    if not total or dry_run:
-        typer.echo(f"Dry run: {total} Claude Code runs would start; nothing was run." if dry_run else "Nothing to run.")
+    judged_again = any(r.error_type == "judge" for p in plans if p[4] for c in p[4].cases for r in c.runs.values())
+    if not total and not judged_again:
+        typer.echo("Nothing to run.")
         return
+    others = [bench.clone(r) for r in _bench_repos(suite) if (bench.home_dir() / "repos" / r.name / ".git").exists()]
+    cost = study.estimate([study.Planned(p[1], p[-1], p[3].model or "", p[3].max_usd) for p in plans], others, max_spend)
+    typer.echo(f"\n{cost.render()}\nAt the prices of the API. On a Claude subscription the runs count against your usage limits instead.")
+    if dry_run:
+        typer.echo(f"Dry run: {total} Claude Code runs would start, one at a time; nothing was run.")
+        return
+    if max_spend is not None and cost.typical is None and not all(p[3].max_usd for p in plans):
+        raise bench.BenchError("Pass --max-usd-per-run too: no run with this model has been made here, so nothing says what the first one may cost.")
     found = _ready_to_run(claude, yes, f"Start {total} Claude Code runs?")
+    installed = outcome.claude_version(found)
+    for repo, _project, _tasks, _opts, saved, _runs in plans:
+        used = {v for _m, v in saved.setups() if v} if saved else set()
+        if installed and used and used != {installed}:
+            raise bench.BenchError(
+                f"{repo.name}: that benchmark ran with Claude Code {', '.join(sorted(used))}; this is {installed}, and the two can't be compared. "
+                f"Install that version again (claude install {min(used)}), or start a new benchmark."
+            )
     reports = {}
-    for repo, project, tasks, opts, saved, _runs in plans:
+    # For this command: what an earlier one spent on the same benchmark is not counted again.
+    budget = outcome.Budget(max_spend, likely=cost.dearest) if max_spend is not None else None
+    for at, (repo, project, tasks, opts, saved, _runs) in enumerate(plans):
         image = bench.build_image(repo, project)
         opts.claude = found
+        run = functools.partial(outcome.run_claude, max_tokens=opts.max_tokens) if opts.max_tokens else outcome.run_claude
         report = outcome.run_outcome(
-            project, tasks, opts, runner=outcome.run_claude, progress=_to_stderr, resume=saved, judge=bench.make_judge(repo, project, image),
-            review=bench.make_review(repo),
+            project, tasks, opts, runner=run, progress=_to_stderr, resume=saved, judge=bench.make_judge(repo, project, image),
+            review=bench.make_review(repo), budget=budget,
         )
         reports[repo.name] = report
         if report.stopped:
-            _to_stderr(f"\nStopped: {report.stopped} To carry on later: tiffinai labs bench run {' '.join(repos)} --resume")
+            _to_stderr(f"\nStopped: {report.stopped} To carry on later: tiffinai labs bench run {' '.join(p[0].name for p in plans[: at + 1])} --resume" + (" --max-spend <dollars>" if budget else ""))
+            if not_started := [p[0].name for p in plans[at + 1 :] if not p[4]]:
+                _to_stderr(f"Not started: {', '.join(not_started)}. Run them with the options of this command, not --resume.")
             break
     typer.echo("\n" + bench.render_suite(reports))
 
@@ -1745,18 +1806,49 @@ def bench_run(
 @_bench_errors
 def bench_report(
     repos: Optional[List[str]] = typer.Argument(None, help="Repos of the suite. Default: every one with results."),
+    baseline: Optional[str] = typer.Option(None, help="Compare with this condition instead of the first one."),
     suite: Path = SUITE_OPTION,
 ) -> None:
-    """Show the newest results of each repo, and all of them together."""
-    reports = {}
+    """Show the newest results of each repo, and all of them together if they were run alike."""
+    reports, _projects = _bench_reports(suite, repos, baseline)
+    typer.echo(bench.render_suite(reports))
+
+
+def _bench_reports(suite: Path, repos: Optional[List[str]], baseline: Optional[str]) -> tuple:
+    reports, projects = {}, {}
     for repo in _bench_repos(suite, repos):
         if (bench.home_dir() / "repos" / repo.name / ".git").exists():
-            report = bench.latest(bench.clone(repo))
+            projects[repo.name] = bench.clone(repo)
+            report = bench.latest(projects[repo.name])
             if report:
                 reports[repo.name] = report
     if not reports:
         raise bench.BenchError("No benchmark results yet. Start with `tiffinai labs bench run`.")
-    typer.echo(bench.render_suite(reports))
+    if baseline:
+        study.baseline_first(reports, baseline)
+    return reports, projects
+
+
+@bench_app.command("export")
+@_bench_errors
+def bench_export(
+    folder: Path = typer.Argument(..., help="A new or empty folder."),
+    repos: Optional[List[str]] = typer.Argument(None, help="Repos of the suite. Default: every one with results."),
+    baseline: Optional[str] = typer.Option(None, help="Compare with this condition instead of the first one."),
+    suite: Path = SUITE_OPTION,
+) -> None:
+    """Write the newest results as files to publish: tasks, a CSV, a chart and every transcript, without this computer's names."""
+    reports, projects = _bench_reports(suite, repos, baseline)
+    who = [run_git(p.root, "config", key).strip() for p in list(projects.values())[:1] for key in ("user.name", "user.email")]
+    try:
+        written, ordinary = study.export(_bench_repos(suite), reports, projects, folder, who)
+    except study.Leak as exc:
+        raise bench.BenchError(str(exc))
+    for name in written:
+        typer.echo(f"  {folder / name}")
+    if ordinary:
+        typer.echo(f"{', '.join(ordinary)} could be a word of the code, so it was only taken out of folders. Search the files for it.")
+    typer.echo("Read it before you publish it: transcripts hold whatever the agent read and wrote.")
 
 
 @app.command(hidden=True)

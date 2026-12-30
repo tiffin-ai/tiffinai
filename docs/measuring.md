@@ -129,9 +129,10 @@ tiffinai labs eval outcome --dry-run          # list the tasks and what each con
 tiffinai labs eval outcome -n 10 --repeat 3 --model claude-sonnet-5-5
 ```
 
-Each recent commit is a task, and its subject line is the prompt. For each task and condition, Tiffin AI clones the repo at the commit's parent into a temporary folder, with every later commit, branch and tag removed, so the agent can't look up the real fix. It then runs Claude Code headless (`claude -p`) and records:
+Each recent commit is a task, and its subject line is the prompt. For each task and condition, Tiffin AI clones the repo at the commit's parent into a temporary folder, with every later commit, branch and tag removed, so the agent doesn't come across the real fix. (With `--allow-bash` it could still dig it out of git's objects, which the copy shares with your repository.) It then runs Claude Code headless (`claude -p`) and records:
 
-- cost, tokens, time, model turns and tool calls, from Claude Code's own report;
+- cost, tokens, requests to the model and tool calls, from Claude Code's own report, and the time from start to end;
+- the agent's change as a patch, and how long it waited for Tiffin AI's hooks;
 - which files the agent changed, against the files the real commit changed;
 - violations of your enforced rules, and whether `--test "<command>"` passes afterwards.
 
@@ -143,12 +144,17 @@ Each recent commit is a task, and its subject line is the prompt. For each task 
 | `none` | Neither |
 | `full+checks` | The repo's files, plus Tiffin AI sending no guidance (`enforcement-only`) but checking the benchmark's rules as the agent edits, and its `change` rules before it stops (benchmarks only, from the suite's `rules.yaml`) |
 | `full+minimal`, `full+balanced` | The repo's files, plus Tiffin AI with that delivery, guidance only |
-| `full+map` | The repo's files, plus the starting map and nothing else |
+| `full+map` | The repo's files, plus the starting map, without other guidance |
 | `full+tiffin+checks` | The repo's files, plus `balanced` guidance and the checks |
+| `cut` | The repo's files, each cut to its first 500 tokens, without Tiffin AI: the simplest way to send less |
+
+All conditions with Tiffin AI have its hooks and MCP server. What a condition changes is committed in the copy before the agent starts, under the same message in all of them, so that the repository looks equally clean to it.
 
 `tiffin` gets what you would: the map goes along with the prompt only if the project [turned that on](agents.md#the-starting-map). `--map` and `--no-map` decide it for one eval.
 
 Every run starts from the same place: your own Claude Code settings, plugins, skills and MCP servers don't load, only the copy's project settings and, for Tiffin AI, its server. The agent edits files in its own copy. Web tools are always blocked. Shell commands (Bash and PowerShell) are blocked unless you pass `--allow-bash`; the agent then runs commands on your machine, inside the copy. `--setup "<command>"` runs in each copy before the agent starts (for example `uv sync`).
+
+**A run that fails.** One that hits a limit of turns or time counts, with its cost, and its work is judged like any other: left out, it would make the condition that runs out of time look cheap. So does one whose Tiffin AI broke. A run stopped at the time limit reports no cost, so it is worked out from its messages, about 7% too low. Failures that say nothing about the condition, such as the usage limit or a crash of Claude Code, are left out and listed.
 
 **Is a difference real?** Agents vary from run to run. `--repeat 3` runs each task three times per condition and reports how much cost varies between repeats. With five or more finished tasks, each change comes with a 95% range, and is marked "no clear difference" when that range includes zero. The report names the model and Claude Code version that ran, and warns if either changed partway. Pass `--model` a full model name: an alias like `sonnet` moves to newer models over time.
 
@@ -162,7 +168,11 @@ Results and each run's transcript are saved under `.tiffinai/eval/` as the eval 
 
 ```bash
 tiffinai labs bench list
-tiffinai labs bench run django-rest-framework -n 3 --repeat 1 --model claude-sonnet-5-5 --dry-run
+tiffinai labs bench run django-rest-framework -n 3 --repeat 1 --model claude-sonnet-5-5 --dry-run   # its tasks, and what they would cost
+tiffinai labs bench report                                                                          # cost per solved task, failures included
+tiffinai labs bench export results-to-publish                                                       # tasks, CSV, chart, transcripts
 ```
+
+`bench run` says what each condition gives the agent, and asks before it starts, with an estimate from the runs you already made with that model. `--max-usd-per-run`, `--max-tokens-per-run` and `--max-spend` set limits; with `--yes`, `--max-spend` is required. A condition in which Tiffin AI has nothing to send or check is refused, unless you want to measure just what its hooks and tools cost (`--overhead`). `bench export` takes your user name, email and folders out of everything it writes, and refuses to finish if one is left. Read the result before you publish it all the same.
 
 Other people's code never runs on your computer, only in Docker containers with no network and no access to your files. See [benchmarks/README.md](../benchmarks/README.md) for how it works and how to add a repo.

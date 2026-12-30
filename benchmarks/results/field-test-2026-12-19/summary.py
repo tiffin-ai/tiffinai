@@ -1,5 +1,5 @@
 from pathlib import Path
-import json,statistics,csv
+import json,statistics,csv,sys
 out=Path(__file__).resolve().parent
 rows=[]
 cases=[]
@@ -23,7 +23,8 @@ for name in ['flask','express','chi','all']:
   print(row)
   if sample=='All' and name!='all':
    assert abs(means[0]-data['summary']['recall'])<1e-8 and abs(means[1]-data['summary']['baseline_recall'])<1e-8
-with (out/'scores.csv').open('w',newline='') as file:
- w=csv.writer(file)
- w.writerow(['Repo','Subset','Changes','Map recall %','Code search recall %','Frequency recall %','Map hits','Search hits','Frequency hits','Map wins vs frequency','Ties','Map losses vs frequency'])
- w.writerows(rows)
+if '--write' in sys.argv:  # scores.csv is published: checking it must not change it
+ with (out/'scores.csv').open('w',newline='') as file:
+  w=csv.writer(file)
+  w.writerow(['Repo','Subset','Changes','Map recall %','Code search recall %','Frequency recall %','Map hits','Search hits','Frequency hits','Map wins vs frequency','Ties','Map losses vs frequency'])
+  w.writerows(rows)
