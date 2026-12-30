@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from collections.abc import Iterable
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -41,6 +42,8 @@ class Chunk:
     # Read from an agent's own instruction files: only for those that don't read the files themselves, and "tools"
     # (MCP and the commands). Empty for rules in .context/, which are for everyone.
     agents: list[str] = field(default_factory=list)
+    # The paths for an agent that needs it in fewer folders than ``paths`` says: it reads the same rule by itself in the others.
+    agent_paths: dict[str, list[str]] = field(default_factory=dict)
     # Who answers for the rule, and by when (YYYY-MM-DD) someone should look at it again. None when not given;
     # otherwise as written, which `tiffinai build` checks.
     owner: Any = None
@@ -95,6 +98,11 @@ class Chunk:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "Chunk":
         return cls(**{k: v for k, v in data.items() if k in cls.__dataclass_fields__})
+
+
+def chunks_for(chunks: Iterable[Chunk], agent: str | None) -> list[Chunk]:
+    """The rules for an agent, or for MCP and the commands (None), each with the paths where that one needs it."""
+    return [replace(c, paths=c.agent_paths[agent]) if agent in c.agent_paths else c for c in chunks if c.for_agent(agent)]
 
 
 class ChunkError(ValueError):

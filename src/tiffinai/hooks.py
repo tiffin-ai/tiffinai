@@ -429,6 +429,7 @@ def file_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr, stdout: Te
             project = Project.find(event.get("cwd") or None)
         if not project.has_rule_inputs:
             return 0
+        from .chunk import chunks_for
         from .compile import refresh_rules, rejected_rules
 
         rel = project.rel(str(file_path))
@@ -443,7 +444,7 @@ def file_hook(stdin: TextIO = sys.stdin, stderr: TextIO = sys.stderr, stdout: Te
         with Index(project.db_path) as index:
             with step("refresh rules"):
                 refresh_rules(project, index)
-            chunks = [c for c in index.all_chunks() if c.for_agent("claude")]
+            chunks = chunks_for(index.all_chunks(), "claude")
             broken, parts, room = "", [], LIMIT
             rejected = rejected_rules(index)
             if changed and (rejected or any(c.enforced for c in chunks)):

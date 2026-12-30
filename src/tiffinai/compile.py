@@ -24,7 +24,7 @@ from .text import any_glob, estimate_tokens
 
 CORE_TOKEN_CAP = 400
 CORE = f"{CONTEXT_DIR}/{CORE_FILE}"
-RULE_DIGEST = "rule_files_v7"  # v7: an AGENTS.md in a folder goes to Claude Code where a CLAUDE.md keeps it from reading it
+RULE_DIGEST = "rule_files_v8"  # v8: a rule that several folders have goes to each of them, and a link written as text is no link
 RULE_CORE = "rule_core"
 RULE_AGENT_CORES = "rule_agent_cores"
 LISTING = "auto_import_listing"
@@ -376,13 +376,14 @@ def _git_dir(root: Path) -> Path | None:
 
 
 def _listing_stamp(project: Project) -> list[int] | None:
-    """What changes when instruction files may have come or gone: git's index, and the folders where they are kept.
-    None where that can't be told."""
+    """What changes when instruction files may have come or gone: git's index, what it ignores, and the folders where
+    they are kept. None where that can't be told."""
     git_dir = _git_dir(project.root)
     if git_dir is None:
         return None
     stamp = []
-    for path in (git_dir / "index", project.root, project.root / ".claude" / "rules", project.root / ".cursor" / "rules"):
+    root = project.root
+    for path in (git_dir / "index", root / ".gitignore", root, root / ".claude" / "rules", root / ".cursor" / "rules"):
         try:
             stamp.append(path.stat().st_mtime_ns)
         except FileNotFoundError:
@@ -496,12 +497,12 @@ def _gather(project: Project, inputs: _Inputs, tracked: list[str] | None = None)
             warn(rel, issues[0].message)
             continue
         sources[rel] = text
-    # A link to another instruction file, also as git writes one where it can't make links: the file's name as its text.
-    for rel, text in list(texts.items()):
-        named = (PurePosixPath(rel).parent / text.strip()).as_posix().removeprefix("./")
+    # Where git can't make links, it writes one as a file with the target's name as its text. An agent sees only that
+    # name: it is no rule, and doesn't bring the target.
+    for rel, text in list(sources.items()):
+        named = posixpath.normpath(posixpath.join(posixpath.dirname(rel), text.strip()))
         if "\n" not in text.strip() and named != rel and named in inputs.sources:
-            inputs.links[rel] = named
-            sources.pop(rel, None)
+            del sources[rel]
     for rel, target in inputs.links.items():
         # as if it included its target
         texts[rel] = "@" + posixpath.relpath(target, posixpath.dirname(rel) or ".").replace(" ", "\\ ")
@@ -510,20 +511,17 @@ def _gather(project: Project, inputs: _Inputs, tracked: list[str] | None = None)
     if inputs.tracked is None:
         inputs.tracked = project.tracked_files()
     from .chunk import AGENTS, TOOLS
-    from .importer import _norm, load_source, plan_import, read_by_itself, source_units
+    from .importer import known_rules, plan_import, read_by_itself
 
     def plan(agent: str | None):
         """What an agent doesn't have yet: the files it doesn't read, less what is also in those it does."""
-        read = {rel for rel in texts if agent and read_by_itself(agent, rel, texts)}
+        read = [rel for rel in texts if agent and read_by_itself(agent, rel, texts)]
         own = {rel: text for rel, text in sources.items() if rel not in read}
         if not own:
             return None
-        known = [
-            Chunk(f"\0{rel}\0{n}", unit.body, f"\0{rel}")
-            for rel in sorted(read) for n, unit in enumerate(source_units(load_source(project, rel, texts[rel])))
-        ]
         return plan_import(
-            project, list(own), source_texts=own, tracked=inputs.tracked, existing=[*result.chunks, *known], core_now=result.core,
+            project, list(own), source_texts=own, tracked=inputs.tracked, existing=result.chunks, core_now=result.core,
+            known=known_rules(project, agent, read, texts) if agent else None,
         )
 
     def core_of(plan) -> str:
@@ -536,7 +534,7 @@ def _gather(project: Project, inputs: _Inputs, tracked: list[str] | None = None)
     result.core = core_of(every)
     result.core_tokens = estimate_tokens(result.core)
     result.agent_cores = {agent: core_of(p) for agent, p in per_agent.items()}
-    wanted = {agent: {_norm(d.chunk.body) for d in p.drafts} if p else set() for agent, p in per_agent.items()}
+    wanted = {agent: {d.key: d.chunk.paths or d.repeated_in for d in p.drafts} if p else {} for agent, p in per_agent.items()}
     for draft in every.drafts:
         if draft.chunk.source in inputs.rules:
             continue
@@ -545,12 +543,25 @@ def _gather(project: Project, inputs: _Inputs, tracked: list[str] | None = None)
             continue
         # Read hints should point to the original instructions, which the agent can open.
         draft.chunk.source = next(iter(draft.source_hashes))
-        draft.chunk.agents = [TOOLS, *(agent for agent in AGENTS if _norm(draft.chunk.body) in wanted[agent])]
+        # Here paths only add to what brings a rule, so one without any can have those of the folders that repeat it.
+        draft.chunk.paths = draft.chunk.paths or draft.repeated_in
+        draft.chunk.agents = [TOOLS, *(agent for agent in AGENTS if draft.key in wanted[agent])]
+        draft.chunk.agent_paths = {
+            agent: wanted[agent][draft.key] for agent in draft.chunk.agents[1:] if wanted[agent][draft.key] != draft.chunk.paths
+        }
         result.chunks.append(draft.chunk)
     return result
 
 
+def built_from(db: sqlite3.Connection) -> str | None:
+    """The fingerprint of the files the index was built from. None if another version built it since: that one writes a
+    key of its own and leaves ours, over its rules. An MCP server keeps running the version it was started with."""
+    rows = db.execute("SELECT key, value FROM meta WHERE key GLOB 'rule_files_v*'").fetchall()
+    return rows[0][1] if len(rows) == 1 and rows[0][0] == RULE_DIGEST else None
+
+
 def _write_rules(index: Index, digest: str, result: BuildResult) -> None:
+    index.db.execute("DELETE FROM meta WHERE key GLOB 'rule_files_v*'")
     index.replace_chunks(result.chunks, {
         RULE_DIGEST: digest,
         RULE_CORE: result.core,
@@ -566,14 +577,15 @@ def _write_rules(index: Index, digest: str, result: BuildResult) -> None:
 
 def refresh_rules(project: Project, index: Index) -> None:
     """Rebuild from the live files only when their names or bytes change."""
-    if index.get_meta(RULE_DIGEST) == _inputs(project, index).digest():
+    digest = _inputs(project, index).digest()  # it takes a while: an older version may build the index in the meantime
+    if built_from(index.db) == digest:
         return
     with index.db:
         index.db.execute("BEGIN IMMEDIATE")
         # Another hook may have indexed this edit while we waited for the writer.
         inputs = _inputs(project, index, remember=False)  # writing now would end this transaction
         digest = inputs.digest()
-        if index.get_meta(RULE_DIGEST) != digest:
+        if built_from(index.db) != digest:
             _write_rules(index, digest, _inspect_inputs(project, inputs))
 
 

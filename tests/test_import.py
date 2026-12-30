@@ -3,7 +3,7 @@ from typer.testing import CliRunner
 
 from tiffinai.chunk import load_chunks
 from tiffinai.cli import app
-from tiffinai.compile import validate
+from tiffinai.compile import import_notices, inspect_rules, rule_files, validate
 from tiffinai.export import export
 from tiffinai.importer import (
     PathIndex,
@@ -312,6 +312,30 @@ def test_skips_exported_files_and_duplicates(repo):
     assert all(d.origin.startswith("CLAUDE.md") for d in plan.drafts)
     assert len(plan.duplicates) == 5 and all("same as CLAUDE.md" in d for d in plan.duplicates)
     assert not any("Own rule" in d.chunk.body for d in plan.drafts)  # the exported section was dropped
+
+
+def test_importing_one_file_again_leaves_the_other_files_rules_alone(repo):
+    """The command that the notice about a changed source gives. Both files have one rule, so it stands in the first one's
+    rule file, where someone added a check. And what is new in the other file still has its notice."""
+    shared, both = "- Invoices are immutable once sent.\n", ["app/auth/AGENTS.md", "app/billing/AGENTS.md"]
+    for rel, own in zip(both, ("- Sessions end after an hour.\n", "- Totals are in cents.\n")):
+        write(repo.root, rel, shared + own)
+    apply_import(repo, plan_import(repo))
+    rule = next(c.source for c in load_chunks(repo.context_dir, repo.root)[0] if "immutable" in c.body)
+    checked = (repo.root / rule).read_text(encoding="utf-8").replace("priority: should", "priority: must\nowner: billing")
+    write(repo.root, rule, checked)
+    for rel in both:
+        write(repo.root, rel, (repo.root / rel).read_text(encoding="utf-8") + f"- New in {rel.split('/')[1]}.\n")
+    apply_import(repo, plan_import(repo, [both[1]], force=True))
+    assert (repo.root / rule).read_text(encoding="utf-8") == checked
+    [notice] = import_notices(repo, inspect_rules(rule_files(repo)).imports)
+    assert f"tiffinai import --force -- {both[0]}`" in notice
+
+
+def test_paths_of_a_claude_rule_in_a_folder_start_there(repo):
+    write(repo.root, "app/billing/.claude/rules/money.md", "---\npaths: ['./*.py', 'tax/**']\n---\nStore money as integer cents.\n")
+    [draft] = plan_import(repo).drafts
+    assert draft.chunk.paths == ["app/billing/*.py", "app/billing/tax/**"]
 
 
 def test_rerun_leaves_reviewed_files_alone(repo):
