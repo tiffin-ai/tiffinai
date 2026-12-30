@@ -8,6 +8,7 @@ repos:
     tests: ["tests/**"]
     runnable: ["tests/**/test_*.py"]
     run: python -m pytest -q -p no:cacheprovider {tests}
+    all_tests: python -m pytest -q -p no:cacheprovider tests
 
   - name: django
     url: https://github.com/django/django
@@ -29,3 +30,35 @@ repos:
     tests: ["saleor/**/tests/**", "saleor/tests/**", "saleor/**/conftest.py", "conftest.py"]
     runnable: ["saleor/**/tests/**/test_*.py"]
     run: with-postgres python -m pytest -n 0 --reuse-db -q -p no:cacheprovider {tests}
+
+  - name: flask
+    url: https://github.com/pallets/flask
+    rev: 49943b5a94413a530761350f04e896f76e8d620e
+    kind: A small Python framework, without instructions for agents
+    source: ["src/flask/**/*.py"]
+    tests: ["tests/**"]
+    runnable: ["tests/**/test_*.py"]
+    run: python -m pytest -q -p no:cacheprovider {tests}
+    # Left out: a test that needs Flask installed as a package.
+    all_tests: python -m pytest -q -p no:cacheprovider --deselect tests/test_cli.py::test_get_version tests
+
+  - name: express
+    url: https://github.com/expressjs/express
+    rev: 2b40687138943154feb41dbf378b3c795db54c72
+    kind: A small JavaScript framework, without instructions for agents
+    source: ["lib/**/*.js", "index.js"]
+    tests: ["test/**"]
+    runnable: ["test/*.js", "test/acceptance/*.js"]
+    run: /node_modules/.bin/mocha --require test/support/env --reporter spec --check-leaks {tests}
+    # Left out: two tests that need a network address, which the container doesn't have.
+    all_tests: /node_modules/.bin/mocha --require test/support/env --reporter dot --check-leaks --grep "should return the remote address" --invert test/ test/acceptance/
+
+  - name: fastapi
+    url: https://github.com/fastapi/fastapi
+    rev: a9b888c8782b3b55113fabda9f56534857a81a05
+    kind: A typed Python framework, without instructions for agents
+    source: ["fastapi/**/*.py"]
+    tests: ["tests/**", "docs_src/**"]  # the tutorial's tests import the examples in docs_src/
+    runnable: ["tests/**/test_*.py"]
+    run: python -m pytest -q -p no:cacheprovider -p no:sugar {tests}
+    # No all_tests: its whole suite takes over five minutes here.

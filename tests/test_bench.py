@@ -103,7 +103,7 @@ def test_verify_keeps_only_tasks_whose_tests_tell_right_from_wrong(repo, project
     assert "already pass without the change" in by_subject["Say more about the cart total"].reason
     assert "don't pass on the real change" in by_subject["Break the cart with its tests"].reason
 
-    bench.save_tasks(repo, [v.task for v in verdicts if v.ok])
+    bench.save_tasks(repo, [v for v in verdicts if v.ok])
     assert [t.subject for t in bench.verified_tasks(repo, project)] == ["Add up the prices of the cart (#12)"]
     repo.tasks_file.write_text("tasks:\n  - {commit: --upload-pack=x}\n")
     with pytest.raises(BenchError, match="not a full commit id"):
@@ -301,6 +301,7 @@ def test_bench_commands(repo, project, tmp_path, monkeypatch):
     monkeypatch.setattr(bench, "check_docker", lambda: None)
     monkeypatch.setattr(bench, "build_image", lambda r, _p: bench.image_name(r))
     monkeypatch.setattr(outcome, "find_claude", lambda name: name)
+    monkeypatch.setattr(outcome, "claude_version", lambda _claude: "")
     agent = solver("tiffin")
     monkeypatch.setattr(outcome, "run_claude", agent)
     write(repo.folder, "rules.yaml", "rules:\n  - {id: ship-a-test, says: Ship a test., files: ['tests/**'], needs_new_test: true}\n")
@@ -313,10 +314,25 @@ def test_bench_commands(repo, project, tmp_path, monkeypatch):
     assert "1 verified task " in runner.invoke(app, ["labs", "bench", "list"]).output
     assert "Pass --model" in runner.invoke(app, ["labs", "bench", "run", "shop"]).output
     assert "No benchmark results yet" in runner.invoke(app, ["labs", "bench", "report"]).output
-    r = runner.invoke(app, ["labs", "bench", "run", "shop", "--model", "claude-x", "--repeat", "2", "--dry-run"])
-    assert "Dry run: 4 Claude Code runs" in r.output and not agent.calls
+    r = runner.invoke(app, ["labs", "bench", "run", "shop", "--model", "claude-x", "--repeat", "2", "-c", "full", "-c", "tiffin", "--dry-run"])
+    assert "Dry run: 4 Claude Code runs" in r.output and "nothing says what it would cost" in r.output and "Add up the prices" in r.output and not agent.calls
+    assert "tiffin: the agent gets about" in r.output  # its rules come from Tiffin AI alone
 
-    r = runner.invoke(app, ["labs", "bench", "run", "shop", "--model", "claude-x", "--repeat", "2", "--yes"])
+    run = ["labs", "bench", "run", "shop", "--model", "claude-x", "--repeat", "2", "-c", "full", "-c", "tiffin", "--yes"]
+    r = runner.invoke(app, run)
+    assert r.exit_code == 1 and "--max-spend" in r.output and not agent.calls  # nobody is asked, so there must be a limit
+    r = runner.invoke(app, [*run, "--max-spend", "0.6"])
+    assert r.exit_code == 1 and "--max-usd-per-run too" in r.output and not agent.calls  # what could the first one cost?
+    r = runner.invoke(app, [*run, "--max-spend", "0.9", "--max-usd-per-run", "0.5"])
+    assert "--resume --max-spend <dollars>" in r.output  # the limit is for one command
+    assert r.exit_code == 0 and "spending limit of $0.90" in r.output and 0 < len(agent.calls) < 4, r.output
+    again = ["labs", "bench", "run", "shop", "--resume", "--yes", "--max-spend", "5"]
+    with monkeypatch.context() as m:
+        m.setattr(outcome, "claude_version", lambda _claude: "2.2.0")
+        m.setattr(outcome.OutcomeReport, "setups", lambda _self: [("claude-x", "2.1.0")])
+        r = runner.invoke(app, again)
+    assert r.exit_code == 1 and "claude install 2.1.0" in r.output and len(agent.calls) < 4  # two versions are two things
+    r = runner.invoke(app, again)
     assert r.exit_code == 0 and len(agent.calls) == 4, r.output
     assert agent.calls[0]["prompt"].startswith("Add up the prices")
     report = bench.latest(project)
@@ -326,7 +342,30 @@ def test_bench_commands(repo, project, tmp_path, monkeypatch):
     assert "ship-a-test" in runner.invoke(app, ["labs", "bench", "rules", "shop", "-n", "5"]).output
     shown = runner.invoke(app, ["labs", "bench", "report"]).output
     assert "0/2" in shown and "2/2" in shown and "Solved" in shown
-    assert "nothing to resume" in runner.invoke(app, ["labs", "bench", "run", "shop", "--resume", "--yes"]).output
+    assert "Guardrail not shown" in shown and "cost per solved task" in shown and "never" in shown
+    assert "nothing to resume" in runner.invoke(app, ["labs", "bench", "run", "shop", "--resume", "--yes", "--max-spend", "5"]).output
+    r = runner.invoke(app, ["labs", "bench", "run", "shop", "--model", "claude-x", "--dry-run"])
+    assert "nothing says what it would cost" in r.output  # the stand-in names no model, so its runs say nothing about claude-x
+    assert "(full, full+checks)" in r.output and "1 rules checked as it works" in r.output  # it has rules: the default is to check them
+    run = ["labs", "bench", "run", "shop", "--model", "claude-x", "-c", "full", "-c", "full+tiffin"]
+    assert "gets nothing from Tiffin AI but its tools" in runner.invoke(app, [*run, "--dry-run"]).output
+    r = runner.invoke(app, [*run, "--yes", "--max-spend", "9", "--max-usd-per-run", "1"])
+    assert r.exit_code == 1 and "the baseline under another name" in r.output and len(agent.calls) == 4  # not worth paying for
+
+    out = tmp_path / "published"
+    r = runner.invoke(app, ["labs", "bench", "export", str(out), "--baseline", "tiffin"])
+    assert r.exit_code == 0, r.output
+    assert {p.name for p in out.iterdir()} == {"tasks.jsonl", "results.csv", "results.json", "report.txt", "README.md", "chart.html", "deltas.csv", "logs"}
+    manifest = json.loads((out / "tasks.jsonl").read_text(encoding="utf-8"))
+    assert manifest["base_commit"] == git_out(upstream_of(repo), "rev-parse", manifest["solution_commit"] + "^").strip()
+    assert manifest["test_command"] == "python tests/test_cart.py"
+    assert len((out / "results.csv").read_text(encoding="utf-8").splitlines()) == 5
+    assert {p.suffix for p in (out / "logs").iterdir()} == {".jsonl", ".patch", ".txt"}
+    assert "is not empty" in runner.invoke(app, ["labs", "bench", "export", str(out)]).output
+
+
+def upstream_of(repo) -> Path:
+    return Path(repo.url)
 
 
 def test_repos_run_differently_are_not_added_up(repo, project, tmp_path):
@@ -339,6 +378,83 @@ def test_repos_run_differently_are_not_added_up(repo, project, tmp_path):
     assert bench.combine({"a": one, "b": one}).summary("tiffin")["runs"] == 2
     with pytest.raises(BenchError, match="repeats"):
         bench.combine({"a": one, "b": two})
+    shown = bench.render_suite({"a": one, "b": two})  # each is still shown, on its own
+    assert "can't be combined" in shown and "=== a" in shown and "=== b" in shown
+    two.options["repeats"], two.version = 1, "0.0.1"
+    assert "Tiffin AI version" in bench.differences({"a": one, "b": two})
+
+
+def test_commits_somebody_chose_are_added(repo, project, tmp_path, monkeypatch):
+    monkeypatch.setattr(bench, "home_dir", lambda: tmp_path / "home")
+    monkeypatch.setattr(bench, "load_suite", lambda _path: [repo])
+    monkeypatch.setattr(bench, "check_docker", lambda: None)
+    monkeypatch.setattr(bench, "build_image", lambda r, _p: "image")
+    task = good_task(repo, project)
+    other = "b" * 40
+    repo.tasks_file.write_text(f"tasks:\n  - {{commit: {other}, passing: [1, 2]}}  # An older task\n", encoding="utf-8")
+    r = CliRunner().invoke(app, ["labs", "bench", "verify", "shop", "--commit", task.hash[:9]])
+    assert r.exit_code == 0, r.output
+    text = repo.tasks_file.read_text(encoding="utf-8")
+    assert [t["commit"] for t in repo.tasks()] == [other, task.hash] and "# An older task" in text and "passing: [1, 2]" in text
+    r = CliRunner().invoke(app, ["labs", "bench", "verify", "shop", "--commit", "abcdef123"])
+    assert r.exit_code == 1 and "abcdef123 is no commit" in r.output
+
+
+def test_a_flaky_task_is_no_task(repo, project, monkeypatch):
+    task, answers = good_task(repo, project), []
+
+    def sometimes(_repo, _image, files, _tests, *_a, **_k):
+        solved = b"sum(items)" in files["shop/cart.py"]
+        answers.append(solved)
+        return (solved and answers.count(True) != 3, "1 passed in 0.1s" if solved else "1 failed in 0.1s")
+
+    monkeypatch.setattr(bench, "run_tests", sometimes)
+    assert "same answer every time" in bench.verify_task(repo, project, "image", task).reason
+    answers[:] = [True] * 3
+    verdict = bench.verify_task(repo, project, "image", task)
+    assert verdict.ok and verdict.task.passing == [0, 1] and not verdict.all_tests
+
+
+def test_a_task_can_be_asked_in_other_words(repo, project):
+    task = good_task(repo, project)
+    known = {"commit": task.hash, "issue": "https://example.com/12", "prompt": "The total is \"0\".\n\nIt should add up."}
+    repo.tasks_file.write_text("tasks:\n  - " + json.dumps(known) + "\n", encoding="utf-8")
+    bench.save_tasks(repo, [bench.Verdict(task, True, all_tests=True)])  # verifying again keeps what a person wrote
+    asked = bench.verified_tasks(repo, project)[0]
+    assert (asked.prompt, asked.issue) == (known["prompt"], known["issue"])
+    before = bench.fingerprint(repo, [asked])
+    asked.prompt = "Something else"
+    assert bench.fingerprint(repo, [asked]) != before
+
+
+def test_names_under_a_commit_message_are_not_part_of_the_task(repo):
+    body = "Say why.\n\nThanks Jane Roe for the review.\nThank you to John Roe for the report.\n\n---------\n\nCo-authored-by: A Person <a@example.com>\nSigned-off-by: B <b@example.com>"
+    commit = {"hash": "a" * 40, "subject": "Fix the cart total", "body": body, "files": ["shop/cart.py", "tests/test_cart.py"]}
+    assert bench._make_task(repo, commit).prompt == "Fix the cart total\n\nSay why."
+
+
+def test_a_condition_with_checks_needs_checks(repo):
+    with pytest.raises(BenchError, match="full.checks would test nothing"):
+        bench.needs_checks(repo, ["full", "full+checks"])
+    bench.needs_checks(repo, ["full", "full+tiffin"])
+    write(repo.folder, "rules.yaml", "rules:\n  - {id: no-print, says: Log., files: ['shop/**'], forbid: 'print'}\n")
+    bench.needs_checks(repo, ["full+checks"])
+
+
+def test_new_tests_are_seen_in_javascript_too():
+    text = "describe('cart', () => {\n  it('adds', () => {\n    total()\n  })\n  it.only('is new', () => {\n    // given\n  })\n})\n"
+    change = {"test/cart.js": bench.ChangedFile(text, {5, 6, 7})}
+    ship, given = bench.RuleCheck("ship", "x", ["test/**"], needs_new_test=True), bench.RuleCheck("given", "x", ["test/**"], new_tests_have=[bench.re.compile("given")])
+    assert bench.broken_rules([ship, given], change) == []
+    change["test/cart.js"].added = {3}
+    assert bench.broken_rules([ship], change) == ["ship (no test added)"]
+
+
+def test_a_container_out_of_memory_gets_a_second_try(repo, tmp_path, monkeypatch):
+    mark = tmp_path / "tried"
+    script = f"import pathlib, sys; sys.stdin.buffer.read(); p = pathlib.Path({str(mark)!r}); code = 0 if p.exists() else 137; p.touch(); sys.exit(code)"
+    monkeypatch.setattr(bench, "container_command", lambda *_a: [sys.executable, "-c", script])
+    assert bench.run_tests(repo, "image", {"a": b""}, ["t"])[0] is True
 
 
 import pytest as _pytest  # noqa: E402

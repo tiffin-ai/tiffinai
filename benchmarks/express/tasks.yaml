@@ -1,0 +1,23 @@
+# Written by `tiffinai labs bench verify`. Each task's tests fail before the commit and pass after it,
+# in this folder's Docker image, every time. passing: how many of them pass before and after it.
+# all_tests: the project's whole suite passes after it too. Remove a task by deleting its lines.
+# prompt, written by hand: what the agent is asked instead of the commit's message, restated from issue.
+tasks:
+  - commit: 9a34acf03cb818ff3f8bc40e44176e277a25cbb9  # fix(res.send): preserve ETag generation with Transfer-Encoding (#7459)
+    passing: [75, 76]
+    all_tests: true
+    issue: "https://github.com/expressjs/express/pull/7459"
+    prompt: "`res.send()` generates no `ETag` when a `Transfer-Encoding` header is already set.\n\nWithout that header it does. It should in both cases. `Content-Length` must still not be sent together with `Transfer-Encoding`."
+  - commit: ae6dd37680e3a00618d6c8a3e522f0ee4eeba1a4  # feat: allow conditional revalidation for QUERY requests (#7366)
+    passing: [5, 6]
+    all_tests: true
+    issue: "https://github.com/expressjs/express/issues/7365"
+    prompt: "`req.fresh` is always false for QUERY requests, so `304 Not Modified` is never sent.\n\nAn `app.query()` handler that sets an `ETag` answers `200` with the whole body even if the request has a matching `If-None-Match`. QUERY is safe and cacheable, so this should work as it does for GET."
+  - commit: 18e5985b8a9d5e8423db0a9121f22bdaecd5b120  # fix(res.send): add Content-Length header only if Transfer-Encoding is not present (#4893)
+    passing: [71, 75]
+    all_tests: true
+    issue: "https://github.com/expressjs/express/pull/4893"
+    prompt: "`res.send()` adds a `Content-Length` header to responses that already have a `Transfer-Encoding` header.\n\nA response can't have both. With `Transfer-Encoding` set, there should be no `Content-Length`."
+  - commit: c9ecf7b658388ccaa2b8470aabad92aabde458a2  # feat: Allow passing null or undefined as the value for options in app.render (#6903)
+    passing: [20, 21]
+    prompt: "`app.render()` throws when its options are `null`.\n\n`app.render(name, null, callback)` should render the view as it does without options. So should `undefined`."

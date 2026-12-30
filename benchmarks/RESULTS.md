@@ -9,7 +9,7 @@ What has been measured, how, and what has not been. Every number here can be run
 | How long do the hooks and commands take? | Measured, one Windows machine | Hooks 0.5-1.3 s per call (p50), `check` 2.1 s, `demo` 5-6 s. See below |
 | Does the map find the right files? | Measured on Django, DRF and Saleor (100 changes each), and earlier on one TypeScript repository | 53-74% of a change's files in the top 8, against 12-33% for code search. See below |
 | How many tokens does Tiffin AI add? | Measured by `benchmarks/context_overhead.py` on each change to what is sent | Not changed by 0.11.0: no hook or MCP output changed |
-| Do agents finish tasks better with it? | Pilot: Saleor, 5 tasks, 30 Claude Code runs. **Flawed setup, see below** | No difference in outcome. The extra cost it showed came from how the benchmark set Tiffin AI up, not from what `tiffinai init` sends |
+| Do agents finish tasks better, or for less, with it? | Not shown. 92 runs on 3 projects, all small, see [every agent run so far](#every-agent-run-so-far). The largest comparison, Saleor, had a **flawed setup** | No difference in outcome, and no saving in any of them |
 | Do the rules flag the right lines? | Measured on Saleor and Django history, and on merged pull requests of 16 well-known projects | No false alarms on 1,000 commits; the migration rule found 39 of 51 field additions (76%). On 1,027 pull requests, 7 flagged: 4 real, 3 false alarms. See below |
 | Do mined rules catch later review comments? | Measured on 6 well-known projects | No: 0 of 2,096. See below |
 
@@ -129,14 +129,17 @@ A pilot, not a verdict: 5 past Saleor changes, each replayed from its parent com
 | Tool calls | 17.2 | 16.9 | 19.6 |
 | Rules broken, all 10 runs | 7 | 4 | 5 |
 
-**The Tiffin AI setup in this pilot was wrong.** The benchmark copied Saleor's `AGENTS.md` into `.context/` as rules. Claude Code already loads that file (Saleor's `CLAUDE.md` is a link to it), so the agent got most of it twice: 86% of the rule text the hooks sent was already in its instructions. `tiffinai init` doesn't do this: it reads the instruction files and leaves out what the agent loads itself. On the same commit, prompt and file reads, the hooks sent 5,752 tokens in the benchmark's setup and 0 in `init`'s. The benchmark now starts as `init` does; the pilot has not been run again. Read the cost rows below as the cost of sending an agent its instructions twice, not as Tiffin AI's cost.
+**Corrected on 2026-12-30:** the "read again" figures here and [below](#how-much-guidance-the-hooks-send-deliveries) were about three times too high, because the script counted each part of a model's answer as a request of its own. And the time was put down to the duplicate instructions, which most of it wasn't.
+
+**The Tiffin AI setup in this pilot was wrong.** The benchmark copied Saleor's `AGENTS.md` into `.context/` as rules. Claude Code already loads that file (Saleor's `CLAUDE.md` is a link to it), so the agent got most of it twice: 86% of the rule text the hooks sent was already in its instructions. `tiffinai init` doesn't do this: it reads the instruction files and leaves out what the agent loads itself. On the same commit, prompt and file reads, the hooks sent 5,752 tokens in the benchmark's setup and 0 in `init`'s. The benchmark now starts as `init` does; the pilot has not been run again. So the cost row shows mostly what sending an agent its instructions twice costs. The time row is another matter: see below.
 
 Two more things the transcripts show: the agent never asked for the map (`map_files` was offered in all 10 Tiffin AI runs and called in none, and the starting map is off by default), so these runs say nothing about it; and Saleor has no rules with checks, so Tiffin AI had nothing to enforce.
 
 What it shows:
 
 - **No difference in outcome.** Every setup solved every task, so these tasks were too easy to separate them. Edited files: 90% against 87%, within noise.
-- **Sending the instructions twice made the agent more expensive.** Against Saleor's own files alone: 23% more cost, 46% more tokens, 24% more time. The extra tokens are almost all the duplicate text, about 6,500 tokens a run, read again on each later turn (about 128,000 of the 133,000 extra tokens).
+- **Sending the instructions twice made the agent more expensive.** Against Saleor's own files alone: 24% more cost (18% to 35%) and 46% more tokens. The duplicate text, about 6,500 tokens a run and read again by each later request, comes to about 49,000 of the 133,000 extra tokens and $0.030 of the $0.052. Most of the rest goes with the agent making more requests to the model, 10.9 a run against 9.1. Whether that has to do with the text, these runs can't say.
+- **The hooks took time.** A run took 11 seconds longer (24%), and waiting for the hooks was 9 of them. That is Tiffin AI's own cost on this Windows computer, and a corrected setup would not remove all of it. The hooks have become faster since ([above](#hook-and-command-latency)).
 - **Rules broken:** 7 with no files, 4 with Saleor's files, 5 with Tiffin AI. Too few to tell apart; against no files the range for Tiffin AI includes no change (-75% to +0%).
 - Cost varied by 21% between two runs of the same task. With 5 tasks, any difference smaller than that is noise.
 
@@ -151,7 +154,45 @@ tiffinai labs bench run django-rest-framework -n 10 --repeat 3 --model claude-so
 tiffinai labs bench report
 ```
 
-It uses Claude Code credits (tasks x conditions x repeats). Report the model and Claude Code versions, the commit of each repository, every run including failures, and the spread across repeats; with 10 tasks, a difference of a task or two is noise.
+It uses Claude Code credits (tasks x conditions x repeats), and says how much before it starts. Report the model and Claude Code versions, the commit of each repository, every run including failures, and the spread across repeats; with 10 tasks, a difference of a task or two is noise.
+
+## Every agent run so far
+
+All comparisons and single runs ever made with `labs bench`, also those that show nothing or were set up wrong. None is evidence that Tiffin AI helps or harms: each has too few tasks. `tiffin` before 0.10 always sent the starting map.
+
+| Date, version | Project and model | Tasks x repeats | Solved | Cost of a run | Why it is no result |
+| --- | --- | ---: | --- | --- | --- |
+| 2026-12-12, 0.3.2 | Django REST Framework, claude-sonnet-5-5 | 3 x 1 | `full` 3/3, `tiffin` 3/3 | $0.108, $0.122 | 3 tasks; its folder was set aside, and why isn't recorded |
+| 2026-12-12, 0.3.2 | the same | 3 x 1 | 3/3, 3/3 | $0.104, $0.119 | 3 tasks |
+| 2026-12-12, 0.3.2 | the same | 3 x 1 | 3/3, 3/3 | $0.111, $0.115 | 3 tasks |
+| 2026-12-12, 0.3.2 | Django, claude-sonnet-5-5 | 10 x 1 | `full` 6/10, `tiffin` 7/10 | $0.264, $0.279 | One run each. The task that differs is a fault of the harness: the agent of `full` copied its folder's odd name wrongly and gave up |
+| 2026-12-13, 0.3.2 | Django, claude-opus-5-5 | 10 x 1 | `full` 7/10 | $0.632 | Nothing to compare it with |
+| 2026-12-13, 0.3.2 | Django, claude-haiku-5-5 | 10 x 1 | `full` 5/10 | $0.011 | Nothing to compare it with |
+| 2026-12-19, 0.10.0 | Saleor, claude-sonnet-5-5 | 5 x 2 | `none` 10/10, `full` 10/10, `full+tiffin` 10/10 | $0.153, $0.219, $0.270 | [Above](#agent-outcomes): instructions sent twice, tasks too easy |
+| 2026-12-30, after 0.16.0 | Saleor, claude-sonnet-5-5 | 2 x 1 | `full` 2/2, `full+checks` 2/2 | $0.176, $0.212 | 2 tasks, one run each, and nothing for the checks to catch: [below](#four-runs-with-the-checks-on-2026-12-30) |
+
+92 runs, $21.08 at list prices. The two Django projects have no instruction files, so there `tiffin` had only the map and the MCP tools to give. An eval on this repository itself (2026-12-11, 22 runs, $3.89) was made with an early version that didn't record what it ran, and one of its runs failed after $3.27. Not in the list either: three trial runs on Saleor with other lengths of its instructions (2026-12-22, about $0.17), made without `labs bench`.
+
+### Four runs with the checks on (2026-12-30)
+
+The two-task step of [the protocol](PROTOCOL.md#steps), to see whether the instruments work. They do: every run was judged and has a cost, every hook ran without an error, and the four cost $0.77 against an estimate of $0.86. Claude Code 2.1.345, at most $1 a run.
+
+| Task | Condition | Solved | Cost | Time | Requests | Live-checked rules broken | Other scored rules broken |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `ada0e0c11` | `full` | yes | $0.247 | 42 s | 9 | 0 | 0 |
+| `ada0e0c11` | `full+checks` | yes | $0.312 | 64 s | 14 | 0 | 0 |
+| `a500e153f` | `full` | yes | $0.104 | 13 s | 4 | 0 | 1 |
+| `a500e153f` | `full+checks` | yes | $0.112 | 28 s | 6 | 0 | 1 |
+
+**They don't test the checks.** No run broke one of the 13 rules that are checked as the agent works, with or without them, so there was nothing to correct. The one broken in both conditions, given/when/then in tests, is only scored afterwards. With the checks a run cost and took more on both tasks. The hooks were 4 of the 18 extra seconds, on average; what the rest comes from, one run each can't say.
+
+**Saleor alone won't test them either.** With Saleor's own instructions, 2 of the 10 runs of 2026-12-19 broke a rule that can be checked live, both times by adding no test. A study with 20 runs per condition would have about four such slips to prevent: too few for a clear answer, even if the checks prevented all of them.
+
+```bash
+tiffinai labs bench run saleor -n 2 --repeat 1 -c full -c full+checks --model claude-sonnet-5-5 --max-usd-per-run 1 --max-spend 3
+```
+
+What a real answer takes is in [PROTOCOL.md](PROTOCOL.md).
 
 ## How much guidance the hooks send (deliveries)
 
@@ -171,12 +212,12 @@ Its rules are short and few, so every budget holds them: `balanced` and `compreh
 
 **Real sessions, many rules** (`benchmarks/replay_hooks.py`): the hook events of the 10 Tiffin AI runs of the Saleor pilot above, played again at each task's commit. With Saleor's `AGENTS.md` copied into `.context/` as rules, as the pilot's setup did, `legacy` gives 6,463 tokens a run, against 6,464 measured from the pilot's transcripts. Tokens per run:
 
-| Delivery | Prompt | Files first opened | Opened again | Edits | Total | Read again on later turns |
+| Delivery | Prompt | Files first opened | Opened again | Edits | Total | Read again by later requests |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| legacy | 1,005 | 3,720 | 912 | 826 | 6,463 | 117,230 |
-| comprehensive | 1,777 | 4,777 | 0 | 0 | 6,554 | 131,076 |
-| balanced | 1,005 | 2,628 | 0 | 130 | 3,763 (−42%) | 69,831 (−40%) |
-| minimal | 597 | 1,509 | 0 | 33 | 2,139 (−67%) | 40,255 (−66%) |
+| legacy | 1,005 | 3,720 | 912 | 826 | 6,463 | 39,524 |
+| comprehensive | 1,777 | 4,777 | 0 | 0 | 6,554 | 44,842 |
+| balanced | 1,005 | 2,628 | 0 | 130 | 3,763 (−42%) | 24,420 (−38%) |
+| minimal | 597 | 1,509 | 0 | 33 | 2,139 (−67%) | 14,083 (−64%) |
 | enforcement-only | 0 | 0 | 0 | 0 | 0 | 0 |
 
 With `--setup init`, as `tiffinai init` leaves the repo, every delivery sends 0 here: all of Saleor's guidance is in the `AGENTS.md` Claude Code loads itself. Not measured: whether agents do as well with less. That needs agent runs, and a repository whose rules matter to its tasks.
